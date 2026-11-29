@@ -112,6 +112,11 @@ const CHARS = {
              beast: 'crow_b', bst: { hit: 90, dmg: 10, crt: 12 }, brange: 28 },
   rdragon_f: { name: 'カリナ', cls: '赤竜', wpn: 'ブレス', hp: 38, st: { hit: 78, dmg: 4, crt: 0 }, range: 24, accent: '#c0302a', tint: '#ffb0b8', skill: '紅蓮の咆哮', style: 'laguz', kin: 'rdragon',
              beast: 'rdragon_b', bst: { hit: 82, dmg: 15, crt: 3 }, brange: 80 },
+  // v1.9.0:ロード(アイク)・ワルキューレ・漆黒の騎士・アシュナード
+  lord:    { name: 'アイク', cls: 'ロード', wpn: 'リガルソード', hp: 30, st: { hit: 88, dmg: 12, crt: 10 }, range: 30, accent: '#2a4a8a', tint: '#a8c0ff', skill: '蒼天斬', style: 'hero' },
+  valkyrie: { name: 'ワルキューレ', cls: 'ワルキューレ', wpn: 'ソニックソード', hp: 26, st: { hit: 86, dmg: 10, crt: 8 }, range: 34, accent: '#3a6ab0', tint: '#fff2a8', skill: '疾風の騎馬斬り', style: 'cav_sword' },
+  kuro:    { name: '漆黒の騎士', cls: 'ジェネラル', wpn: 'エタルド', hp: 40, st: { hit: 90, dmg: 16, crt: 5 }, range: 36, accent: '#3a2050', tint: '#b8a8ff', skill: '闇の大剣', style: 'great' },
+  ashnard: { name: 'アシュナード', cls: 'ディン国王', wpn: 'グルグラント', hp: 42, st: { hit: 88, dmg: 17, crt: 5 }, range: 38, accent: '#9a1420', tint: '#ffb080', skill: '紅蓮の大剣', style: 'great' },
   mage:    { name: 'リーネ', cls: '魔道士', wpn: 'ファイアー', hp: 20, st: { hit: 88, dmg: 10, crt: 8 }, range: 0, accent: '#c0402c', tint: '#ffa080', skill: '紅蓮の火柱', style: 'magic' },
 };
 function makeUnit(id, home, dir) {
@@ -123,7 +128,7 @@ const units = { s: null, a: null };
 // 追撃（2回攻撃の2撃目）のモーションがあるキャラ
 // ラグズの種類（男女で別のキャラでも、同じ種類なら同じ動き）
 const kin = u => CHARS[u.base].kin || u.base;
-const FOLLOW = new Set(['allen', 'shizuka', 'soldier', 'soldier_f', 'warrior', 'thief', 'thief_f', 'ranger', 'cat', 'cat_m', 'tiger', 'tiger_f', 'hawk', 'hawk_f', 'crow', 'crow_m', 'rdragon', 'rdragon_f']);
+const FOLLOW = new Set(['allen', 'shizuka', 'soldier', 'soldier_f', 'warrior', 'thief', 'thief_f', 'ranger', 'cat', 'cat_m', 'tiger', 'tiger_f', 'hawk', 'hawk_f', 'crow', 'crow_m', 'rdragon', 'rdragon_f', 'lord', 'kuro', 'ashnard']);
 let T = 0;
 const GLOW = ['#fff6a0', '#ffc040', '#ff7030'];
 function drawSprite(u, x, y, alpha, opt = {}) {
@@ -181,7 +186,11 @@ const HAIR_KEYS_BY = {
   tiger: { H: 'm', h: 'l', T: 'm' },
   // 兜・フードで髪が隠れるキャラは、かわりに兜・フード・バンダナ・鉢巻の色を変える（ガトー指示 2026-11-23）
   warrior: { N: 'm', n: 'd' }, bandit: { R: 'm', r: 'd' }, mage_m: { N: 'm', n: 'd' }, thief: { N: 'm', n: 'd' },
-  armor: { U: 'm', u: 'd', v: 'l' }, aknight: { U: 'm', u: 'd', v: 'l' }, dragon: { U: 'm', u: 'd', v: 'l' },
+  // v1.9.0:アーマーは頭だけでなく全身(鎧・腕・脚・靴)の色を変える(ガトー指示)。[段, 段, 割合] は2つの段の間の色
+  armor: { U: 'm', u: 'd', v: 'l', I: 'm', i: 'd', e: 'l', k: ['d', '#000000', 0.4], P: ['m', 'd', 0.25], p: ['m', 'd', 0.75], Q: ['d', '#000000', 0.3],
+    W: ['m', 'd', 0.5], w: 'd', V: ['d', '#000000', 0.4] },
+  kuro: {}, ashnard: {},   // v1.9.0:ボスは色を変えない
+  aknight: { U: 'm', u: 'd', v: 'l' }, dragon: { U: 'm', u: 'd', v: 'l' },
 };
 function mixHex(a, b, t) {
   const p = x => [1, 3, 5].map(i => parseInt(x.substr(i, 2), 16));
@@ -201,7 +210,8 @@ function applyColor(u, c) {
   const [d, m, l] = HAIR_COLORS[c], R3 = { d, m, l };
   const kn = CHARS[u.base].kin || u.base;
   const keys = HAIR_KEYS_BY[kn] || HAIR_KEYS, pal = SPR[u.base].pal, ov = {};
-  for (const [k, r] of Object.entries(keys)) if (pal[k]) ov[k] = R3[r];
+  const tone = (r) => (Array.isArray(r) ? mixHex(R3[r[0]] || r[0], R3[r[1]] || r[1], r[2]) : R3[r]);
+  for (const [k, r] of Object.entries(keys)) if (pal[k]) ov[k] = tone(r);
   u.palOv[u.base] = ov;
   /* 猫・虎の化身の毛なみは今回なし（ガトー指示 2026-11-23）。furMap は試作として残す */
 }
@@ -1437,6 +1447,159 @@ async function heroFollow(a, d, o) {
   await wait(3);
   await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 26);
 }
+/* ----- v1.9.0:アイクの天空 -----
+   斬り上げながら剣を真上へ投げ上げる(1撃目=太陽)→ 回る剣を追って跳ぶ → 頂点でつかむ(背景が月に)
+   → 剣先を真下にして落ち、相手に突き立てる(2撃目=月光)→ 着地の衝撃。見た目はオリジナルのドット */
+function spinSword(x, y, ang, len) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  for (let k = -5; k <= len; k++) addPx(x + c * k, y + s * k, 2, k < 0 ? ['#6a4a2a'] : k <= 1 ? ['#e0c060'] : ['#f4f8ff']);
+  addPx(x + c * (len + 1), y + s * (len + 1), 2, ['#9aa6c0']);
+}
+async function ikeAether(a, d, o) {
+  a.front = true;
+  await moveTo(a, d.x - a.dir * 30, 5);
+  a.pose = 'low'; await wait(7);
+  a.pose = 'toss'; a.x += a.dir * 3;
+  slashArc(a.x + a.dir * 8, FLOOR - 24, a.dir, 22, false, 60, -115);
+  // 投げた剣:相手の前から回りながら真上へ
+  const sw = { x: d.x - a.dir * 6, y: FLOOR - 30, ang: -Math.PI / 2, vy: -4.5, on: true };
+  const fly = (async () => {
+    while (sw.on) { spinSword(sw.x, sw.y, sw.ang, 17); sw.ang += 0.55 * a.dir; sw.y = Math.max(FLOOR - 104, sw.y + sw.vy); sw.vy = Math.min(sw.vy + 0.12, 2); await frame(); }
+  })();
+  ring(d.x, FLOOR - 30, 10, SUN, 18, 1.2);
+  const got = await hit1(a, d, o, d.x + d.dir * 4, FLOOR - 30, { numCol: '#ffe070', kb: 2 });
+  if (got) { await wait(4); healUp(a, got); }
+  // 剣を追って跳ぶ
+  a.pose = 'crouch'; await wait(5); dust(a.x, 10, 1.2);
+  a.pose = 'jump';
+  const sx = a.x, tx = d.x - a.dir * 12, n = 16;
+  for (let i = 1; i <= n; i++) {
+    a.x = Math.round(sx + (tx - sx) * i / n);
+    a.dy = -Math.round(Math.sin(i / n * Math.PI / 2) * 56);
+    if (i % 2) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.4, pose: 'jump' });
+    sw.x += (a.x + a.dir * 4 - sw.x) * 0.3;
+    await frame();
+  }
+  // 頂点で剣をつかむ
+  for (let i = 0; i < 6; i++) { sw.x += (a.x + a.dir * 4 - sw.x) * 0.5; sw.y += (FLOOR + a.dy - 44 - sw.y) * 0.5; await frame(); }
+  sw.on = false; await fly;
+  a.pose = 'leap'; a.glow = 30; flashA = 0.5;
+  if (ougiBg) ougiBg.phase = 2;
+  for (let i = 0; i < 14; i++) {
+    const g = Math.random() * Math.PI * 2, bx = a.x + a.dir * 3, by = FLOOR + a.dy - 50;
+    addPx(bx + Math.cos(g) * 12, by + Math.sin(g) * 12, 8, MOON, -Math.cos(g) * 1.2, -Math.sin(g) * 1.2);
+    await frame();
+  }
+  // 真下へ突き下ろす
+  a.pose = 'plunge2';
+  const top = a.dy, x0 = a.x, x1 = d.x - a.dir * 8;
+  for (let i = 1; i <= 6; i++) {
+    a.dy = Math.round(top * (1 - i / 6)); a.x = Math.round(x0 + (x1 - x0) * i / 6);
+    a.ghosts.push({ x: a.x, dy: a.dy, a: 0.45, pose: 'plunge2' });
+    for (let k = 0; k < 4; k++) addPx(a.x + a.dir * 9, FLOOR + a.dy - 30 - k * 4, 10, MOON);
+    await frame();
+  }
+  a.dy = 0; a.pose = 'land'; a.glow = 0;
+  shake = 10; shakeAmp = 2; dust(a.x + a.dir * 9, 14, 1.6);
+  ring(a.x + a.dir * 9, FLOOR - 2, 12, MOON, 26, 1.6);
+  if (d.hp > 0) {
+    crescent(d.x, FLOOR - 24, a.dir, 16, MOON);
+    for (let k = 0; k < 16; k++) addPx(a.x + a.dir * 9 + (Math.random() * 8 - 4), FLOOR - 2, 20, MOON, 0, -2 - Math.random() * 2, 1);
+    await hit1(a, d, o, d.x + d.dir * 4, FLOOR - 22, { dmg: Math.round(o.dmg * 1.6), numCol: '#b8d8ff', kb: 6, shake: 16, amp: 3 });
+  }
+  await wait(16);
+  a.pose = 'idle';
+  if (o.two && d.hp > 0) await heroFollow(a, d, o.two);
+  await wait(10);
+  await finish(a, d);
+}
+
+/* ----- v1.9.0:両手の大剣(漆黒の騎士・アシュナード) ----- */
+const DARKP = ['#ffffff', '#e0d0ff', '#9a70e8', '#4a2a90'];
+const greatCols = (a) => (a.kind === 'ashnard' ? HOT : DARKP);
+// 通常:重い足どりで近づき、頭の上へ振りかぶって、体重をのせて叩き下ろす
+async function greatAttack(a, d, o) {
+  a.front = true;
+  await moveTo(a, d.x - a.dir * a.range, 3);
+  a.pose = 'raise'; await wait(12);
+  a.pose = 'swing'; a.x += a.dir * 4;
+  slashArc(a.x + a.dir * 6, FLOOR - 26, a.dir, 26, false, -100, 60);
+  await wait(2);
+  await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 20);
+  a.pose = 'follow'; dust(a.x + a.dir * 20, 6, 1);
+  if (o.two && d.hp > 0) await greatFollow(a, d, o.two);
+  await wait(22);
+  await finish(a, d);
+}
+// 追撃:下段に返して、踏み込みながら斬り上げる
+async function greatFollow(a, d, o) {
+  await wait(5);
+  a.pose = 'low'; await wait(8);
+  for (let i = 0; i < 3; i++) { a.x += a.dir * 2; await frame(); }
+  a.pose = 'upcut';
+  slashArc(a.x + a.dir * 8, FLOOR - 24, a.dir, 26, false, 60, -115);
+  await wait(3);
+  await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 26);
+}
+// 必殺:大剣に力(漆黒の騎士=紫の光・アシュナード=炎)をためて跳び、地面ごと叩き割る
+async function greatCrit(a, d, o) {
+  const cols = greatCols(a);
+  a.front = true;
+  await moveTo(a, d.x - a.dir * 46, 3);
+  a.pose = 'raise'; a.glow = 90; darkTarget = 0.7;
+  await cutIn(a, 'raise');
+  for (let i = 0; i < 20; i++) {
+    const g = Math.random() * Math.PI * 2;
+    addPx(a.x + Math.cos(g) * 18, FLOOR - 52 + Math.sin(g) * 12, 10, cols, -Math.cos(g) * 1.4, -Math.sin(g) * 1.0);
+    await frame();
+  }
+  dust(a.x, 12, 1.2);
+  const sx = a.x, tx = d.x - a.dir * 20, n = 14;
+  a.pose = 'leap';
+  for (let i = 1; i <= n; i++) {
+    a.x = Math.round(sx + (tx - sx) * i / n);
+    a.dy = -Math.round(Math.sin(i / n * Math.PI / 2) * 34);
+    if (i % 2) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.4, pose: 'leap' });
+    await frame();
+  }
+  a.pose = 'dive';
+  const top = a.dy;
+  for (let i = 1; i <= 4; i++) { a.dy = Math.round(top * (1 - i / 4)); a.ghosts.push({ x: a.x, dy: a.dy, a: 0.45, pose: 'dive' }); await frame(); }
+  a.dy = 0; a.pose = 'follow';
+  slashArc(a.x + a.dir * 6, FLOOR - 30, a.dir, 28, true, -100, 70);
+  for (let x = -30; x <= 30; x += 2) addPx(d.x + x, FLOOR - 1, 22, cols, 0, -1.5 - Math.random() * 1.5, 2, 0.05);
+  rocks(d.x, 10); flashA = 0.7;
+  await resolve(a, d, o, d.x, FLOOR - 22);
+  a.glow = 0; darkTarget = 0;
+  await wait(24);
+  await finish(a, d);
+}
+// 漆黒の騎士の月光:大剣を体の前でゆっくり3回転(青い光の輪が残る)→ 頭上から叩き下ろす
+const SPIN_ANG = [0, -45, -90, -135, 180, 135, 90, 45];
+async function kuroLuna(a, d, o) {
+  a.front = true;
+  await moveTo(a, d.x - a.dir * 34, 3);
+  for (let r = 0; r < 3; r++) {
+    for (let i = 0; i < 8; i++) {
+      a.pose = 'spin' + i;
+      const g = SPIN_ANG[i] * Math.PI / 180, cx = a.x + a.dir * 3, cy = FLOOR - 31;
+      for (let k = 9; k <= 28; k += 3) addPx(cx + a.dir * Math.cos(g) * k, cy + Math.sin(g) * k, 12 + r * 5, MOON);
+      if (i === 0) { shake = 2 + r; shakeAmp = 1; }
+      await wait(r === 0 ? 7 : r === 1 ? 6 : 5);
+    }
+  }
+  a.pose = 'raise'; a.glow = 20; flashA = 0.4; await wait(10);
+  a.pose = 'swing'; a.x += a.dir * 6;
+  slashArc(a.x + a.dir * 6, FLOOR - 28, a.dir, 28, true, -100, 70);
+  crescent(d.x, FLOOR - 22, a.dir, 18, MOON);
+  rocks(d.x, 12); flashA = 0.6;
+  await hit1(a, d, o, d.x + d.dir * 4, FLOOR - 22, { dmg: Math.round(o.dmg * 1.6), numCol: '#b8d8ff', kb: 6, shake: 20, amp: 3 });
+  a.pose = 'follow'; a.glow = 0;
+  if (o.two && d.hp > 0) await greatFollow(a, d, o.two);
+  await wait(24);
+  await finish(a, d);
+}
+
 // 必殺「烈空斬」：高く跳んで剣を真上にかかげ、光を集める → 真上から落ちて斬り下ろす（光の柱）
 async function heroCrit(a, d, o) {
   a.front = true;
@@ -2576,7 +2739,14 @@ async function ougiAct(a, d, k, o = {}) {
   a.glow = 40; darkTarget = 0.55;
   await cutIn(a, a.beast && a.kind !== a.base ? 'roar' : 'idle', { title: O.name, sub: '奥義', color: O.tcol, accent: O.col, band: O.band, bg: O.bg });
   a.glow = 0;
+  // v1.9.0:アイクの天空・漆黒の騎士の月光は専用の動き
+  const own = k === 'aether' && a.ike && SPR[a.kind].frames.toss ? ikeAether : k === 'luna' && a.kind === 'kuro' ? kuroLuna : null;
   if (OUGI_SELF[k]) { await OUGI_SELF[k](a, d); }
+  else if (own) {
+    const oo = Object.assign({ hit: true }, o);
+    if (oo.dmg === undefined) oo.dmg = a.st.dmg;
+    await own(a, d, oo);
+  }
   else {
     if (OUGI_PRE[k]) await OUGI_PRE[k](a, d);
     // v1.8.6:魔法を使うキャラ(魔道士・クレリックなど)の奥義は、装備している魔法の動きで(前はクラスのふだんの動き=ファイアーになっていた)
@@ -2747,7 +2917,7 @@ const MW = {
   bright: { name: 'ブライトボウ', fam: 'bow' },
 };
 const MW_ORDER = ['sonic', 'rune', 'flance', 'bolt', 'bright'];
-const FAM = { allen: 'sword', shizuka: 'sword', ranger: 'sword', sknight: 'sword', sknight_f: 'sword',
+const FAM = { lord: 'sword', valkyrie: 'sword', kuro: 'sword', ashnard: 'sword', allen: 'sword', shizuka: 'sword', ranger: 'sword', sknight: 'sword', sknight_f: 'sword',
   soldier: 'lance', soldier_f: 'lance', armor: 'lance', lknight: 'lance', lknight_f: 'lance', pegasus: 'lance',
   warrior: 'axe', bandit: 'axe', aknight: 'axe', aknight_f: 'axe', dragon: 'axe', dragon_f: 'axe',
   archer: 'bow', archer_f: 'bow', bknight: 'bow', bknight_m: 'bow' };
@@ -3136,6 +3306,7 @@ const MOVES = {
   bow: [bowAttack, bowCrit], knife: [knifeAttack, knifeCrit], light: [lightAttack, lightCrit],
   cav_sword: [cavSwordAttack, cavSwordCrit], cav_lance: [cavLanceAttack, cavLanceCrit],
   laguz: [laguzAttack, laguzCrit], hero: [heroAttack, heroCrit], fly_lance: [flyLanceAttack, flyLanceCrit], fly_axe: [flyAxeAttack, flyAxeCrit], cav_axe: [cavAxeAttack, cavAxeCrit], cav_bow: [cavBowAttack, cavBowCrit],
+  great: [greatAttack, greatCrit], // v1.9.0:漆黒の騎士・アシュナード
 };
 const act = (a, d, o) => MOVES[a.style][o.crit ? 1 : 0](a, d, o.dmg === undefined ? Object.assign({ dmg: a.st.dmg }, o) : o);
 /* ===================== v1.8.0:ゲームとつなぐところ ===================== */
@@ -3147,7 +3318,8 @@ const CLASS_SPR = [
   [/戦士|ウォーリア/, () => 'warrior'],
   [/アーチャー|スナイパー/, (g) => (g === '女' ? 'archer_f' : 'archer')],
   [/シーフ|アサシン/, (g) => (g === '女' ? 'thief_f' : 'thief')],
-  [/クレリック|ワルキューレ/, () => 'cleric'],
+  [/ワルキューレ/, () => 'valkyrie'], // v1.9.0:剣を持つ騎馬の戦乙女(光魔法を持つときはクレリックの絵)
+  [/クレリック/, () => 'cleric'],
   [/神官|司祭/, () => 'priest'],
   [/重歩兵|ジェネラル/, () => 'armor'],
   [/魔道士|賢者/, (g) => (g === '女' ? 'mage' : 'mage_m')],
@@ -3155,7 +3327,8 @@ const CLASS_SPR = [
   [/ランスナイト|パラディン\(槍/, (g) => (g === '女' ? 'lknight_f' : 'lknight')],
   [/アクスナイト|パラディン\(斧/, (g) => (g === '女' ? 'aknight_f' : 'aknight')],
   [/ボウナイト|パラディン\(弓/, (g) => (g === '男' ? 'bknight_m' : 'bknight')],
-  [/レンジャー|ロード/, () => 'ranger'],
+  [/ロード/, () => 'lord'], // v1.9.0
+  [/レンジャー/, () => 'ranger'],
   [/ペガサスナイト|ファルコンナイト/, () => 'pegasus'],
   [/ドラゴンナイト|ドラゴンマスター/, (g) => (g === '女' ? 'dragon_f' : 'dragon')],
   [/猫/, (g) => (g === '男' ? 'cat_m' : 'cat')],
@@ -3176,6 +3349,8 @@ const catFam = (c) => (['flame', 'thunder', 'wind'].includes(c) ? 'magic' : c);
 // info: { className, gender, race, category(武器の種類), moveType }
 function spriteFor(info) {
   const g = info.gender, cat = info.category || '', mv = info.moveType || '';
+  // v1.9.0:ボス(漆黒の騎士・アシュナード)は専用の絵
+  if (info.special === 'kuro' || info.special === 'ashnard') return info.special;
   for (const [re, f] of CLASS_SPR) {
     if (!re.test(info.className || '')) continue;
     const id = f(g);
@@ -3289,6 +3464,7 @@ function makeGameUnit(p, home, dir) {
   const id = CHARS[p.id] ? p.id : 'allen';
   const u = makeUnit(id, home, dir);
   applyInfo(u, p);
+  u.ike = !!p.ike; // v1.9.0:アイクだけの天空
   if (u.beast && p.transformed) u.kind = u.beast;
   u.alpha = u.hp > 0 ? 1 : 0;
   return u;

@@ -222,13 +222,13 @@
     {
       "name": "ソルジャー(女)",
       "hp": 18,
-      "str": 2,
+      "str": 4,
       "mag": 0,
       "skl": 4,
       "spd": 5,
       "lck": 0,
       "def": 3,
-      "res": 1,
+      "res": 3,
       "capacity": 20,
       "tierGuess": "base_suspected",
       "confirmedTier": "base"

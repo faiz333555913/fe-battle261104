@@ -73,6 +73,8 @@
       hidden: !!raw.hidden,
       nameOnly: raw.nameOnly || null,
       chikuwa: raw.name === "ちくわソード",
+      // v1.9.0:特効のときの攻撃の追加(長柄刀・アーマーキラー・ナイトキラー・ハンマー・ポールアクス +3)
+      effBonus: raw.effBonus || 0,
       // v1.6.3:ラグネル・エタルド。装備していると、相手の必殺が0になる
       critGuard: effect.includes("相手の必殺0"),
       // v1.6.5:当てると相手の能力(HP・体格以外)をランダムに下げる { count: いくつ, amount: いくつ下げる }(長弓・蛇毒のナイフ・バルフレチェ)

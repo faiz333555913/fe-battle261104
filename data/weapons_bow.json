@@ -122,7 +122,8 @@
       ],
       "weaponExp": 2,
       "effect": null,
-      "exclusive": false
+      "exclusive": false,
+      "stars": 2
     },
     {
       "name": "キラーボウ",
@@ -232,6 +233,7 @@
       "weaponExp": 4,
       "effect": null,
       "exclusive": true,
+      "hidden": true,
       "exclusiveOwner": null,
       "notes": "攻城兵器(範囲3~10)。1対1闘技場のランダム抽選からは除外確定(ガトー確認済み)"
     },
@@ -251,6 +253,7 @@
       "weaponExp": 4,
       "effect": null,
       "exclusive": true,
+      "hidden": true,
       "exclusiveOwner": null,
       "notes": "攻城兵器(範囲3~10)。1対1闘技場のランダム抽選からは除外確定(ガトー確認済み)"
     },
@@ -270,6 +273,7 @@
       "weaponExp": 4,
       "effect": "必ず命中/必殺が出ない",
       "exclusive": true,
+      "hidden": true,
       "exclusiveOwner": null,
       "notes": "攻城兵器(範囲3~10)。1対1闘技場のランダム抽選からは除外確定(ガトー確認済み)"
     },
@@ -289,6 +293,7 @@
       "weaponExp": 4,
       "effect": null,
       "exclusive": true,
+      "hidden": true,
       "exclusiveOwner": null,
       "notes": "攻城兵器(範囲3~15)。1対1闘技場のランダム抽選からは除外確定(ガトー確認済み)"
     },
@@ -356,6 +361,28 @@
       "custom": true,
       "weaponSkill": "キャンセル",
       "note": "v1.6.3追加(ガトー指示・性能はお任せ)。祈り・回復の武器と同じく、てつの武器から命中+5・重さ-2(★★★) v1.6.4:ランクを★3→★2に(ガトー指示。出やすさは変えない)。錬成の対象",
+      "stars": 2
+    },
+    {
+      "name": "一発屋の弓",
+      "weaponLv": null,
+      "price": null,
+      "might": 6,
+      "hit": 90,
+      "weight": 3,
+      "uses": null,
+      "crit": 0,
+      "range": [
+        1,
+        1
+      ],
+      "weaponExp": null,
+      "effect": "スキル『一発屋』が付く(武器スキル)",
+      "desc": "スキル『一発屋』付き",
+      "exclusive": false,
+      "custom": true,
+      "weaponSkill": "一発屋",
+      "note": "v1.9.0追加(ガトー指示)。数値はキャンセルの弓と同じ。錬成の対象",
       "stars": 2
     }
   ]

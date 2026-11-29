@@ -78,7 +78,7 @@
       "price": 1170,
       "might": 7,
       "hit": 70,
-      "weight": 13,
+      "weight": 10,
       "uses": 18,
       "crit": 0,
       "range": [
@@ -87,8 +87,10 @@
       ],
       "weaponExp": 2,
       "effect": "アクスナイト・ソードナイト・パラディン・ボウナイト・ランスナイトに特効",
-      "desc": "騎馬系に特効",
-      "exclusive": false
+      "desc": "騎馬系に特効(特効のとき攻撃+3)",
+      "exclusive": false,
+      "effBonus": 3,
+      "note9": "v1.9.0:重さ-3・特効のとき攻撃+3(ガトー指示)"
     },
     {
       "name": "貫きの槍",
@@ -142,7 +144,8 @@
       ],
       "weaponExp": 2,
       "effect": null,
-      "exclusive": false
+      "exclusive": false,
+      "stars": 2
     },
     {
       "name": "キラーランス",

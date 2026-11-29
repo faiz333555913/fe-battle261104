@@ -117,7 +117,9 @@
   function arcadeMark(char) {
     const n = char && char.arcade;
     if (!n) return "";
-    return `<span class="arc-mark${n >= 2 ? " arc-full" : ""}" title="${n >= 2 ? "アーケード完全制覇(EXTRAのイナを倒した)" : "アーケード達成(10体目まで勝ち抜いた)"}">${"★".repeat(Math.min(2, n))}</span>`;
+    // v1.9.0:EXTRA PLUS のアイクを倒すと★★★、ノーコンティニューなら★★★★
+    const title = n >= 4 ? "EXTRA PLUS ノーコンティニュー制覇" : n >= 3 ? "EXTRA PLUS 制覇(アイクを倒した)" : n >= 2 ? "アーケード完全制覇(EXTRAのイナを倒した)" : "アーケード達成(10体目まで勝ち抜いた)";
+    return `<span class="arc-mark${n >= 3 ? " arc-plus" : n >= 2 ? " arc-full" : ""}" title="${title}">${"★".repeat(Math.min(4, n))}</span>`;
   }
 
   // 能力値と上限。ラグズは form="human"(化身前)/"transformed"(化身後)
@@ -163,11 +165,27 @@
 
   // 詳しい能力値の表(値・バー・上限・成長率。ラグズは化身前の値も)
   // v1.4.5:成長率の右に、キャラ自身の成長率ボーナスを表示
-  function statTable(char) {
+  // v1.9.0:Lv1 のときの能力値(キャラ一覧の「Lv1」スイッチ)。ラグズは { stats:化身後, human:化身前 }
+  function lv1Of(char) {
+    let base = char.statsLv1 ? { ...char.statsLv1 } : null;
+    if (!base && char.inputs && global.Generator) {
+      try { const n = global.Generator.normalizeInputs(char.inputs); if (n.ok) { const g = global.Generator.generateCharacter(n.value); if (g.className === char.className) base = { ...g.statsLv1 }; } } catch (e) { base = null; }
+    }
+    if (!base) return null;
+    const cls = DB.classByName[char.className];
+    if (char.race === "ラグズ" && cls && cls.transform) {
+      const t = { ...base };
+      for (const k of DB.STAT_KEYS) t[k] = Math.min(base[k] + cls.transform[k], cls.transformedMax[k]);
+      return { stats: t, human: base };
+    }
+    return { stats: base, human: null };
+  }
+  function statTable(char, opts = {}) {
     const cls = DB.classByName[char.className];
     const laguz = char.race === "ラグズ" && char.statsHuman;
+    const L1 = opts.lv1 ? lv1Of(char) : null; // v1.9.0
     const rows = DB.STAT_KEYS.map((k) => {
-      const v = char.stats[k];
+      const v = L1 ? L1.stats[k] : char.stats[k];
       const max = cls ? (cls.transformedMax || cls.max)[k] : 40;
       const capped = v >= max;
       const g = char.growth ? `${char.growth[k]}%` : "―";
@@ -176,7 +194,7 @@
         <td class="num">${v}</td>
         <td class="bar"><div class="statbar"><div style="width:${Math.min(100, Math.round((v / max) * 100))}%"></div></div></td>
         <td class="cap">/ ${max}</td>
-        ${laguz ? `<td class="human">${char.statsHuman[k]}</td>` : ""}
+        ${laguz ? `<td class="human">${L1 && L1.human ? L1.human[k] : char.statsHuman[k]}</td>` : ""}
         <td class="growth">${g}</td>
         ${growthBonusCell(char, k)}
       </tr>`;
@@ -268,9 +286,13 @@
   }
 
   // キャラの詳しいカード(作成結果・一覧の詳細)
-  function charCard(char, footer = "") {
+  // v1.9.0:opts.lv1Toggle = Lv1 の基礎値に切り替えるスイッチを出す / opts.lv1 = Lv1 の値を表示中
+  function charCard(char, footer = "", opts = {}) {
     const i = char.inputs;
-    const level = char.level || 20;
+    const level = opts.lv1 ? 1 : char.level || 20;
+    const sw = opts.lv1Toggle && lv1Of(char) ? `<label class="form-switch lv1-switch" title="レベル1のときの基礎値と切り替える">
+        <span class="fs-l">Lv${char.level || 20}</span><input type="checkbox" class="lv1-check" ${opts.lv1 ? "checked" : ""} aria-label="レベル1の基礎値を表示">
+        <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">Lv1(基礎値)</span></label>` : "";
     return `<article class="panel char-card">
       <div class="char-head big">
         ${charIcon(char, "large")}
@@ -281,7 +303,8 @@
           <div class="char-meta">属性 <b>${esc(char.element)}</b>(${esc(elementText(char.element))})/ 漢字「${esc(i.kanji)}」<b>${esc(char.kanjiType)}</b> / 色 <b>${esc(i.color)}</b> / ${esc(birthText(i.birthdate))}</div>
         </div>
       </div>
-      ${statTable(char)}
+      ${sw}${opts.lv1 && sw ? `<p class="lv1-note muted">レベル1のときの能力値(職業の基本値+個人差)。成長率はそのまま</p>` : ""}
+      ${statTable(char, { lv1: !!(opts.lv1 && sw) })}
       ${weaponCards(char)}
       ${footer}
     </article>`;

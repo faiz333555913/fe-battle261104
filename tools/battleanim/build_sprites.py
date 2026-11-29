@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
-import chars, classes, fighter, mounted, flyer, laguz, birds, throw  # noqa: E402
+import chars, classes, fighter, mounted, flyer, laguz, birds, throw, bosses  # noqa: E402
 
 throw.add_all()
 
@@ -39,7 +39,8 @@ def pack(ch, frames):
 def main():
     data = {'allen': pack(chars.MALE, chars.FRAMES_M), 'shizuka': pack(chars.FEMALE, chars.FRAMES_F)}
     for k, (ch, fr) in (list(classes.FRAMES.items()) + list(mounted.FRAMES.items()) + list(flyer.FRAMES.items())
-                        + list(laguz.FRAMES.items()) + list(birds.FRAMES.items())):
+                        + list(laguz.FRAMES.items()) + list(birds.FRAMES.items())
+                        + list(bosses.FRAMES.items()) + list(bosses.MFRAMES.items())):  # v1.9.0
         data[k] = pack(ch, fr)
     body = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
     out = os.path.join(ROOT, 'js', 'battleanim_sprites.js')

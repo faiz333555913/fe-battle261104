@@ -18,13 +18,17 @@
   const A_ = global.Arcade;
   let arcState = null;
   let arcMatch = null;
+  // v1.9.0:3対3(勝ち抜き戦)。koState:進行中(ブラウザに保存)/ koMatch:いまバトル準備をしている試合
+  const KO = global.Knockout;
+  let koState = null, koMatch = null;
+  const KO_KEY = "arenaBattle.knockout";
   // v1.7.0:3on3(計算は js/teambattle.js)
   const TB = global.TeamBattle;
 
   // ================= 画面切り替え =================
   function goto(name) {
     stopBattle();
-    if (name !== "prep" && name !== "battle") { tourMatch = null; arcMatch = null; } // トーナメント・アーケードの試合の準備をやめた
+    if (name !== "prep" && name !== "battle") { tourMatch = null; arcMatch = null; koMatch = null; } // トーナメント・アーケードの試合の準備をやめた
     $$(".screen").forEach((s) => s.classList.toggle("active", s.id === "screen-" + name));
     $("#nav-home").hidden = name === "title";
     $("#nav-arcstart").hidden = name !== "asetup"; // v1.8.5
@@ -36,6 +40,7 @@
     if (name === "asetup") renderArcSetup();
     if (name === "arcade") renderArcade();
     if (name === "ttsetup") renderTTSetup(); // v1.7.0
+    if (name === "ko") renderKo(); // v1.9.0
     if (name !== "battle") battle.team = null;
     $("#tt-topnext").hidden = true; // v1.7.4
     arcStatsSync(); // v1.8.2
@@ -273,7 +278,7 @@
     const btn = $("#btn-mode-tour");
     const saved = loadTour();
     btn.disabled = n < global.Tournament.MIN && !saved;
-    $("#tour-mode-note").textContent = saved ? (saved.done ? "結果を見る" : "続きから") : n < global.Tournament.MIN ? `キャラが8人以上必要(いま${n}人)` : "8〜16人で順位を決める";
+    $("#tour-mode-note").textContent = saved ? (saved.done ? "結果を見る" : "続きから") : n < global.Tournament.MIN ? `キャラが8人以上必要(いま${n}人)` : "8人か16人で勝ち抜き・負け抜き";
   }
   // v1.6.0:アーケードは、出られるキャラが1人いれば選べる(途中のアーケードがあれば続きから)
   function updateArcButton() {
@@ -294,6 +299,8 @@
   // v1.7.0:3on3は、出られるキャラが3人以上いないと選べない
   function updateTTButton() {
     const n = S.list().filter((c) => !isBanned(c)).length;
+    $("#btn-mode-ko").disabled = n < KO.SIZE; // v1.9.0
+    $("#ko-mode-note").textContent = n < KO.SIZE ? `キャラが3人以上必要(いま${n}人)` : loadKo() ? (koState.done ? "結果を見る" : "続きから") : "3人ずつの勝ち抜き戦";
     $("#btn-mode-3on3").disabled = n < TB.SIZE;
     $("#tt-mode-note").textContent = n < TB.SIZE ? `キャラが3人以上必要(いま${n}人)` : "3体のチームで戦う";
   }
@@ -328,6 +335,7 @@
     goto(loadArc() ? "arcade" : "asetup");
   }));
   $("#btn-mode-3on3").addEventListener("click", () => { if (!modeBusy) goto("ttsetup"); });
+  $("#btn-mode-ko").addEventListener("click", () => { if (!modeBusy) goto("ko"); }); // v1.9.0
 
   // 画面のどこを押しても始まる
   document.addEventListener("click", () => { if (titleScreen.classList.contains("active")) pressStart(); });
@@ -499,9 +507,16 @@
   let selectedId = null;
   // v1.4.3:並び順。"new"=新着(保存した順・これまでと同じ)/"class"=クラス順/"c:職業名"=そのクラスだけ
   let listSort = "new";
+  let listLv1 = false; // v1.9.0:くわしくの Lv1(基礎値)表示
   const classOrder = DB.classes.map((c) => c.name);
   // v1.8.6:アーケード・トーナメントのキャラ選択でも使う(key を渡す)。名前順・★順を追加
-  function sortedChars(all, key = listSort) {
+  // v1.9.0:昇順・降順(降順は並びを逆にする)。dir は "asc" / "desc"
+  let listDir = "asc";
+  function sortedChars(all, key = listSort, dir) {
+    const out = sortedChars0(all, key);
+    return dir === "desc" ? out.slice().reverse() : out;
+  }
+  function sortedChars0(all, key) {
     if (key === "name") return all.slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
     if (key === "star") return all.map((c, i) => ({ c, i })).sort((a, b) => (b.c.arcade || 0) - (a.c.arcade || 0) || a.i - b.i).map((x) => x.c);
     if (key === "class") {
@@ -528,8 +543,16 @@
     sel.value = listSort;
   }
   // v1.8.6:アーケード・トーナメントのキャラ選択の並び順(ガトー指示)
+  // v1.9.0:昇順・降順のボタン
+  function sortDirSync(id, dir) {
+    const b = $(id);
+    if (!b) return;
+    b.textContent = dir === "desc" ? "降順 ▼" : "昇順 ▲";
+    b.setAttribute("aria-label", dir === "desc" ? "降順(押すと昇順)" : "昇順(押すと降順)");
+  }
   function pickSort(selId, all, key) {
     const sel = $(selId);
+    sortDirSync(selId === "#as-sort" ? "#as-dir" : "#ts-dir", selId === "#as-sort" ? asetup.dir : tsetup.dir);
     const o = sortOptionsHtml(all, key);
     if (sel) { sel.innerHTML = o.html; sel.value = o.key; }
     return o.key;
@@ -537,7 +560,8 @@
   function renderList() {
     const all = S.list();
     renderSortOptions(all);
-    const chars = sortedChars(all);
+    const chars = sortedChars(all, listSort, listDir);
+    sortDirSync("#list-dir", listDir);
     if (!chars.some((c) => c.id === selectedId)) selectedId = chars.length ? chars[0].id : null;
     $("#list-count").textContent = `保存しているキャラ:${all.length}体${chars.length !== all.length ? `(表示:${chars.length}体)` : ""}`;
     $("#char-list").innerHTML = chars.length
@@ -551,7 +575,7 @@
     // v1.8.4:そのキャラで闘技場(1対1)・アーケード(1対1)へ行けるボタン。スマホ縦では、下の能力値パネルの「くわしく」でこの詳細が開く(閉じるボタンつき)
     const go = sel && !isBanned(sel) ? `<button type="button" class="btn btn-main" data-golist="arena">このキャラで闘技場(1対1)</button><button type="button" class="btn btn-main" data-golist="arcade">このキャラでアーケード(1対1)</button>` : "";
     $("#char-detail").innerHTML = sel
-      ? `<button type="button" class="btn pk-detail-close">✕ 閉じる</button>${UI.charCard(sel)}<div class="card-actions list-go">${go}</div><div class="card-actions"><button type="button" class="btn btn-danger" id="btn-delete" data-id="${UI.esc(sel.id)}">このキャラを削除</button></div>`
+      ? `<button type="button" class="btn pk-detail-close">✕ 閉じる</button>${UI.charCard(sel, "", { lv1Toggle: true, lv1: listLv1 })}<div class="card-actions list-go">${go}</div><div class="card-actions"><button type="button" class="btn btn-danger" id="btn-delete" data-id="${UI.esc(sel.id)}">このキャラを削除</button></div>`
       : "";
     pkRefresh();
   }
@@ -564,6 +588,9 @@
     }
   }
   $("#list-sort").addEventListener("change", (e) => { listSort = e.target.value; renderList(); });
+  // v1.9.0:くわしく(キャラの詳細)で、レベル1の基礎値に切り替える
+  $("#char-detail").addEventListener("change", (e) => { if (e.target.classList.contains("lv1-check")) { listLv1 = e.target.checked; renderList(); } });
+  $("#list-dir").addEventListener("click", () => { listDir = listDir === "desc" ? "asc" : "desc"; renderList(); }); // v1.9.0
   $("#char-list").addEventListener("click", (e) => {
     const li = e.target.closest("li[data-id]");
     if (!li) return;
@@ -713,6 +740,17 @@
       return;
     }
     if (!chars.length) return;
+    // v1.9.0:3対3(勝ち抜き戦)の試合。戦う2人が決まっている(相手の武器も決まっている)
+    if (koMatch) {
+      const me = koChar("mine"), en = koChar("foe");
+      const keep = prep.left && prep.left.charId === me.id && prep.left.ko;
+      const w = (keep && prep.left.weaponId) || koState.weapons[me.id];
+      const lv = (c) => (c.koGauge && c.koGauge.transformed ? "transformed" : "human");
+      prep.left = { charId: me.id, weaponId: me.weapons.includes(w) ? w : me.weapons[0], bio: rollBio(), view: lv(me), skill: null, ko: true };
+      prep.right = { charId: en.id, weaponId: koState.weapons[en.id] || en.weapons[0], bio: rollBio(), view: lv(en), skill: null, ko: true };
+      renderPrepSides();
+      return;
+    }
     // v1.5.0:トーナメントの試合は、戦う2人が決まっている(武器は前の試合で選んだもの)
     if (tourMatch) {
       const T = tourState;
@@ -741,6 +779,7 @@
   // v1.6.0:バトル準備のキャラ(アーケードは今のレベルの自分のキャラと、敵)
   function charFor(side) {
     if (arcMatch) return side === "left" ? arcPlayer() : arcEnemy();
+    if (koMatch) return koChar(side === "left" ? "mine" : "foe"); // v1.9.0
     if (prep[side].gen) return prep[side].gen; // v1.8.3:ランダムに生まれた相手(キャラ一覧には入らない)
     return S.find(prep[side].charId);
   }
@@ -760,7 +799,7 @@
     return null;
   }
   function randomFoeOptions(side, char) {
-    if (side !== "right" || tourMatch || arcMatch) return "";
+    if (side !== "right" || tourMatch || arcMatch || koMatch) return "";
     const g = prep.right.gen;
     return `<option value="${RANDOM_FOE}">${g ? "🎲 別のキャラをランダムで生み出す" : "🎲 ランダムに生まれたキャラ"}</option>`
       + (g ? `<option value="${GEN_FOE}" selected>${UI.esc(char.name)}(${UI.esc(char.className)})※ランダム</option>` : "");
@@ -781,6 +820,7 @@
   // v1.5.0:先に決まっているスキル { left, right }(なければ null)
   function fixedSkills(L, R) {
     if (arcMatch) return null; // アーケードは arcSkills で決める
+    if (koMatch) return { left: koState.skills[L.char.id] || null, right: koState.skills[R.char.id] || null }; // v1.9.0:最初に決めたスキル
     if (tourMatch) {
       return tourState.skillMode === "carry" ? { left: tourState.skills[L.char.id] || null, right: tourState.skills[R.char.id] || null } : null;
     }
@@ -797,11 +837,11 @@
     return list.includes(cur) ? cur : list[0];
   }
   function skillPickHtml(side, u) {
-    if (tourMatch || arcMatch || !battleOpts.skillPick) return "";
+    if (tourMatch || arcMatch || koMatch || !battleOpts.skillPick) return "";
     const cur = pickedSkill(side, u);
     const opts = pickableSkills(u).map((n) => `<option value="${UI.esc(n)}" ${n === cur ? "selected" : ""}>${UI.esc(n)}</option>`).join("");
     const info = UI.skillInfo(cur);
-    return `<div class="skill-pick${ptInfoOpen[side] ? " info-open" : ""}"><label><span class="sp-k">スキル</span><select class="skill-select" data-side="${side}">${opts}</select></label>${ptInfoBtn(side)}
+    return `<div class="skill-pick${ptInfoOpen[side] ? " info-open" : ""}"><label><span class="sp-k">スキル</span><select class="skill-select" data-side="${side}">${opts}</select></label>${extraSkillChips(u)}${ptInfoBtn(side)}
       <p class="sp-desc">${UI.esc(info ? info.description : "")}</p>${ptInfoBox(u, [cur])}</div>`;
   }
   // v1.6.1:アイクモードのアイクの祈りは効果が違う
@@ -815,11 +855,21 @@
       const random = u.side === "left" && arcState.skillMode !== "carry";
       const chips = random ? `<span class="muted">対戦開始のときにルーレットで決まる${arcState.stage === A_.EXTRA ? "(イナ戦は2つ)" : ""}</span>` : list.length ? list.map((n) => UI.skillChip(n, false)).join("") : '<span class="muted">なし</span>';
       const desc = random ? "" : list.map((n) => { const s = UI.skillInfo(n); return s ? `${UI.esc(n)}:${UI.esc(arcSkillDesc(n, u.side === "left" && A_.isIke(arcState)))}` : ""; }).filter(Boolean).join("<br>");
-      return `<div class="skill-pick carry${ptInfoOpen[u.side] ? " info-open" : ""}"><span class="sp-k">スキル</span>${chips}${ptInfoBtn(u.side)}${desc ? `<p class="sp-desc">${desc}</p>` : ""}${ptInfoBox(u, random ? [] : list)}</div>`;
+      return `<div class="skill-pick carry${ptInfoOpen[u.side] ? " info-open" : ""}"><span class="sp-k">スキル</span>${chips}${extraSkillChips(u)}${ptInfoBtn(u.side)}${desc ? `<p class="sp-desc">${desc}</p>` : ""}${ptInfoBox(u, random ? [] : list)}</div>`;
+    }
+    if (koMatch) {
+      // v1.9.0:3対3は最初に決めたスキル
+      const info = UI.skillInfo(u.skill);
+      return `<div class="skill-pick carry${ptInfoOpen[u.side] ? " info-open" : ""}"><span class="sp-k">スキル</span>${u.skill ? UI.skillChip(u.skill, false) : '<span class="muted">なし</span>'}${extraSkillChips(u)}${ptInfoBtn(u.side)}<p class="sp-desc">${UI.esc(info ? info.description : "")}</p>${ptInfoBox(u, [u.skill])}</div>`;
     }
     if (!tourMatch || tourState.skillMode !== "carry") return ptOnlySkillHtml(u);
     const info = UI.skillInfo(u.skill);
-    return `<div class="skill-pick carry${ptInfoOpen[u.side] ? " info-open" : ""}"><span class="sp-k">スキル</span>${UI.skillChip(u.skill, false)}${ptInfoBtn(u.side)}<p class="sp-desc">${UI.esc(info ? info.description : "")}</p>${ptInfoBox(u, [u.skill])}</div>`;
+    return `<div class="skill-pick carry${ptInfoOpen[u.side] ? " info-open" : ""}"><span class="sp-k">スキル</span>${UI.skillChip(u.skill, false)}${extraSkillChips(u)}${ptInfoBtn(u.side)}<p class="sp-desc">${UI.esc(info ? info.description : "")}</p>${ptInfoBox(u, [u.skill])}</div>`;
+  }
+  // v1.9.0:バトル準備のスキルの行に、武器スキル・兵種スキルの札も並べる(札を押すと効果。PCも)
+  function extraSkillChips(u) {
+    const wss = u.weapon ? DB.weaponSkillsOf(u.weapon) : [];
+    return wss.map((n) => UI.skillChip(n, true)).join("") + UI.classSkillChip(u.className);
   }
   // v1.6.7:スマホ縦向きのバトル準備。スキルの効果は ⓘ ボタンで開く(PC・横向きでは出さない)
   //   中身:スキル(選んだ・持ち越し・敵のスキル)・武器スキル・兵種スキルの効果
@@ -836,9 +886,9 @@
     if (cs) parts.push(`<span class="ws-desc cs-desc">兵種:<b>${UI.esc(cs.name)}</b>:${UI.esc(cs.description)}</span>`);
     return `<p class="pt-sdesc">${parts.join("<br>") || "スキルはありません"}</p>`;
   }
-  // 闘技場(スキルは対戦開始のときに決まる)でも、武器スキル・兵種スキルがあれば縦向きでは行を出す
+  // 闘技場(スキルは対戦開始のときに決まる)でも、武器スキル・兵種スキルがあれば行を出す(v1.9.0:PCも)
   function ptOnlySkillHtml(u) {
-    if (arcMatch || tourMatch || battleOpts.skillPick) return "";
+    if (arcMatch || tourMatch || koMatch || battleOpts.skillPick) return "";
     const wss = u.weapon ? DB.weaponSkillsOf(u.weapon) : [];
     const cs = DB.classSkillOf(u.className);
     if (!wss.length && !cs) return "";
@@ -901,11 +951,11 @@
       const me = side === "left" ? L : R;
       const foe = side === "left" ? R : L;
       const char = me.char;
-      const options = arcMatch ? `<option selected>${UI.esc(char.name)}(${UI.esc(char.className)} Lv${char.arcadeLv})${side === "right" ? " ※敵" : ""}</option>` : randomFoeOptions(side, char) + (tourMatch ? chars.filter((c) => c.id === char.id) : chars).map((c) => isBanned(c)
+      const options = koMatch ? `<option selected>${UI.esc(char.name)}(${UI.esc(char.className)})${side === "right" ? " ※相手" : ""}</option>` : arcMatch ? `<option selected>${UI.esc(char.name)}(${UI.esc(char.className)} Lv${char.arcadeLv})${side === "right" ? " ※敵" : ""}</option>` : randomFoeOptions(side, char) + (tourMatch ? chars.filter((c) => c.id === char.id) : chars).map((c) => isBanned(c)
         ? `<option value="${UI.esc(c.id)}" disabled>${UI.esc(c.name)}(${UI.esc(c.className)})※出禁</option>`
         : `<option value="${UI.esc(c.id)}" ${c.id === char.id && !prep[side].gen ? "selected" : ""}>${UI.esc(c.name)}(${UI.esc(c.className)})</option>`).join(""); // v1.8.4:「🎲 ランダム」は一番上に(ガトー指示)
       // v1.6.0:アーケードの敵は武器が決まっている(その武器だけ出す)
-      const weapons = char.weapons.filter((id) => !(arcMatch && side === "right" && id !== me.weapon.id)).map((id) => {
+      const weapons = char.weapons.filter((id) => !((arcMatch || koMatch) && side === "right" && id !== me.weapon.id)).map((id) => {
         const w = UI.charWeapon(char, id);
         if (!w) return "";
         const tri = B.triangle(w, foe.weapon);
@@ -921,11 +971,11 @@
       $(`.prep-side[data-side="${side}"]`).innerHTML = `
         <div class="panel">
           <div class="side-top"><p class="side-label">${side === "left" ? "1P" : "2P"}</p>${formToggle(side, char)}${boostToggle(side, boosts)}</div>
-          <select class="char-select" data-side="${side}" ${tourMatch || arcMatch ? "disabled" : ""}>${options}</select>
+          <select class="char-select" data-side="${side}" ${tourMatch || arcMatch || koMatch ? "disabled" : ""}>${options}</select>
           ${UI.fighterHeader(shown, { bio: me.bio, hideWeak: true, noIconWeapon: true })}
           ${UI.statGrid(shown, { element: true, form: view, foeElement: foe.char.element, afterElement: formToggle(side, char), compare: shown !== char ? char : null })}
           <h4 class="sub weapon-head">この対戦で使う武器<span class="wtype${Array.from(UI.weaponTypeLabel(char, me.weapon.id)).length > 1 ? " w2" : ""}" title="武器の種類">${UI.esc(UI.weaponTypeLabel(char, me.weapon.id))}</span></h4>
-          <div class="weapon-list">${weapons}</div>
+          <div class="weapon-list">${weapons}</div>${arcItemHtml(side)}
           ${skillPickHtml(side, me)}${carrySkillHtml(me)}
         </div>`;
     }
@@ -1018,6 +1068,7 @@
       prep[side].weaponId = e.target.value;
       if (tourMatch) { tourState.weapons[prep[side].charId] = e.target.value; saveTour(); }
       if (arcMatch) { arcState.weapon = e.target.value; saveArc(); }
+      if (koMatch && side === "left") { koState.weapons[prep.left.charId] = e.target.value; saveKo(); } // v1.9.0
       renderPrepSides();
     }
   });
@@ -1183,6 +1234,16 @@
   // v1.6.7:武器は縦向きでも最初から全部見せる(「変更」ボタンは削除)。スキルの効果は ⓘ で開く
   // v1.8.6:スマホでは ⓘ ではなく、スキルの札(ボタン)を押すと効果が開く(ガトー指示)。ⓘ はスキルを選ぶ欄(札がない)のときだけ
   $("#prep-body").addEventListener("click", (e) => {
+    // v1.9.0:アーケードのアイテム(化身の石を使う・半化身の腕輪の着け外し)
+    const ai = e.target.closest("[data-arcitem]");
+    if (ai && arcMatch && arcState) {
+      if (ai.dataset.arcitem === "stone") arcState.useStone = !arcState.useStone;
+      if (ai.dataset.arcitem === "bracelet") arcState.braceletOn = !arcState.braceletOn;
+      const lag = charFor("left");
+      if (lag.alwaysTransformed || lag.gaugeStart >= 20) prep.left.view = "transformed";
+      saveArc(); renderPrepSides();
+      return;
+    }
     const chip = e.target.closest(".skill-pick .skill-chip");
     const b = e.target.closest(".pt-info") || (chip && $(".pt-info", chip.closest(".skill-pick")));
     if (!b) return;
@@ -1481,7 +1542,7 @@
     const moveType = u.moveType || c.moveType || (DB.classByName[className] || {}).moveType || "";
     return {
       // v1.8.6:ちくわソードはどの職業も持てるので、見た目は職業のいつもの武器で決める(槍の騎馬が剣の騎馬に変わらない)
-      id: BA.spriteFor({ className, gender: c.gender, race: c.race, category: w.chikuwa ? ((DB.classByName[className] || {}).weaponCategories || [w.category])[0] : w.category, moveType }),
+      id: BA.spriteFor({ special: c.blackKnight ? "kuro" : c.ashnard ? "ashnard" : "", className, gender: c.gender, race: c.race, category: w.chikuwa ? ((DB.classByName[className] || {}).weaponCategories || [w.category])[0] : w.category, moveType }),
       name: u.name, cls: className, wpn: w.name || "",
       hp: num(".hp-cur", u.hp), max: (battle.maxHp && battle.maxHp[side]) || u.maxHp,
       st: { dmg: num('[data-k="damage"] .n', 0), hit: num('[data-k="hit"] .n', 0), crt: num('[data-k="crit"] .n', 0), times: animTimes(el), eff: animEff(side) },
@@ -1489,6 +1550,7 @@
       skills: animSkills(side),
       gauge: u.laguz ? { gauge: u.laguz.gauge, max: C.laguzGauge.max, transformed: !!u.laguz.transformed } : null, // v1.8.3
       color: colorName, transformed: el.classList.contains("transformed"), move: { category: w.category },
+      ike: !!c.ike, // v1.9.0:アイクだけの天空
     };
   }
   // v1.8.4:特効(ATK の数字を光沢のある緑に)・属性(受け継いだ属性も)
@@ -1759,10 +1821,10 @@
     // v1.5.0:スキル選択ON(闘技場)・トーナメントの持ち越しは、決まったスキルで戦う
     const fixed = fixedSkills(L, R);
     const arc = !!arcMatch; // v1.6.0:アーケード(1本先取。スキルは arcSkills で決める)
-    const tourRandom = !!tourMatch && !fixed;
+    const tourRandom = !!tourMatch && !fixed && !koMatch;
     const noSkills = !arc && !fixed && !tourRandom && !battleOpts.skills;
     const keepSkills = !arc && !fixed && !tourRandom && !noSkills && !!(opts.keepSkills && battle.lastSkills);
-    const bestOf = arc ? 1 : tourMatch ? tourState.bestOf : battleOpts.bestOf;
+    const bestOf = arc || koMatch ? 1 : tourMatch ? tourState.bestOf : battleOpts.bestOf;
     // スキル選択ON:抽選と演出はなし。トーナメントの持ち越し:スキルは「そのまま」で見せる
     const fx = battleOpts.rouletteFx && !(battleOpts.skillPick && !tourMatch && !arc);
     if (arc) {
@@ -1786,6 +1848,7 @@
     stopBattle();
     let first = B.decideFirst(L, R, battleRng);
     const arcNow = arc ? { ...arcMatch } : null;
+    if (arc && A_.consumeStone(arcState)) saveArc(); // v1.9.0:化身の石を使った
     // v1.6.2:20体目の前のイベント(イナと漆黒の騎士・アイクと漆黒の騎士の会話)は削除。戦いの前の会話だけ残す(下の arcOpening)
     if (arc) {
       // v1.6.1:アーケードは、先攻・後攻を選ぶ権利を決める(演出OFFでも選ぶ画面は出す)
@@ -1805,9 +1868,11 @@
     $$(".btn-rematch").forEach((b) => (b.disabled = false));
     $("#tour-result").hidden = true;
     $("#arc-result").hidden = true;
+    $("#ko-result").hidden = true; // v1.9.0
     $("#tt-result").hidden = true; // v1.7.0
     $("#tt-strip").hidden = true;
     battle.team = null;
+    battle.ko = koMatch ? { ...koMatch } : null; // v1.9.0
     battle.tour = tourMatch ? { ...tourMatch } : null;
     battle.arc = arcMatch ? { ...arcMatch, roundOne: !!battleExtra().roundOne, timeLimit: !!battleExtra().timeLimit } : null;
     // v1.6.1:アイクモードの11体目(漆黒の騎士)は、戦いの前にセリフ
@@ -1889,7 +1954,8 @@
     // v1.6.2:20体目の漆黒の騎士は、10ラウンドまでに倒せなければ負け(判定勝ちはなし)
     let timeOut = false;
     if (battle.arc && battle.arc.timeLimit && winner === "draw") { winner = "right"; timeOut = true; }
-    if ((battle.tour || battle.arc) && winner === "draw") { winner = judgeWinner(last, battleRng); judge = true; }
+    if ((battle.tour || battle.arc || battle.ko) && winner === "draw") { winner = judgeWinner(last, battleRng); judge = true; }
+    battle.lastEnd = last; // v1.9.0:3対3で残りのHP・化身ゲージを引き継ぐ
     finish({ winner, judge, timeOut }, need > 1 ? wins : null);
   }
 
@@ -2626,8 +2692,11 @@
     $$(".fighter").forEach((f) => f.classList.remove("attacking"));
     const inTour = !!battle.tour;
     const inArc = !!battle.arc; // v1.6.0:アーケードの試合(コンティニュー・次へ)
-    $$(".btn-rematch").forEach((b) => (b.hidden = inTour || inArc));
-    $("#btn-back-prep").hidden = inTour || inArc;
+    const inKo = !!battle.ko; // v1.9.0:3対3(勝ち抜き戦)
+    $$(".btn-rematch").forEach((b) => (b.hidden = inTour || inArc || inKo));
+    $("#btn-back-prep").hidden = inTour || inArc || inKo;
+    $("#ko-result").hidden = !inKo;
+    if (inKo) koFinished(e);
     $("#tour-result").hidden = !inTour;
     $("#arc-result").hidden = !inArc;
     $("#tt-result").hidden = true; // v1.7.0
@@ -2644,6 +2713,171 @@
     }
     $("#battle-result").hidden = false;
   }
+
+  // ================= v1.9.0:3対3(勝ち抜き戦) =================
+  // 計算は js/knockout.js。1試合ずつ、ふつうの1対1のバトル準備・バトル画面で戦う(1本先取。引き分けは判定勝ち)
+
+  const kosetup = { picks: [], foe: "list" };
+  function loadKo() {
+    if (koState) return koState;
+    let st = null;
+    try { st = JSON.parse(global.localStorage.getItem(KO_KEY) || "null"); } catch (e) { st = null; }
+    if (st && !KO.valid(st, (id) => !!S.find(id))) { st = null; clearKo(); }
+    koState = st;
+    return st;
+  }
+  function saveKo() { try { global.localStorage.setItem(KO_KEY, JSON.stringify(koState)); } catch (e) { /* 保存できなくても動く */ } }
+  function clearKo() { koState = null; koMatch = null; try { global.localStorage.removeItem(KO_KEY); } catch (e) { /* なし */ } }
+  // チームの i 人目のキャラ(相手は、キャラ一覧のキャラか新しく生まれたキャラ)
+  function koSaved(team, i) {
+    if (team === "mine") return S.find(koState.mine[i]);
+    const f = koState.foes[i];
+    return typeof f === "string" ? S.find(f) : f;
+  }
+  // いま戦うキャラ(残りのHP・化身ゲージつき)
+  function koChar(team) {
+    const cur = KO.current(koState);
+    const i = team === "mine" ? cur.i : cur.j;
+    const c = koSaved(team, i);
+    return KO.fighter(koState, c.id, c);
+  }
+  function koPrepInfo() {
+    const cur = KO.current(koState);
+    $("#tour-info").innerHTML = `<p class="ti-round">3対3 ・ ${KO.ORDER_NAMES[cur.i]} vs 相手の${KO.ORDER_NAMES[cur.j]}</p>
+      <p class="ti-rule">1本先取 ・ 勝ったキャラは残りのHPのまま次の相手へ ・ 引き分けは判定</p>
+      <button type="button" class="link-btn" data-goto="ko">3対3の画面へ戻る</button>`;
+  }
+  function koHpOf(team, i) {
+    const c = koSaved(team, i);
+    const u = B.makeUnit(KO.fighter(koState, c.id, c), koState.weapons[c.id] || c.weapons[0], "left");
+    return { hp: u.hp, max: u.maxHp };
+  }
+  function koTeamHtml(team) {
+    const cur = KO.current(koState);
+    const rows = [0, 1, 2].map((i) => {
+      const c = koSaved(team, i);
+      const out = KO.isOut(koState, team, i);
+      const now = cur && (team === "mine" ? cur.i : cur.j) === i;
+      const { hp, max } = out ? { hp: 0, max: 1 } : koHpOf(team, i);
+      const sk = koState.skills[c.id];
+      return `<li class="ko-m${out ? " out" : ""}${now ? " now" : ""}"><span class="ko-ord">${KO.ORDER_NAMES[i]}</span>${UI.charIcon(c, "small")}
+        <div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}${sk ? ` ・ ${UI.esc(sk)}` : ""}</div>
+        <div class="ko-hp"><i style="width:${Math.round((hp / max) * 100)}%"></i></div><small class="ko-hpn">${out ? "倒れた" : `HP ${hp}/${max}`}</small></div></li>`;
+    }).join("");
+    return `<div class="panel ko-team ${team}"><h3 class="sub">${team === "mine" ? "自分のチーム" : "相手のチーム"}</h3><ol class="ko-list">${rows}</ol></div>`;
+  }
+  function renderKo() {
+    const st = loadKo();
+    if (!st) { renderKoSetup(); return; }
+    $("#ko-rule").textContent = "3人ずつ順番に1対1で戦う勝ち抜き戦。勝ったキャラは残りのHPのまま次の相手と戦い、相手を0人にしたチームの勝ち";
+    const cur = KO.current(st);
+    let main;
+    if (st.done) {
+      main = `<div class="panel tour-next done"><p class="tn-head">3対3 終了</p><p class="ko-res ${st.result}">${st.result === "win" ? "勝利!相手のチームを全員倒した" : "敗北…自分のチームが全員倒れた"}</p>
+        <p class="arc-note">${st.log.map((x, k) => `${k + 1}試合目:${UI.esc(koName(x.a))} vs ${UI.esc(koName(x.b))} → ${UI.esc(koName(x.winner === "mine" ? x.a : x.b))}の${x.judge ? "判定" : ""}勝ち`).join("<br>")}</p>
+        <div class="card-actions"><button type="button" class="btn btn-main" id="btn-ko-new">新しい3対3</button></div></div>`;
+    } else {
+      const a = koSaved("mine", cur.i), b = koSaved("foe", cur.j);
+      main = `<div class="panel tour-next"><p class="tn-head">次の試合<span>${st.log.length + 1}試合目 ・ ${KO.ORDER_NAMES[cur.i]} vs 相手の${KO.ORDER_NAMES[cur.j]}</span></p>
+        <div class="tn-vs">${arcFighter({ ...a, arcadeLv: a.level || 20 }, UI.skillChip(st.skills[a.id], false), null)}<b class="tn-v">VS</b>${arcFighter({ ...b, arcadeLv: b.level || 20 }, UI.skillChip(st.skills[b.id], false), st.weapons[b.id])}</div>
+        <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-ko-prep">バトル準備へ</button><button type="button" class="btn" id="btn-ko-auto" title="演出なしで、すぐに結果を出します">結果だけ見る(おまかせ)</button></div>${koMsg ? `<p class="tn-msg">${koMsg}</p>` : ""}</div>`;
+    }
+    $("#ko-body").innerHTML = `${main}<div class="ko-teams">${koTeamHtml("mine")}<b class="tn-v">VS</b>${koTeamHtml("foe")}</div>
+      <div class="card-actions"><button type="button" class="btn" id="btn-ko-quit">${st.done ? "結果を消して最初から" : "3対3をやめる"}</button></div>`;
+  }
+  let koMsg = "";
+  const koName = (key) => { const m = koState.mine.indexOf(key); if (m >= 0) return koSaved("mine", m).name; const j = koState.foes.findIndex((f) => (typeof f === "string" ? f : f.id) === key); return j >= 0 ? koSaved("foe", j).name : "?"; };
+  function renderKoSetup() {
+    const chars = S.list().filter((c) => !isBanned(c));
+    kosetup.picks = kosetup.picks.filter((id) => chars.some((c) => c.id === id));
+    $("#ko-rule").textContent = "自分のキャラを3人、戦う順番に選んでください(1人目=先鋒・2人目=中堅・3人目=大将)。相手も3人。勝ち抜き戦で、相手を0人にしたら勝ち";
+    const list = chars.map((c) => {
+      const n = kosetup.picks.indexOf(c.id);
+      return `<li data-koid="${UI.esc(c.id)}" class="${n >= 0 ? "picked" : ""}" tabindex="0" role="checkbox" aria-checked="${n >= 0}">${UI.charIcon(c, "small")}
+        <div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div>${n >= 0 ? `<b class="ts-no">${KO.ORDER_NAMES[n]}</b>` : ""}</li>`;
+    }).join("");
+    const left = KO.SIZE - kosetup.picks.length;
+    $("#ko-body").innerHTML = `<div class="tsetup"><div class="panel tsetup-rules">
+        <div class="ts-row"><span class="ts-k">相手</span><div class="ts-v bo-row" id="ko-foe">
+          <button type="button" class="bo-btn${kosetup.foe === "list" ? " on" : ""}" data-kofoe="list">キャラ一覧から</button><button type="button" class="bo-btn${kosetup.foe === "new" ? " on" : ""}" data-kofoe="new">新しく生まれたキャラ</button></div></div>
+        <p class="ts-note">${kosetup.foe === "list" ? "相手はキャラ一覧から、自分のチーム以外の3人をランダムに選びます(足りなければ新しく生まれたキャラ)。" : "相手は、ランダムに生まれた、だれも知らないキャラ3人です(キャラ一覧には入りません)。"}スキルは開始のときに6人とも抽選し、最後まで同じです。</p></div>
+      <div class="panel tsetup-pick"><div class="ts-pick-head"><span class="ts-picked">選んだキャラ <b>${kosetup.picks.length}</b> / ${KO.SIZE}人</span><div class="spacer"></div>
+        <button type="button" class="btn btn-small" id="ko-random"${left > 0 ? "" : " disabled"}>残りをランダムで選ぶ</button><button type="button" class="btn btn-small" id="ko-clear">選び直す</button></div>
+        <ul class="ts-chars" id="ko-chars">${list}</ul></div>
+      <div class="ts-start"><button type="button" class="btn btn-main" id="ko-start"${left === 0 ? "" : " disabled"}>3対3開始</button><p class="muted">${left > 0 ? `あと${left}人選んでください` : "相手は開始のときに決まります"}</p></div></div>`;
+  }
+  function koStart() {
+    const mine = kosetup.picks.map((id) => S.find(id));
+    let foes = [];
+    if (kosetup.foe === "list") {
+      const rest = S.list().filter((c) => !isBanned(c) && !kosetup.picks.includes(c.id)).map((c) => c.id);
+      T_.shuffle(rest, () => battleRng.next());
+      foes = rest.slice(0, KO.SIZE).map((id) => S.find(id));
+    }
+    let k = 0;
+    while (foes.length < KO.SIZE && k++ < 50) { const g = randomFoeChar(); if (g) { g.id = `ko-foe-${foes.length}-${Math.floor(battleRng.next() * 1e9)}`; foes.push(g); } }
+    koState = KO.create(mine, foes, { foeType: kosetup.foe === "list" && foes.every((f) => !f.generated) ? "list" : "new", rng: battleRng });
+    // キャラ一覧の相手と新しく生まれた相手がまざったら、中身ごと持つ
+    koState.foes = foes.map((f) => (f.generated ? { ...f } : f.id));
+    saveKo();
+    koMsg = "";
+    renderKo();
+  }
+  // おまかせ:演出なしで、すぐに結果を出す
+  function koAuto() {
+    const cur = KO.current(koState);
+    const a = koChar("mine"), b = koChar("foe");
+    const L = B.makeUnit(a, koState.weapons[a.id] || a.weapons[0], "left"), R = B.makeUnit(b, koState.weapons[b.id] || b.weapons[0], "right");
+    L.bio = rollBio(); R.bio = rollBio();
+    L.skill = koState.skills[a.id] || null; R.skill = koState.skills[b.id] || null;
+    const first = B.decideFirst(L, R, battleRng);
+    const sim = B.simulate(L, R, battleRng, { firstSide: first.side, firstReason: first.reason });
+    const end = sim.events[sim.events.length - 1];
+    let w = sim.winner, judge = false;
+    if (w === "draw") { w = judgeWinner(end, battleRng); judge = true; }
+    KO.report(koState, w === "left" ? "mine" : "foe", end, judge);
+    koMsg = `${UI.esc(a.name)} vs ${UI.esc(b.name)}:${UI.esc((w === "left" ? a : b).name)}の${judge ? "判定" : ""}勝ち(おまかせ)`;
+    saveKo();
+    void cur;
+  }
+  function koFinished(e) {
+    const st = loadKo();
+    if (!st || st.done || !battle.ko) return;
+    const end = battle.lastEnd || {};
+    const a = koChar("mine"), b = koChar("foe");
+    KO.report(st, e.winner === "left" ? "mine" : "foe", end, e.judge);
+    saveKo();
+    $("#ko-result-text").textContent = st.done ? (st.result === "win" ? "相手のチームを全員倒した!3対3の勝利" : "自分のチームが全員倒れた…3対3の敗北")
+      : `${e.winner === "left" ? a.name : b.name}の勝ち。${e.winner === "left" ? `${a.name}は残りのHPのまま次の相手と戦います` : `次は${KO.ORDER_NAMES[st.at.mine]}の出番です`}`;
+    battle.ko = null;
+  }
+  $("#btn-ko-next").addEventListener("click", () => goto("ko"));
+  $("#screen-ko").addEventListener("click", (e) => {
+    const t = e.target;
+    const li = t.closest("[data-koid]");
+    if (li) {
+      const id = li.dataset.koid, i = kosetup.picks.indexOf(id);
+      if (i >= 0) kosetup.picks.splice(i, 1); else if (kosetup.picks.length < KO.SIZE) kosetup.picks.push(id);
+      renderKoSetup(); return;
+    }
+    const fb = t.closest("[data-kofoe]");
+    if (fb) { kosetup.foe = fb.dataset.kofoe; renderKoSetup(); return; }
+    if (t.id === "ko-random") {
+      const rest = S.list().filter((c) => !isBanned(c) && !kosetup.picks.includes(c.id)).map((c) => c.id);
+      T_.shuffle(rest, () => battleRng.next());
+      kosetup.picks.push(...rest.slice(0, KO.SIZE - kosetup.picks.length));
+      renderKoSetup(); return;
+    }
+    if (t.id === "ko-clear") { kosetup.picks = []; renderKoSetup(); return; }
+    if (t.id === "ko-start") { if (kosetup.picks.length === KO.SIZE) koStart(); return; }
+    if (t.id === "btn-ko-prep") { koMatch = { n: koState.log.length + 1 }; goto("prep"); return; }
+    if (t.id === "btn-ko-auto") { koAuto(); renderKo(); return; }
+    if (t.id === "btn-ko-new") { clearKo(); renderKo(); return; }
+    if (t.id === "btn-ko-quit") {
+      if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "本当にやめる?(もう一度押す)"; return; }
+      clearKo(); renderKo();
+    }
+  });
 
   // ================= トーナメント(v1.5.0) =================
   const TOUR_KEY = "arenaBattle.tournament";
@@ -2668,7 +2902,7 @@
   const skillModeText = (m) => (m === "carry" ? "最初に決めて持ち越し" : "毎回ランダム");
 
   // ---- 準備:人数・キャラ・ルール ----
-  const tsetup = { count: 8, picked: [], bestOf: 1, skillMode: "random" };
+  const tsetup = { count: 8, picked: [], bestOf: 1, skillMode: "random", format: "win" }; // v1.9.0:format(勝ち抜け/負け抜け)
   const eligibleChars = () => S.list().filter((c) => !isBanned(c));
   function renderTourSetup() {
     const chars = eligibleChars();
@@ -2676,18 +2910,20 @@
     if (chars.length < T_.MIN) {
       $("#ts-count").innerHTML = `<span class="muted">キャラが${T_.MIN}人以上必要です(いま${chars.length}人)</span>`;
     } else {
-      tsetup.count = Math.max(T_.MIN, Math.min(max, tsetup.count));
-      $("#ts-count").innerHTML = `<select id="ts-count-sel" class="list-sort" aria-label="人数">${Array.from({ length: max - T_.MIN + 1 }, (_, i) => T_.MIN + i)
-        .map((n) => `<option value="${n}" ${n === tsetup.count ? "selected" : ""}>${n}人</option>`).join("")}</select>`;
+      // v1.9.0:人数は8人か16人(16人はキャラが16人以上いるとき)
+      const sizes = T_.SIZES.filter((n) => n <= max);
+      if (!sizes.includes(tsetup.count)) tsetup.count = sizes[0];
+      $("#ts-count").innerHTML = `<div class="bo-row" id="ts-count-row">${T_.SIZES.map((n) => `<button type="button" class="bo-btn${n === tsetup.count ? " on" : ""}" data-count="${n}"${n <= max ? "" : ` disabled title="キャラが${n}人以上必要です"`}>${n}人</button>`).join("")}</div>`;
     }
     tsetup.picked = tsetup.picked.filter((id) => chars.some((c) => c.id === id)).slice(0, tsetup.count);
     $$("#ts-bestof .bo-btn").forEach((b) => b.classList.toggle("on", Number(b.dataset.v) === tsetup.bestOf));
     $$("#ts-skill .bo-btn").forEach((b) => b.classList.toggle("on", b.dataset.v === tsetup.skillMode));
+    $$("#ts-format .bo-btn").forEach((b) => b.classList.toggle("on", b.dataset.v === tsetup.format)); // v1.9.0
     $("#ts-skill-note").textContent = tsetup.skillMode === "carry"
       ? "開始のときに全員のスキルを抽選し、最後まで持ち越します。勝つと、相手のスキルと交換できます(自分の前のスキルは相手へ)。"
       : "試合ごとに、ふだんの闘技場と同じようにスキルを抽選します。";
     tsetup.sort = pickSort("#ts-sort", chars, tsetup.sort || "new");
-    $("#ts-chars").innerHTML = sortedChars(chars, tsetup.sort).map((c) => {
+    $("#ts-chars").innerHTML = sortedChars(chars, tsetup.sort, tsetup.dir).map((c) => {
       const n = tsetup.picked.indexOf(c.id);
       return `<li data-id="${UI.esc(c.id)}" class="${n >= 0 ? "picked" : ""}" tabindex="0" role="checkbox" aria-checked="${n >= 0}">
         ${UI.charIcon(c, "small")}<div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div>
@@ -2711,9 +2947,11 @@
     const li = e.target.closest("li[data-id]");
     if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); togglePick(li.dataset.id); }
   });
-  $("#screen-tsetup").addEventListener("change", (e) => {
-    if (e.target.id === "ts-count-sel") { tsetup.count = Number(e.target.value); renderTourSetup(); }
+  $("#screen-tsetup").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-count]"); // v1.9.0:8人 / 16人
+    if (b && !b.disabled) { tsetup.count = Number(b.dataset.count); renderTourSetup(); }
   });
+  $("#ts-format").addEventListener("click", (e) => { const b = e.target.closest(".bo-btn"); if (b) { tsetup.format = b.dataset.v; renderTourSetup(); } });
   $("#ts-bestof").addEventListener("click", (e) => { const b = e.target.closest(".bo-btn"); if (b) { tsetup.bestOf = Number(b.dataset.v); renderTourSetup(); } });
   $("#ts-skill").addEventListener("click", (e) => { const b = e.target.closest(".bo-btn"); if (b) { tsetup.skillMode = b.dataset.v; renderTourSetup(); } });
   // 残りをランダムで選ぶ(選んだキャラと同じキャラは選ばない)
@@ -2732,7 +2970,7 @@
         skills[id] = B.drawSkill(B.makeUnit(c, c.weapons[0], "left"), battleRng);
       }
     }
-    tourState = T_.create(tsetup.picked.slice(), { bestOf: tsetup.bestOf, skillMode: tsetup.skillMode, skills, rng: () => battleRng.next() });
+    tourState = T_.create(tsetup.picked.slice(), { bestOf: tsetup.bestOf, skillMode: tsetup.skillMode, skills, format: tsetup.format, rng: () => battleRng.next() });
     saveTour();
     tourMsg = "";
     goto("tour");
@@ -2751,14 +2989,14 @@
   function renderTour() {
     const st = loadTour();
     if (!st) { goto("tsetup"); return; }
-    $("#tour-rule").textContent = `${st.ids.length}人 ・ ${st.bestOf}本先取 ・ スキル:${skillModeText(st.skillMode)} ・ 勝っても負けても次の試合があり、全員の順位が決まります`;
+    $("#tour-rule").textContent = `${st.ids.length}人 ・ ${st.bestOf}本先取 ・ スキル:${skillModeText(st.skillMode)} ・ ${st.format === "win" ? "勝ち抜け(勝ったキャラだけが次の試合へ)" : st.format === "lose" ? "負け抜け(負けたキャラだけが次の試合へ。最後に負けたキャラが1位)" : "勝っても負けても次の試合があり、全員の順位が決まります"}`;
     const next = T_.nextMatch(st);
     const box = $("#tour-next");
     if (st.done) {
       const champ = S.find(st.ranking[0].id);
       box.className = "tour-next panel done";
       box.innerHTML = `<p class="tn-head">トーナメント終了</p>
-        <div class="tn-champ">${UI.charIcon(champ, "large")}<div><small>優勝</small><b>${UI.esc(champ.name)}</b><span>${UI.esc(champ.className)}</span></div></div>
+        <div class="tn-champ">${UI.charIcon(champ, "large")}<div><small>${st.format === "lose" ? "負け抜け 1位" : "優勝"}</small><b>${UI.esc(champ.name)}</b><span>${UI.esc(champ.className)}</span></div></div>
         <div class="card-actions"><button type="button" class="btn btn-main" id="btn-tour-new">新しいトーナメント</button></div>`;
     } else if (next) {
       const m = next.match;
@@ -2806,7 +3044,7 @@
     const rankOf = st.ranking ? Object.fromEntries(st.ranking.map((x) => [x.id, x.rank])) : null;
     const ids = st.ids.slice().sort((a, b) => rankOf ? rankOf[a] - rankOf[b] : (st.record[b].w - st.record[a].w) || (st.record[a].l - st.record[b].l));
     const carry = st.skillMode === "carry";
-    $("#tour-entries").innerHTML = `<h3 class="sub">${rankOf ? "最終順位" : "参加キャラ(成績順)"}</h3>
+    $("#tour-entries").innerHTML = `<h3 class="sub">${rankOf ? "最終順位" : "参加キャラ(成績順)"}${st.format ? `<span class="muted">(${T_.formatName(st)})</span>` : ""}</h3>
       <table class="tour-table"><thead><tr>${rankOf ? "<th>順位</th>" : ""}<th>キャラ</th><th>クラス</th><th>成績</th>${carry ? "<th>スキル</th>" : ""}</tr></thead><tbody>
       ${ids.map((id) => {
         const c = S.find(id), rec = st.record[id], rk = rankOf ? rankOf[id] : 0;
@@ -2889,12 +3127,13 @@
 
   // ---- バトル準備・バトルとのつなぎ ----
   function renderTourInfo() {
-    const on = !!tourMatch || !!arcMatch;
+    const on = !!tourMatch || !!arcMatch || !!koMatch;
     $("#battle-options").hidden = on;
     $("#tour-info").hidden = !on;
-    $("#prep-title").textContent = arcMatch ? "アーケード ― バトル準備" : tourMatch ? "トーナメント ― バトル準備" : "バトル準備";
+    $("#prep-title").textContent = arcMatch ? "アーケード ― バトル準備" : tourMatch ? "トーナメント ― バトル準備" : koMatch ? "3対3 ― バトル準備" : "バトル準備";
     if (!on) return;
     if (arcMatch) { arcPrepInfo(); return; }
+    if (koMatch) { koPrepInfo(); return; } // v1.9.0
     const st = tourState, m = tourMatch.match;
     $("#tour-info").innerHTML = `<p class="ti-round">${matchTitle(st, tourMatch.round, m)}</p>
       <p class="ti-rule">${st.bestOf}本先取 ・ スキル:${skillModeText(st.skillMode)}</p>
@@ -2973,6 +3212,7 @@
       // v1.6.3:18体目はイナではなく、ふつうの敵
       return { [I.KNIGHT1]: "漆黒の騎士", [I.FERAL]: "赤竜", [I.BOSS]: "漆黒の騎士", [I.ASHNARD]: "アシュナード" }[stage] || (stage >= A_.PROMOTED_FROM ? "上級職" : "");
     }
+    if (stage === A_.PLUS.STAGE) return "???"; // v1.9.0:EXTRA PLUS(アイク)
     return stage === A_.EXTRA ? "イナ" : stage >= A_.PROMOTED_FROM ? "上級職" : "";
   }
   function arcNextTitle(st, en) {
@@ -2983,9 +3223,11 @@
       return `${A_.stageName(stage, st)}${extra} ・ Lv${en.arcadeLv}${!extra && stage >= A_.PROMOTED_FROM ? " ・ 上級職" : ""}`;
     }
     const ex = stage === A_.EXTRA;
+    if (stage === A_.PLUS.STAGE && st.plus) return `EXTRA PLUS ― 蒼炎の勇者アイク ・ ロード Lv${en.arcadeLv}`; // v1.9.0
     return `${A_.stageName(stage, st)}${ex ? " ― 赤竜イナ" : ""} ・ Lv${en.arcadeLv}${!ex && stage >= A_.PROMOTED_FROM ? " ・ 上級職" : ""}`;
   }
   const inaLimited = (st) => !A_.isIke(st) && st.stage === A_.EXTRA;
+  const plusLimited = (st) => A_.isPlusMode(st) && st.plus && st.stage === A_.PLUS.STAGE; // v1.9.0:アイク戦はコンティニュー5回まで
   // v1.6.3:アシュナード戦はコンティニュー5回まで
   const ashLimited = (st) => A_.isIke(st) && st.stage === A_.IKE.ASHNARD;
 
@@ -3056,7 +3298,7 @@
     $("#as-mode-note").textContent = ike ? "アイクで全20面を勝ち抜く、物語つきのモードです。" : "自分のキャラを1人選んで、11連戦を勝ち抜きます。";
     $("#as-rules").innerHTML = AS_RULES[asetup.mode].map((t) => `<li>${UI.esc(t)}</li>`).join("");
     asetup.sort = pickSort("#as-sort", chars, asetup.sort || "new");
-    $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort).map((c) => `<li data-id="${UI.esc(c.id)}" class="${c.id === asetup.pick ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${c.id === asetup.pick}">
+    $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort, asetup.dir).map((c) => `<li data-id="${UI.esc(c.id)}" class="${c.id === asetup.pick ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${c.id === asetup.pick}">
         ${UI.charIcon(c, "small")}<div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div></li>`).join("")
       : `<li class="empty">バトルに出せるキャラがいません。<button type="button" class="link-btn" data-goto="create">キャラ作成</button>から作ってください。</li>`;
     const c = ike ? A_.ikeChar(null) : asetup.pick ? S.find(asetup.pick) : null;
@@ -3094,7 +3336,7 @@
     $("#as-mode-note").textContent = "自分のキャラを3人選んで、3on3で11連戦を勝ち抜きます(アイクモードは1人だけ)。";
     $("#as-rules").innerHTML = AS_RULES.team.map((t) => `<li>${UI.esc(t)}</li>`).join("");
     asetup.sort = pickSort("#as-sort", chars, asetup.sort || "new");
-    $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort).map((c) => {
+    $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort, asetup.dir).map((c) => {
       const n = asetup.picks.indexOf(c.id);
       return `<li data-id="${UI.esc(c.id)}" class="${n >= 0 ? "picked" : ""}" tabindex="0" role="checkbox" aria-checked="${n >= 0}">
         ${UI.charIcon(c, "small")}<div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div>${n >= 0 ? `<b class="ts-no">${n + 1}</b>` : ""}</li>`;
@@ -3156,6 +3398,9 @@
   $("#as-clear").addEventListener("click", () => { asetup.picks = []; renderArcSetup(); });
   $("#as-sort").addEventListener("change", (e) => { asetup.sort = e.target.value; renderArcSetup(); }); // v1.8.6
   $("#ts-sort").addEventListener("change", (e) => { tsetup.sort = e.target.value; renderTourSetup(); }); // v1.8.6
+  // v1.9.0:昇順・降順
+  $("#as-dir").addEventListener("click", () => { asetup.dir = asetup.dir === "desc" ? "asc" : "desc"; renderArcSetup(); });
+  $("#ts-dir").addEventListener("click", () => { tsetup.dir = tsetup.dir === "desc" ? "asc" : "desc"; renderTourSetup(); });
   $("#as-mode").addEventListener("click", (e) => { const b = e.target.closest(".bo-btn"); if (b) { asetup.mode = b.dataset.v; renderArcSetup(); } });
   $("#as-detail").addEventListener("change", (e) => {
     if (!e.target.classList.contains("as-form")) return;
@@ -3202,6 +3447,7 @@
       : `${saved.name} ・ スキル:${arcSkillModeText(st.skillMode)} ・ コンティニュー${st.continues}回 ・ 10体目を倒すと★、EXTRAのイナを倒すと★★`;
     renderLadder(st);
     renderArcMe(st);
+    $("#arc-me").hidden = false;
     arcStatsSync(); // v1.8.2
     const q = $("#btn-arc-quit");
     q.dataset.confirm = "";
@@ -3211,7 +3457,7 @@
     box.className = "tour-next panel";
     // 勝ったあとのレベルアップ(1回ずつ)→ 手に入れたもの → スキルの選択 → 次の敵
     const head = st.pending[0];
-    if (head && !["skill", "item", "boost", "dope", "trade"].includes(head.type)) {
+    if (head && !["skill", "item", "boost", "dope", "trade", "itempick", "star5"].includes(head.type)) {
       box.innerHTML = `<p class="tn-head">レベルアップ<span>画面をタップすると次へ進みます</span></p>`;
       playArcPending();
       return;
@@ -3220,6 +3466,8 @@
     if (head && head.type === "boost") { renderArcBoost(st, head); return; }
     if (head && head.type === "dope") { renderArcDope(st, head); return; }
     if (head && head.type === "trade") { renderArcTrade(st, head); return; } // v1.8.6
+    if (head && head.type === "itempick") { renderArcItemPick(st, head); return; } // v1.9.0
+    if (head && head.type === "star5") { renderArcStar5(st, head); return; } // v1.9.0
     // v1.8.6:ふつうのアーケード(1対1)は、スキルを選ぶ前に、次の敵のステータスを確認する
     if (head && arcScoutFirst(st)) { renderArcNext(st, true); return; }
     if (head) { renderSkillChoice(st); return; }
@@ -3245,10 +3493,10 @@
       const e = st.enemies[k];
       const done = k <= st.cleared, now = k === st.stage && !st.done;
       const sub = done && e ? (Array.isArray(e) ? "撃破" : UI.esc(e.name)) : arcStageLabel(st, k);
-      const boss = ike ? [A_.IKE.KNIGHT1, A_.IKE.FERAL, A_.IKE.BOSS, A_.IKE.ASHNARD].includes(k) : k === A_.EXTRA;
-      const mark = ike ? "" : k === A_.STAR_STAGE ? '<i class="arc-mark">★</i>' : k === A_.EXTRA ? '<i class="arc-mark arc-full">★★</i>' : "";
-      const bonus = ike && k === A_.IKE.ASHNARD; // v1.6.2:21体目は横いっぱいの枠
-      return `<li class="${done ? "done" : ""}${now ? " now" : ""}${boss ? " extra" : ""}${bonus ? " bonus" : ""}"><b>${!ike && k === A_.EXTRA ? "EX" : k}</b><small>${sub}</small>${mark}</li>`;
+      const boss = ike ? [A_.IKE.KNIGHT1, A_.IKE.FERAL, A_.IKE.BOSS, A_.IKE.ASHNARD].includes(k) : k >= A_.EXTRA;
+      const mark = ike ? "" : k === A_.STAR_STAGE ? '<i class="arc-mark">★</i>' : k === A_.EXTRA ? '<i class="arc-mark arc-full">★★</i>' : k === A_.PLUS.STAGE ? '<i class="arc-mark arc-plus">★★★</i>' : "";
+      const bonus = (ike && k === A_.IKE.ASHNARD) || (!ike && k === A_.PLUS.STAGE); // v1.6.2:21体目は横いっぱいの枠(v1.9.0:EXTRA PLUS も)
+      return `<li class="${done ? "done" : ""}${now ? " now" : ""}${boss ? " extra" : ""}${bonus ? " bonus" : ""}"><b>${!ike && k === A_.EXTRA ? "EX" : !ike && k === A_.PLUS.STAGE ? "EX+" : k}</b><small>${sub}</small>${mark}</li>`;
     }).join("");
   }
   function renderArcMe(st) {
@@ -3267,18 +3515,27 @@
   const scoutMode = (st) => !A_.isIke(st) && !A_.isTeam(st);
   const arcScoutFirst = (st) => scoutMode(st) && st.scouted !== st.stage && !!st.pending[0] && st.pending[0].type === "skill";
   // 敵のステータス(名前・職業・能力値・武器・スキル)
-  function arcScoutHtml(en) {
-    const laguz = en.race === "ラグズ" && en.statsHuman;
-    const form = laguz && !(en.alwaysTransformed || en.gaugeStart >= 20) ? "human" : "transformed";
-    const list = [en.skill, ...(en.extraSkills || [])].filter(Boolean);
-    const w = UI.charWeapon(en, en.weapon);
-    const skills = list.length ? list.map((n) => `<p class="scout-skill">${UI.skillChip(n, false)}<span>${UI.esc(arcSkillDesc(n, false))}</span></p>`).join("") : '<p class="muted">スキルなし</p>';
+  // v1.9.0:名前の右端のボタンで「敵 ⇔ 自分」を切り替えて見比べる(下の自分のキャラの表示はやめた)。スキルはボタンで開く
+  let arcScoutView = "enemy", arcScoutSkills = false;
+  function arcScoutHtml(en, me) {
+    const mine = arcScoutView === "me" && me;
+    const c = mine ? me : en;
+    const laguz = c.race === "ラグズ" && c.statsHuman;
+    const form = laguz && !(c.alwaysTransformed || c.gaugeStart >= 20) ? (mine ? arcScoutForm : "human") : "transformed";
+    const list = (mine ? arcState.skills || [] : [c.skill, ...(c.extraSkills || [])]).filter(Boolean);
+    const wid = mine ? (arcState.weapon && me.weapons.includes(arcState.weapon) ? arcState.weapon : me.weapons[0]) : c.weapon;
+    const w = UI.charWeapon(c, wid);
+    const skills = list.length ? list.map((n) => `<p class="scout-skill">${UI.skillChip(n, false)}<span>${UI.esc(arcSkillDesc(n, false))}</span></p>`).join("") : `<p class="muted">${mine ? "まだ選んでいない" : "スキルなし"}</p>`;
     const ws = w ? DB.weaponSkillsOf(w).map((n) => `<p class="scout-skill">${UI.skillChip(n, true)}<span>${UI.esc(arcSkillDesc(n, false))}</span></p>`).join("") : "";
-    const cs = DB.classSkillOf(en.className);
-    const csHtml = cs ? `<p class="scout-skill">${UI.classSkillChip(en.className)}<span>${UI.esc((UI.skillInfo(cs) || {}).description || "")}</span></p>` : "";
-    return `<div class="arc-scout"><div class="scout-main">${UI.fighterHeader(en, { element: true })}${UI.statGrid(en, { element: true, form })}${laguz ? `<p class="scout-note">${form === "human" ? "化身前の能力値" : "化身後の能力値"}</p>` : ""}</div>
-      <div class="scout-side"><h4 class="sub">武器</h4>${w ? UI.weaponCard(w) : ""}<h4 class="sub">スキル</h4>${skills}${ws}${csHtml}</div></div>`;
+    const cs = DB.classSkillOf(c.className);
+    const csHtml = cs ? `<p class="scout-skill">${UI.classSkillChip(c.className)}<span>${UI.esc((UI.skillInfo(cs) || {}).description || "")}</span></p>` : "";
+    const swap = me ? `<button type="button" class="scout-swap${mine ? " on" : ""}" id="btn-scout-swap" aria-pressed="${mine ? "true" : "false"}"><span class="${mine ? "" : "now"}">敵</span><i>⇄</i><span class="${mine ? "now" : ""}">自分</span></button>` : "";
+    const weapons = mine ? `<div class="scout-weapons">${me.weapons.map((id) => { const x = UI.charWeapon(me, id); return x ? UI.weaponCard(x) : ""; }).join("")}</div>` : w ? UI.weaponCard(w) : "";
+    const skillBtn = `<button type="button" class="btn scout-skill-btn" id="btn-scout-skills" aria-expanded="${arcScoutSkills ? "true" : "false"}">${arcScoutSkills ? "スキルを閉じる" : "スキルを見る"}</button>`;
+    return `<div class="arc-scout${mine ? " mine" : ""}"><div class="scout-main">${swap}${UI.fighterHeader(c, { element: true })}${UI.statGrid(c, { element: true, form })}${laguz ? `<p class="scout-note">${form === "human" ? "化身前の能力値" : "化身後の能力値"}</p>` : ""}</div>
+      <div class="scout-side"><h4 class="sub">${mine ? "持っている武器" : "武器"}</h4>${weapons}<h4 class="sub">スキル${skillBtn}</h4>${arcScoutSkills ? skills + ws + csHtml : `<p class="muted scout-hidden">${list.length + (ws ? 1 : 0) + (cs ? 1 : 0)}つ(ボタンで表示)</p>`}</div></div>`;
   }
+  let arcScoutForm = "transformed";
   function renderArcNext(st, beforeSkill = false) {
     if (A_.isTeam(st)) { renderArcTeamNext(st); return; } // v1.7.1
     const me = arcPlayer(), en = arcEnemy();
@@ -3294,30 +3551,37 @@
     const scout = scoutMode(st);
     const reroll = scout && st.stage !== A_.EXTRA
       ? `<button type="button" class="btn" id="btn-arc-reroll"${A_.canReroll(st) ? "" : " disabled"}>${A_.canReroll(st) ? "戦う敵を変える(1回だけ)" : st.rerolled === st.stage ? "敵を変えました" : "敵の変更は使用済み"}</button>` : "";
-    const go = beforeSkill ? `<button type="button" class="btn btn-main" id="btn-arc-scout">スキル選択へ</button>` : `<button type="button" class="btn btn-main" id="btn-arc-prep">バトル準備へ</button>`;
+    // v1.9.0:スキルの選択も同じ画面で(相手と見比べながら選ぶ)。選んだらバトル準備へ
+    const go = beforeSkill ? "" : `<button type="button" class="btn btn-main" id="btn-arc-prep">バトル準備へ</button>`;
+    $("#arc-me").hidden = scout; // v1.9.0:下の自分のキャラは出さない(比べるときは名前の右のボタン)
     $("#arc-main").innerHTML = `<p class="tn-head">${scout ? "敵のステータス確認" : "次の敵"}<span>${arcNextTitle(st, en)}</span></p>
       <div class="tn-vs">${arcFighter(me, mine, null)}<b class="tn-v">VS</b>${arcFighter(en, theirs, en.weapon)}</div>
-      ${scout ? arcScoutHtml(en) : ""}
+      ${scout ? arcScoutHtml(en, me) : ""}
+      ${beforeSkill ? `<div class="scout-pick">${skillChoiceHtml(st)}</div>` : ""}
       ${scout && A_.canReroll(st) ? `<p class="tn-msg">「戦う敵を変える」はアーケードの間に1回だけ使えます(イナは変えられません)。</p>` : ""}
       <div class="card-actions tn-buttons">${reroll}${go}</div>
-      ${ex ? `<p class="tn-msg">イナ戦は3回まで(残り${A_.inaLeft(st)}回)</p>` : ""}${ashLimited(st) ? `<p class="tn-msg">アシュナード戦のコンティニューは${A_.IKE.ASH_CONTINUES}回まで(残り${A_.ashLeft(st)}回)</p>` : ""}${note ? `<p class="tn-msg">${note}</p>` : ""}${arcMsg ? `<p class="tn-msg">${arcMsg}</p>` : ""}`;
+      ${ex ? `<p class="tn-msg">イナ戦は3回まで(残り${A_.inaLeft(st)}回)</p>` : ""}${plusLimited(st) ? `<p class="tn-msg">アイク戦のコンティニューは${A_.PLUS.CONTINUES}回まで(残り${A_.plusLeft(st)}回)。勝つと★★★、ここまでノーコンティニューなら★★★★</p>` : ""}${ashLimited(st) ? `<p class="tn-msg">アシュナード戦のコンティニューは${A_.IKE.ASH_CONTINUES}回まで(残り${A_.ashLeft(st)}回)</p>` : ""}${note ? `<p class="tn-msg">${note}</p>` : ""}${arcMsg ? `<p class="tn-msg">${arcMsg}</p>` : ""}`;
   }
   function renderSkillChoice(st) {
     const p = st.pending[0];
     if (A_.isTeam(st)) { renderArcTeamSkill(st, p); return; } // v1.7.1
+    $("#arc-main").innerHTML = skillChoiceHtml(st);
+  }
+  // v1.9.0:スキルの選択(敵のステータス確認の画面にも入れる)
+  function skillChoiceHtml(st) {
+    const p = st.pending[0];
     if (p.mode === "swap2" && arcSwapName) {
       // v1.6.1:1つ目・2つ目のどちらと交換するか
       const slotBtn = (i) => `<button type="button" class="arc-skill arc-slot" data-slot="${i}"><span class="as-top">${UI.skillChip(st.skills[i], false)}<small>${i + 1}つ目</small></span>
         <span class="as-desc">${UI.esc(arcSkillDesc(st.skills[i], A_.isIke(st)))}</span></button>`;
-      $("#arc-main").innerHTML = `<p class="tn-head">スキルを交換する</p>
+      return `<p class="tn-head">スキルを交換する</p>
         <p class="arc-note">${chips([arcSwapName])}を、どちらのスキルと交換しますか?</p>
         <div class="arc-skills">${slotBtn(0)}${slotBtn(1)}</div>
         <div class="card-actions tn-buttons"><button type="button" class="btn" id="btn-arc-swap-back">選び直す</button></div>`;
-      return;
     }
     const head = { start: "最初のスキルを選ぶ", swap: "スキルを交換する", swap2: "スキルを交換する", add: "2つ目のスキルを追加する", add3: "3つ目のスキルを追加する" }[p.mode];
     const note = p.mode === "start" ? "どちらか1つを選んでください。このスキルを持ち越して戦います。"
-      : p.mode === "add3" ? `アシュナードとの戦いの前に、3つ目のスキルを1つ選べます(いまの${chips(st.skills)}はそのまま)。`
+      : p.mode === "add3" ? `${p.plus ? "EXTRA PLUS の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : "アシュナードとの戦いの前に、3つ目のスキルを1つ選べます"}(いまの${chips(st.skills)}はそのまま)。`
       : p.mode === "add" ? `${st.cleared === A_.addSkillStage(st) ? `${A_.addSkillStage(st)}体目を倒したので、` : ""}2つ目のスキルとして追加できます(いまの${chips(st.skills)}はそのまま)。`
         : p.mode === "swap2" ? `いまのスキル${chips(st.skills)}の、どちらかと交換できます。交換しなくてもかまいません。`
           : `いまのスキル${chips(st.skills)}と交換できます。交換しなくてもかまいません。`;
@@ -3331,12 +3595,12 @@
     // v1.6.4:2つ目(3つ目)のスキルを追加できるときは、目立つ枠で知らせる(最初の1回は画面に大きく出す)
     const adding = p.mode === "add" || p.mode === "add3";
     const notice = adding ? `<div class="arc-add-notice"><b>${p.mode === "add3" ? "3" : "2"}つ目のスキルを追加できます!</b><span>いまのスキルはそのままで、スキルが1つ増えます。下から1つ選んでください。</span></div>` : "";
-    $("#arc-main").innerHTML = `<p class="tn-head">${head}</p>${notice}<p class="arc-note">${note}</p><div class="arc-skills">${opts}</div>${skip}`;
     if (adding && !p.noticed) {
       p.noticed = true;
       saveArc();
-      runTalk([{ dark: "dim", ms: 300 }, { banner: "SKILL UP!", sub: `${p.mode === "add3" ? "3" : "2"}つ目のスキルを手に入れられる!`, cls: "clear skillup" }], { skippable: false });
+      setTimeout(() => runTalk([{ dark: "dim", ms: 300 }, { banner: "SKILL UP!", sub: `${p.mode === "add3" ? "3" : "2"}つ目のスキルを手に入れられる!`, cls: "clear skillup" }], { skippable: false }), 0);
     }
+    return `<p class="tn-head">${head}</p>${notice}<p class="arc-note">${note}</p><div class="arc-skills">${opts}</div>${skip}`;
   }
   // v1.6.1:手に入れた武器(アイクモードのラグネル)
   let arcDiscard = null; // v1.6.1:手放す剣(4つを超えるとき)
@@ -3391,6 +3655,47 @@
       <div class="arc-boost"><span>${label}</span><b>${p.from}</b><span>→</span><b class="up">${p.to}</b></div>
       <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-item">次へ</button></div>`;
   }
+  // v1.9.0:EXTRA PLUS の前に、★5の武器と交換できる(もらう武器と手放す武器を選ぶ。交換しなくてもよい)
+  let arcTake5 = null;
+  function renderArcStar5(st, p) {
+    const pc = arcPlayer();
+    if (!p.options.includes(arcTake5)) arcTake5 = null;
+    const held = pc.weapons.slice();
+    if (!held.includes(arcGive)) arcGive = null;
+    const opt = (id) => { const x = DB.weapons[id]; return `<button type="button" class="arc-discard${arcTake5 === id ? " on" : ""}" data-take5="${UI.esc(id)}">${x ? UI.weaponCard(x) : ""}</button>`; };
+    const card = (id) => { const x = UI.charWeapon(pc, id) || DB.weapons[id]; return `<button type="button" class="arc-discard${arcGive === id ? " on" : ""}" data-give="${UI.esc(id)}">${x ? UI.weaponCard(x) : ""}</button>`; };
+    const ok = arcTake5 && arcGive;
+    $("#arc-main").innerHTML = `<p class="tn-head">★★★★★の武器と交換<span>EXTRA PLUS の前に</span></p>
+      <p class="arc-note">★5の武器(専用の武器は除く)から1つ選び、持っている武器と交換できます(アーケードの中だけ)。交換しなくてもかまいません。</p>
+      <h4 class="sub">もらう武器</h4><div class="arc-discards">${p.options.map(opt).join("")}</div>
+      <h4 class="sub">手放す武器</h4><div class="arc-discards">${held.map(card).join("")}</div>
+      <div class="card-actions tn-buttons"><button type="button" class="btn" id="btn-arc-no5">交換しない</button><button type="button" class="btn btn-main" id="btn-arc-take5"${ok ? "" : " disabled"}>${ok ? "交換する" : "もらう武器と手放す武器を選んでください"}</button></div>`;
+  }
+  // v1.9.0:アイテムを1つ選ぶ(ラグズ・3体目を倒したとき)
+  function renderArcItemPick(st, p) {
+    const cards = p.options.map((id) => {
+      const it = A_.ITEMS[id];
+      return `<button type="button" class="arc-skill arc-itempick" data-itempick="${id}"><span class="as-top"><b class="dope-name">${UI.esc(it.name)}</b><small>${id === "stone" ? `${it.uses}回まで` : id === "bracelet" ? "装備" : id === "guard" ? "装備" : "すぐ使う"}</small></span>
+        <span class="as-desc">${UI.esc(it.desc)}</span></button>`;
+    }).join("");
+    $("#arc-main").innerHTML = `<p class="tn-head">アイテムを1つ選ぶ</p>
+      <p class="arc-note">3体目を倒した!4つのアイテムから、1つだけ選んで手に入れられます(バトル準備の武器の下の「アイテム」に入ります)。</p>
+      <div class="arc-skills arc-items4">${cards}</div>`;
+  }
+  // v1.9.0:バトル準備(アーケード・自分)のアイテム欄
+  function arcItemHtml(side) {
+    if (!arcMatch || side !== "left" || !arcState || !arcState.item || A_.isTeam(arcState)) return "";
+    const st = arcState, it = A_.ITEMS[st.item];
+    if (!it) return "";
+    let ctl = "";
+    if (st.item === "stone") ctl = (st.stoneLeft || 0) > 0
+      ? `<button type="button" class="btn btn-small${st.useStone ? " on" : ""}" data-arcitem="stone">${st.useStone ? "この試合で使う ✓" : "使う"}</button><small>残り${st.stoneLeft}回</small>`
+      : `<small class="muted">使い切りました</small>`;
+    else if (st.item === "bracelet") ctl = `<button type="button" class="btn btn-small${st.braceletOn ? " on" : ""}" data-arcitem="bracelet">${st.braceletOn ? "装備中(外す)" : "装備する"}</button>`;
+    else if (st.item === "guard") ctl = `<small>装備中</small>`;
+    else ctl = `<small class="muted">使用済み</small>`;
+    return `<h4 class="sub item-head">アイテム</h4><div class="arc-item-row"><b>${UI.esc(it.name)}</b>${ctl}<p class="arc-item-desc">${UI.esc(it.desc)}</p></div>`;
+  }
   // v1.8.6:倒した敵の武器と、持っている武器を交換する(手放す武器を選ぶ。受け取らなくてもよい)
   let arcGive = null;
   function renderArcTrade(st, p) {
@@ -3420,14 +3725,16 @@
         : st.result === "clear" ? `漆黒の騎士を倒しました!アイクモード クリアです。<br><small class="muted">(コンティニュー${A_.IKE.BONUS_CONTINUES}回以内でクリアすると……?)</small>`
           : `${A_.stageName(st.stage, st)}であきらめました(${st.cleared}体を倒した)。`;
     } else {
-      title = st.result === "clear" ? "完全制覇" : st.stars ? "アーケード達成" : "アーケード終了";
-      text = st.result === "clear" ? `EXTRAのイナを倒しました!${UI.esc(c.name)}の名前に★★が付きました。`
+      title = st.result === "clear" && st.stars >= 3 ? "EXTRA PLUS 制覇" : st.result === "clear" ? "完全制覇" : st.stars ? "アーケード達成" : "アーケード終了";
+      text = st.result === "clear" && st.stars >= 3 ? `EXTRA PLUS のアイクを倒しました!${UI.esc(c.name)}の名前に${"★".repeat(st.stars)}が付きました。`
+        : st.result === "plusover" ? `アイクに${A_.PLUS.CONTINUES + 1}回負けました。イナは倒したので、${UI.esc(c.name)}の名前の★★はそのままです。`
+        : st.result === "clear" ? `EXTRAのイナを倒しました!${UI.esc(c.name)}の名前に★★が付きました。`
         : st.result === "over" ? `イナに3回負けました。10体目まで勝ち抜いたので、${UI.esc(c.name)}の名前に★が付きました。`
           : st.stars ? `${A_.stageName(st.stage, st)}であきらめました。10体目まで勝ち抜いたので、★が付いています。`
             : `${A_.stageName(st.stage, st)}であきらめました(${st.cleared}体を倒した)。`;
     }
     box.innerHTML = `<p class="tn-head">アーケード終了</p>
-      <div class="tn-champ arc-champ"><div class="arc-champ-icons">${UI.charIcon(c, "large")}</div><div><small>${title}</small><b>${UI.esc(c.name)}</b><span>${st.stars ? `<i class="arc-mark${st.stars >= 2 ? " arc-full" : ""}">${"★".repeat(st.stars)}</i> ` : ""}<em class="nw">${st.cleared}体を倒した</em> ・ <em class="nw">コンティニュー${st.continues}回</em></span></div></div>
+      <div class="tn-champ arc-champ"><div class="arc-champ-icons">${UI.charIcon(c, "large")}</div><div><small>${title}</small><b>${UI.esc(c.name)}</b><span>${st.stars ? `<i class="arc-mark${st.stars >= 3 ? " arc-plus" : st.stars >= 2 ? " arc-full" : ""}">${"★".repeat(st.stars)}</i> ` : ""}<em class="nw">${st.cleared}体を倒した</em> ・ <em class="nw">コンティニュー${st.continues}回</em></span></div></div>
       <p class="arc-note">${text}</p>
       <div class="card-actions"><button type="button" class="btn btn-main" id="btn-arc-new">新しいアーケード</button></div>`;
   }
@@ -3747,6 +4054,14 @@
       const cc = step.type === "classchange";
       const laguz = char.race === "ラグズ";
       $(".lu-banner", ov).textContent = cc ? "CLASS CHANGE!" : "LEVEL UP!";
+      // v1.9.0:クラスチェンジの演出を強化(光の柱 → キャラが光に包まれる → 新しい職業の名前 → 能力値)
+      ov.classList.toggle("cc", cc);
+      ov.classList.remove("cc-show");
+      let intro = $(".cc-intro", ov);
+      if (!intro) { intro = document.createElement("div"); intro.className = "cc-intro"; ov.prepend(intro); }
+      intro.innerHTML = cc ? `<div class="cc-rays"></div><div class="cc-pillar"></div><div class="cc-ring r1"></div><div class="cc-ring r2"></div><div class="cc-ring r3"></div>
+        <div class="cc-icon">${UI.charIcon(char, "large")}</div><div class="cc-flash"></div>
+        <p class="cc-title">CLASS CHANGE</p><p class="cc-classes"><span class="cc-from">${UI.esc(step.fromClass)}</span><i>▶</i><span class="cc-to">${UI.esc(step.toClass)}</span></p>` : "";
       $("#lu-name").textContent = char.name;
       $("#lu-class").textContent = cc ? `${step.fromClass} → ${step.toClass}` : `${step.className}${laguz ? "(化身前)" : ""}`;
       const lvEl = $("#lu-lv");
@@ -3761,6 +4076,12 @@
         else { skip = true; if (wake) wake(); }
       };
       (async () => {
+        if (cc) {
+          // v1.9.0:クラスチェンジの前ぶれ(約2.6秒。タップで飛ばせる)
+          if (!(await wait(2600))) return;
+          ov.classList.add("cc-show");
+          if (!(await wait(300))) return;
+        }
         if (!(await wait(450))) return;
         lvEl.textContent = step.to;
         if (!skip) { lvEl.classList.remove("bump"); void lvEl.offsetWidth; lvEl.classList.add("bump"); }
@@ -3782,6 +4103,22 @@
     const t = e.target;
     const sk = t.closest(".arc-skill");
     const dope = t.closest(".arc-dope");
+    const t5 = t.closest("[data-take5]"); // v1.9.0
+    if (t5) { arcTake5 = t5.dataset.take5; renderArcade(); return; }
+    if (t.id === "btn-arc-take5" || t.id === "btn-arc-no5") {
+      const take = t.id === "btn-arc-take5" ? arcTake5 : null, give = t.id === "btn-arc-take5" ? arcGive : null;
+      if (t.id === "btn-arc-take5" && !(take && give)) return;
+      if (A_.chooseStar5(arcState, arcSaved(), take, give)) {
+        arcMsg = take ? `${UI.esc((DB.weapons[give] || {}).name || "")}を手放して、${UI.esc((DB.weapons[take] || {}).name || "")}を手に入れました。` : "武器はそのままです。";
+        arcTake5 = null; arcGive = null; saveArc(); renderArcade();
+      }
+      return;
+    }
+    const ip = t.closest("[data-itempick]"); // v1.9.0
+    if (ip) {
+      if (A_.chooseItem(arcState, ip.dataset.itempick)) { arcMsg = `『${UI.esc(A_.ITEMS[ip.dataset.itempick].name)}』を手に入れました。`; saveArc(); renderArcade(); }
+      return;
+    }
     if (dope) {
       if (A_.chooseDope(arcState, Number(dope.dataset.dope))) { saveArc(); renderArcade(); }
       return;
@@ -3796,6 +4133,13 @@
       // v1.8.6:敵のステータスを確認した → スキルの選択へ
       arcState.scouted = arcState.stage;
       saveArc();
+      renderArcade();
+    } else if (t.closest && t.closest("#btn-scout-swap")) {
+      // v1.9.0:敵 ⇔ 自分 の切り替え
+      arcScoutView = arcScoutView === "me" ? "enemy" : "me";
+      renderArcade();
+    } else if (t.id === "btn-scout-skills") {
+      arcScoutSkills = !arcScoutSkills;
       renderArcade();
     } else if (t.id === "btn-arc-reroll") {
       if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "本当に変える?(もう一度押す・1回だけ)"; return; }
@@ -3816,6 +4160,7 @@
       // v1.6.1:1つ目・2つ目のどちらと交換するか
       const slot = Number(sk.dataset.slot);
       const old = arcState.skills[slot];
+      if (scoutMode(arcState)) arcState.scouted = arcState.stage; // v1.9.0:確認の画面で選んだ
       if (A_.chooseSkill(arcState, arcSwapName, slot)) {
         arcMsg = `『${UI.esc(old)}』を『${UI.esc(arcSwapName)}』に交換しました。`;
         arcSwapName = null;
@@ -3827,6 +4172,7 @@
       const name = sk.dataset.skill;
       const mode = arcState.pending[0] && arcState.pending[0].mode;
       if (mode === "swap2") { arcSwapName = name; renderArcade(); return; }
+      if (scoutMode(arcState)) arcState.scouted = arcState.stage; // v1.9.0:確認の画面で選んだ
       if (A_.chooseSkill(arcState, name)) {
         arcAutoPrep = true;
         arcMsg = mode === "add3" ? `『${UI.esc(name)}』を3つ目のスキルとして追加しました。` : mode === "add" ? `『${UI.esc(name)}』を2つ目のスキルとして追加しました。` : mode === "swap" ? `『${UI.esc(name)}』に交換しました。` : `『${UI.esc(name)}』で戦います。`;
@@ -3845,6 +4191,7 @@
         return;
       }
       arcSwapName = null;
+      if (scoutMode(arcState)) arcState.scouted = arcState.stage; // v1.9.0
       if (A_.chooseSkill(arcState, null)) { arcMsg = "スキルはそのままです。"; arcAutoPrep = true; saveArc(); renderArcade(); }
     } else if (t.id === "btn-arc-item") {
       if (A_.takeItem(arcState, arcDiscard)) {
@@ -3900,23 +4247,26 @@
         if (stage === I.BOSS) seq = () => runTalk(bossDefeatScript(st.bonus));
         if (stage === I.ASHNARD) seq = () => runTalk(ashnardEndScript(), { skippable: false });
       } else {
-        text.innerHTML = stage === A_.EXTRA ? `${team ? "EXTRAに勝った" : "イナを倒した"}!アーケード完全制覇 <i class="arc-mark arc-full">★★</i>`
+        text.innerHTML = stage === A_.PLUS.STAGE ? `アイクを倒した!EXTRA PLUS クリア <i class="arc-mark arc-plus">${"★".repeat(st.stars)}</i>${st.stars >= 4 ? "(ノーコンティニュー)" : ""}`
+          : stage === A_.EXTRA && st.plus ? `イナを倒した!アーケード完全制覇 <i class="arc-mark arc-full">★★</i> ……EXTRA PLUS に挑戦者が現れた!`
+          : stage === A_.EXTRA ? `${team ? "EXTRAに勝った" : "イナを倒した"}!アーケード完全制覇 <i class="arc-mark arc-full">★★</i>`
           : stage === A_.STAR_STAGE ? `10体目を倒した!${UI.esc(who)}の名前に<i class="arc-mark">★</i>が付きました。次はEXTRA(赤竜イナ)`
             : `${A_.stageName(stage, st)}を倒した!${upText}`;
         // v1.6.1:10体目・EXを倒したときのクリア演出
         if (stage === A_.STAR_STAGE) seq = () => runTalk(clearScript("STAGE CLEAR", `10体目を撃破!${who}に ★`), { skippable: false });
-        if (stage === A_.EXTRA) seq = () => runTalk(clearScript("ALL CLEAR", `EXTRA${team ? "" : "のイナ"}を撃破!${who}に ★★`), { skippable: false });
+        if (stage === A_.EXTRA) seq = () => runTalk(clearScript("ALL CLEAR", `EXTRA${team ? "" : "のイナ"}を撃破!${who}に ★★`).concat(st.plus ? [{ dark: "dim" }, { banner: "EXTRA PLUS", sub: "新たな挑戦者が現れた!", cls: "clear plus" }] : []), { skippable: false });
+        if (stage === A_.PLUS.STAGE) seq = () => runTalk(clearScript("EXTRA PLUS CLEAR", `アイクを撃破!${who}に ${"★".repeat(st.stars)}`), { skippable: false }); // v1.9.0
       }
       btnN.textContent = st.done ? "結果を見る" : "次へ";
     } else {
       A_.lose(st);
       if (st.done) {
-        text.textContent = ike ? `アシュナードに${A_.IKE.ASH_CONTINUES + 1}回負けました。アイクモード終了(20体目まではクリア)` : `${team ? "EXTRAで" : "イナに"}3回負けました。アーケード終了(10体目までの★はそのまま)`;
+        text.textContent = st.result === "plusover" ? `アイクに${A_.PLUS.CONTINUES + 1}回負けました。アーケード終了(★★はそのまま)` : ike ? `アシュナードに${A_.IKE.ASH_CONTINUES + 1}回負けました。アイクモード終了(20体目まではクリア)` : `${team ? "EXTRAで" : "イナに"}3回負けました。アーケード終了(10体目までの★はそのまま)`;
         btnN.textContent = "結果を見る";
         // v1.6.4:アシュナード戦で負けたときは、アイクの散り際のセリフ
         seq = () => runTalk([...(ike && stage === I.ASHNARD ? ikeFallScript() : []), ...gameOverScript()], { skippable: false });
       } else {
-        text.textContent = inaLimited(st) ? `負けてしまった…(イナ戦 残り${A_.inaLeft(st)}回)` : ashLimited(st) ? `負けてしまった…(アシュナード戦 コンティニュー残り${A_.ashLeft(st)}回)` : "負けてしまった…コンティニューできます(同じ敵ともう一度)";
+        text.textContent = plusLimited(st) ? `負けてしまった…(アイク戦 コンティニュー残り${A_.plusLeft(st)}回)` : inaLimited(st) ? `負けてしまった…(イナ戦 残り${A_.inaLeft(st)}回)` : ashLimited(st) ? `負けてしまった…(アシュナード戦 コンティニュー残り${A_.ashLeft(st)}回)` : "負けてしまった…コンティニューできます(同じ敵ともう一度)";
         btnC.hidden = false; btnG.hidden = false; btnN.hidden = true;
         if (ike && stage === I.KNIGHT1) seq = () => runTalk(knightDefeatScript());
         if (ike && stage === I.ASHNARD) seq = () => runTalk(ikeFallScript()); // v1.6.4:アイクの散り際のセリフ
@@ -4174,7 +4524,7 @@
     const en = arcEnemy();
     const extra = A_.isIke(st) ? (en.roundOne ? "(漆黒の騎士・ラウンド1だけ)" : st.stage === A_.IKE.BOSS ? "(漆黒の騎士・10ラウンドまで)" : st.stage === A_.IKE.ASHNARD ? "(狂王アシュナード)" : st.stage === A_.IKE.FERAL ? "(なりそこない)" : "") : ex ? "(赤竜イナ)" : "";
     $("#tour-info").innerHTML = `<p class="ti-round">${A_.isIke(st) ? "アイクモード ・ " : ""}${A_.stageName(st.stage, st)}${extra} / 全${A_.stagesOf(st)}戦</p>
-        <p class="ti-rule">1本先取 ・ スキル:${arcSkillModeText(st.skillMode)} ・ ${ex ? `イナ戦 残り${A_.inaLeft(st)}回` : ashLimited(st) ? `コンティニュー 残り${A_.ashLeft(st)}回` : `コンティニュー${st.continues}回`}</p>
+        <p class="ti-rule">1本先取 ・ スキル:${arcSkillModeText(st.skillMode)} ・ ${plusLimited(st) ? `アイク戦 コンティニュー残り${A_.plusLeft(st)}回` : ex ? `イナ戦 残り${A_.inaLeft(st)}回` : ashLimited(st) ? `コンティニュー 残り${A_.ashLeft(st)}回` : `コンティニュー${st.continues}回`}</p>
         <button type="button" class="link-btn" data-goto="arcade">アーケード画面へ戻る</button>`;
   }
 

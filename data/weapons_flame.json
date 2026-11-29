@@ -37,7 +37,8 @@
       "weaponExp": 2,
       "effect": null,
       "exclusive": false,
-      "desc": "獣牙族に特効"
+      "desc": "獣牙族に特効",
+      "stars": 2
     },
     {
       "name": "ボルガノン",

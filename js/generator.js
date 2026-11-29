@@ -58,8 +58,10 @@
   }
 
   // 性別・種族で選べる職業
-  function classPool(gender, race) {
-    return DB.classes.filter((c) => !c.banned && !NO_CREATE_CLASSES.includes(c.name) && c.race === race && (c.gender === gender || c.gender === "共用"));
+  // v1.9.0:swordOnly = 名前にオサダ・ナオヒロが入るキャラ(ちくわソードを持つので剣を使える職業だけ)
+  function classPool(gender, race, swordOnly) {
+    return DB.classes.filter((c) => !c.banned && !NO_CREATE_CLASSES.includes(c.name) && c.race === race && (c.gender === gender || c.gender === "共用")
+      && (!swordOnly || (c.weaponCategories || []).includes("sword")));
   }
 
   // ---- 生成 ----
@@ -83,11 +85,12 @@
     // 職業:性別・種族で絞り、好きな色で出やすさに偏り
     const colorDef = C.colors.find((c) => c.name === inputs.color);
     const classWeight = (c) => (c.groups.some((g) => colorDef.bias.includes(g)) ? C.colorBiasWeight : 1);
-    const cls = rng.weightedPick(classPool(inputs.gender, inputs.race), classWeight);
+    const chikuwaChar = !!(C.chikuwa && inputs.race === "ベオク" && chikuwaName(inputs.name) && DB.weapons[C.chikuwa.id]);
+    const cls = rng.weightedPick(classPool(inputs.gender, inputs.race, chikuwaChar), classWeight);
     if (T) {
       T.seedKey = key;
       T.colorBias = colorDef.bias.slice();
-      T.classPool = classPool(inputs.gender, inputs.race).map((c) => ({ name: c.name, weight: classWeight(c) }));
+      T.classPool = classPool(inputs.gender, inputs.race, chikuwaChar).map((c) => ({ name: c.name, weight: classWeight(c) }));
       T.className = cls.name;
       const ew = C.elementWeights, sum = Object.values(ew).reduce((a, b) => a + b, 0);
       T.elementPool = Object.keys(ew).map((e) => ({ name: e, weight: ew[e], pct: Math.round((ew[e] / sum) * 1000) / 10 }));
@@ -150,7 +153,8 @@
       let pool = cls.weaponCategories.flatMap((cat) => (DB.weaponsByCategory[cat] || []).concat(opts.arcadeEnemy ? DB.specialWeaponsByCategory[cat] || [] : []))
         .filter((w) => !w.onlyClasses || w.onlyClasses.includes(DB.baseClassName(cls.name)));
       const prefix = Object.keys(C.weaponCountByClassPrefix).find((p) => cls.name.startsWith(p));
-      const count = Math.min(prefix ? C.weaponCountByClassPrefix[prefix] : C.weaponCountDefault, pool.length);
+      // v1.9.0:ちくわソードは5本目ではなく、4本(職業の本数)のうちの1本
+      const count = Math.min((prefix ? C.weaponCountByClassPrefix[prefix] : C.weaponCountDefault) - (chikuwaChar ? 1 : 0), pool.length);
       const picked = [];
       if (T) {
         const sum = pool.reduce((a, w) => a + DB.weaponRarity(w), 0);
@@ -165,8 +169,8 @@
       const order = Object.values(DB.weapons).map((w) => w.id);
       picked.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
       weapons = picked.map((w) => w.id);
-      // v1.8.6:名前にオサダ・ナオヒロが入っていると、ちくわソードを必ず追加(職業に関係なく。ベオクだけ)
-      if (C.chikuwa && chikuwaName(inputs.name) && DB.weapons[C.chikuwa.id] && !weapons.includes(C.chikuwa.id)) weapons.push(C.chikuwa.id);
+      // v1.8.6:名前にオサダ・ナオヒロが入っていると、ちくわソードを必ず持つ(ベオクだけ)。v1.9.0:剣の職業だけ・本数のうちの1本
+      if (chikuwaChar && !weapons.includes(C.chikuwa.id)) weapons.push(C.chikuwa.id);
     }
 
     const char = {
@@ -262,6 +266,28 @@
   // v1.8.0:ドラゴンナイト・ドラゴンマスターは槍 → 斧に変更。前に作ったキャラが槍を持っていたら、
   //   入力から作り直したときと同じ斧に持ち替える(作り直せないときは、入力から決まる別の乱数で斧を選ぶ)。変わったら true
   const isDragonKnight = (name) => /^ドラゴン(ナイト|マスター)/.test(String(name || ""));
+  // v1.9.0:前に作ったキャラのちくわソード。剣を使えない職業なら外し、5本目なら(ほかの武器を1本外して)職業の本数にそろえる
+  function fixChikuwa(char) {
+    if (!char || !C.chikuwa || !Array.isArray(char.weapons) || !char.weapons.includes(C.chikuwa.id) || char.race !== "ベオク") return false;
+    const cls = DB.classByName && DB.classByName[char.className];
+    const cats = (cls && cls.weaponCategories) || [];
+    const prefix = Object.keys(C.weaponCountByClassPrefix).find((p) => String(char.className).startsWith(p));
+    const max = prefix ? C.weaponCountByClassPrefix[prefix] : C.weaponCountDefault;
+    if (cls && !cats.includes("sword")) {
+      char.weapons = char.weapons.filter((id) => id !== C.chikuwa.id);
+      if (char.weapon === C.chikuwa.id) char.weapon = char.weapons[0];
+      return true;
+    }
+    if (char.weapons.length > max && !char.chikuwaFixed) {
+      const others = char.weapons.filter((id) => id !== C.chikuwa.id);
+      const drop = others[others.length - 1];
+      char.weapons = char.weapons.filter((id) => id !== drop);
+      if (char.weapon === drop) char.weapon = char.weapons[0];
+      char.chikuwaFixed = 1;
+      return true;
+    }
+    return false;
+  }
   function fixDragonAxes(char) {
     if (!char || !Array.isArray(char.weapons) || !isDragonKnight(char.className)) return false;
     const isLance = (id) => { const w = DB.weapons[id]; return !!w && w.category === "lance"; };
@@ -292,5 +318,5 @@
     return true;
   }
 
-  global.Generator = { chikuwaName, NO_CREATE_CLASSES, fixDragonAxes, elementOf, renameWeapons, normalizeInputs, generateCharacter, seedKey, classPool, weaponMarks, ensureMarks, needsMarks, refreshLaguzStats, GENERATOR_VERSION };
+  global.Generator = { chikuwaName, fixChikuwa, NO_CREATE_CLASSES, fixDragonAxes, elementOf, renameWeapons, normalizeInputs, generateCharacter, seedKey, classPool, weaponMarks, ensureMarks, needsMarks, refreshLaguzStats, GENERATOR_VERSION };
 })(window);

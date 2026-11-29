@@ -96,13 +96,13 @@ window.GAME_DATA = {
    {
     "name": "ソルジャー(女)",
     "hp": 18,
-    "str": 2,
+    "str": 4,
     "mag": 0,
     "skl": 4,
     "spd": 5,
     "lck": 0,
     "def": 3,
-    "res": 1,
+    "res": 3,
     "capacity": 20,
     "excludeFromPool": false,
     "moveType": "歩行",
@@ -702,13 +702,13 @@ window.GAME_DATA = {
    {
     "name": "ソルジャー(女)",
     "hp": 18,
-    "str": 2,
+    "str": 4,
     "mag": 0,
     "skl": 4,
     "spd": 5,
     "lck": 0,
     "def": 3,
-    "res": 1,
+    "res": 3,
     "capacity": 20,
     "tierGuess": "base_suspected",
     "confirmedTier": "base"
@@ -2911,11 +2911,11 @@ window.GAME_DATA = {
    {
     "name": "ソルジャー(女)",
     "hp": 80,
-    "str": 35,
+    "str": 40,
     "mag": 15,
     "skl": 50,
     "spd": 50,
-    "lck": 25,
+    "lck": 30,
     "def": 40,
     "res": 35
    },
@@ -4182,8 +4182,8 @@ window.GAME_DATA = {
    {
     "name": "挑発",
     "capacity": 10,
-    "description": "相手の命中-10・攻速-3、相手の必殺+5。自分の奥義の発動率+15%",
-    "note": "v1.6.3追加(ガトー指示)。護り手・安定の相手には効かない v1.6.4:命中-10・必殺+5・奥義(流星・太陽・月光・天空・瞬殺・陽光・衝撃・咆哮)の発動率+15(ガトー指示)。幸運-5は廃止。必殺+5は自分の必殺と解釈 v1.6.5:必殺+5は自分ではなく相手に(ガトー指示) v1.8.4:相手の攻速-3を追加(ガトー指示。命中-10と同じく護り手・安定の相手には効かない)"
+    "description": "相手の命中-10・攻速-2、相手の必殺+5。自分の奥義の発動率+15%",
+    "note": "v1.6.3追加(ガトー指示)。護り手・安定の相手には効かない v1.6.4:命中-10・必殺+5・奥義(流星・太陽・月光・天空・瞬殺・陽光・衝撃・咆哮)の発動率+15(ガトー指示)。幸運-5は廃止。必殺+5は自分の必殺と解釈 v1.6.5:必殺+5は自分ではなく相手に(ガトー指示) v1.8.4:相手の攻速-3を追加(ガトー指示。命中-10と同じく護り手・安定の相手には効かない) v1.9.0:攻速-3→-2(ガトー指示)"
    },
    {
     "name": "影",
@@ -4674,7 +4674,7 @@ window.GAME_DATA = {
      "price": 1260,
      "might": 6,
      "hit": 85,
-     "weight": 12,
+     "weight": 9,
      "uses": 18,
      "crit": 0,
      "range": [
@@ -4683,8 +4683,10 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": "アクスナイト・ソードナイト・パラディン・ボウナイト・ランスナイトに特効",
-     "desc": "騎馬系に特効",
-     "exclusive": false
+     "desc": "騎馬系に特効(特効のとき攻撃+3)",
+     "exclusive": false,
+     "effBonus": 3,
+     "note9": "v1.9.0:重さ-3・特効のとき攻撃+3(ガトー指示)"
     },
     {
      "name": "リガルソード",
@@ -4720,7 +4722,8 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": null,
-     "exclusive": false
+     "exclusive": false,
+     "stars": 2
     },
     {
      "name": "アーマーキラー",
@@ -4728,7 +4731,7 @@ window.GAME_DATA = {
      "price": 1260,
      "might": 8,
      "hit": 80,
-     "weight": 14,
+     "weight": 11,
      "uses": 18,
      "crit": 0,
      "range": [
@@ -4737,8 +4740,10 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": "ジェネラル・重歩兵に特効",
-     "desc": "アーマー系に特効",
-     "exclusive": false
+     "desc": "アーマー系に特効(特効のとき攻撃+3)",
+     "exclusive": false,
+     "effBonus": 3,
+     "note9": "v1.9.0:重さ-3・特効のとき攻撃+3(ガトー指示)"
     },
     {
      "name": "てつの大剣",
@@ -4864,7 +4869,8 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": null,
-     "exclusive": false
+     "exclusive": false,
+     "stars": 2
     },
     {
      "name": "ヴァーグ・カティ",
@@ -5172,7 +5178,7 @@ window.GAME_DATA = {
      "price": 1170,
      "might": 7,
      "hit": 70,
-     "weight": 13,
+     "weight": 10,
      "uses": 18,
      "crit": 0,
      "range": [
@@ -5181,8 +5187,10 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": "アクスナイト・ソードナイト・パラディン・ボウナイト・ランスナイトに特効",
-     "desc": "騎馬系に特効",
-     "exclusive": false
+     "desc": "騎馬系に特効(特効のとき攻撃+3)",
+     "exclusive": false,
+     "effBonus": 3,
+     "note9": "v1.9.0:重さ-3・特効のとき攻撃+3(ガトー指示)"
     },
     {
      "name": "貫きの槍",
@@ -5236,7 +5244,8 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": null,
-     "exclusive": false
+     "exclusive": false,
+     "stars": 2
     },
     {
      "name": "キラーランス",
@@ -5515,7 +5524,7 @@ window.GAME_DATA = {
      "price": 800,
      "might": 10,
      "hit": 55,
-     "weight": 17,
+     "weight": 14,
      "uses": 20,
      "crit": 0,
      "range": [
@@ -5524,8 +5533,10 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": "ジェネラル・重歩兵に特効",
-     "desc": "アーマー系に特効",
-     "exclusive": false
+     "desc": "アーマー系に特効(特効のとき攻撃+3)",
+     "exclusive": false,
+     "effBonus": 3,
+     "note9": "v1.9.0:重さ-3・特効のとき攻撃+3(ガトー指示)"
     },
     {
      "name": "ポールアクス",
@@ -5533,7 +5544,7 @@ window.GAME_DATA = {
      "price": 810,
      "might": 10,
      "hit": 60,
-     "weight": 15,
+     "weight": 12,
      "uses": 18,
      "crit": 0,
      "range": [
@@ -5542,8 +5553,10 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": "アクスナイト・ソードナイト・パラディン・ボウナイト・ランスナイトに特効",
-     "desc": "騎馬系に特効",
-     "exclusive": false
+     "desc": "騎馬系に特効(特効のとき攻撃+3)",
+     "exclusive": false,
+     "effBonus": 3,
+     "note9": "v1.9.0:重さ-3・特効のとき攻撃+3(ガトー指示)"
     },
     {
      "name": "ショートアクス",
@@ -5615,7 +5628,8 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": null,
-     "exclusive": false
+     "exclusive": false,
+     "stars": 2
     },
     {
      "name": "キラーアクス",
@@ -5926,7 +5940,8 @@ window.GAME_DATA = {
      ],
      "weaponExp": 2,
      "effect": null,
-     "exclusive": false
+     "exclusive": false,
+     "stars": 2
     },
     {
      "name": "キラーボウ",
@@ -6036,6 +6051,7 @@ window.GAME_DATA = {
      "weaponExp": 4,
      "effect": null,
      "exclusive": true,
+     "hidden": true,
      "exclusiveOwner": null,
      "notes": "攻城兵器(範囲3~10)。1対1闘技場のランダム抽選からは除外確定(ガトー確認済み)"
     },
@@ -6055,6 +6071,7 @@ window.GAME_DATA = {
      "weaponExp": 4,
      "effect": null,
      "exclusive": true,
+     "hidden": true,
      "exclusiveOwner": null,
      "notes": "攻城兵器(範囲3~10)。1対1闘技場のランダム抽選からは除外確定(ガトー確認済み)"
     },
@@ -6074,6 +6091,7 @@ window.GAME_DATA = {
      "weaponExp": 4,
      "effect": "必ず命中/必殺が出ない",
      "exclusive": true,
+     "hidden": true,
      "exclusiveOwner": null,
      "notes": "攻城兵器(範囲3~10)。1対1闘技場のランダム抽選からは除外確定(ガトー確認済み)"
     },
@@ -6093,6 +6111,7 @@ window.GAME_DATA = {
      "weaponExp": 4,
      "effect": null,
      "exclusive": true,
+     "hidden": true,
      "exclusiveOwner": null,
      "notes": "攻城兵器(範囲3~15)。1対1闘技場のランダム抽選からは除外確定(ガトー確認済み)"
     },
@@ -6160,6 +6179,28 @@ window.GAME_DATA = {
      "custom": true,
      "weaponSkill": "キャンセル",
      "note": "v1.6.3追加(ガトー指示・性能はお任せ)。祈り・回復の武器と同じく、てつの武器から命中+5・重さ-2(★★★) v1.6.4:ランクを★3→★2に(ガトー指示。出やすさは変えない)。錬成の対象",
+     "stars": 2
+    },
+    {
+     "name": "一発屋の弓",
+     "weaponLv": null,
+     "price": null,
+     "might": 6,
+     "hit": 90,
+     "weight": 3,
+     "uses": null,
+     "crit": 0,
+     "range": [
+      1,
+      1
+     ],
+     "weaponExp": null,
+     "effect": "スキル『一発屋』が付く(武器スキル)",
+     "desc": "スキル『一発屋』付き",
+     "exclusive": false,
+     "custom": true,
+     "weaponSkill": "一発屋",
+     "note": "v1.9.0追加(ガトー指示)。数値はキャンセルの弓と同じ。錬成の対象",
      "stars": 2
     }
    ]
@@ -6376,7 +6417,8 @@ window.GAME_DATA = {
      "weaponExp": 2,
      "effect": null,
      "exclusive": false,
-     "desc": "獣牙族に特効"
+     "desc": "獣牙族に特効",
+     "stars": 2
     },
     {
      "name": "ボルガノン",
@@ -6497,7 +6539,8 @@ window.GAME_DATA = {
      "effect": null,
      "exclusive": false,
      "desc": "竜鱗族・ドラゴンナイト系に特効",
-     "note": "v1.8.6:雷の武器はすべて竜鱗族・ドラゴンナイト系に特効(ガトー指示)"
+     "note": "v1.8.6:雷の武器はすべて竜鱗族・ドラゴンナイト系に特効(ガトー指示)",
+     "stars": 2
     },
     {
      "name": "トロン",
@@ -6623,7 +6666,8 @@ window.GAME_DATA = {
      "effect": null,
      "exclusive": false,
      "desc": "飛行系に特効",
-     "note": "v1.8.6:説明に「飛行系に特効」(ガトー指示。効果は前から)"
+     "note": "v1.8.6:説明に「飛行系に特効」(ガトー指示。効果は前から)",
+     "stars": 2
     },
     {
      "name": "トルネード",

@@ -54,6 +54,9 @@
       // v1.6.1:ずっと化身している(アーケードのなりそこないの赤竜)。ゲージは減らない
       if (char.alwaysTransformed) u.laguz.fixed = true;
     }
+    // v1.9.0:3対3(勝ち抜き戦)で勝ち残ったキャラは、残りのHP・化身ゲージのまま次の相手と戦う
+    if (char.koHp != null) u.hp = Math.max(1, Math.min(u.maxHp, char.koHp));
+    if (char.koGauge && u.laguz) { u.laguz.gauge = Math.min(C.laguzGauge.max, char.koGauge.gauge); u.laguz.transformed = !!char.koGauge.transformed; }
     // v1.6.1:手加減(アイクモード11体目の漆黒の騎士)。2回攻撃しない・必殺が出ない
     if (char.holdBack) { u.holdBack = true; u.weapon = { ...u.weapon, noCrit: true }; u.equip = u.weapon; }
     // v1.6.2:倒されると、その場で別の姿になって戦いが続く(アイクモード21体目のアシュナード)
@@ -295,7 +298,8 @@
     const w = att.weapon;
     const tri = triangle(w, def.weapon);
     const triEff = triangleFor(att, def); // 実際に効く3すくみ(安定は不利を受けない)
-    const effective = DB.isEffective(w, def.className);
+    // v1.9.0:アーケードのアイテム『ベオクガード』を持つラグズは、ベオクの特効を受けない
+    const effective = DB.isEffective(w, def.className) && !(def.char && def.char.beorcGuard && att.char && att.char.race === "ベオク");
     const eA = elemOf(att, def), eD = elemOf(def, att);
 
     // ダメージ
@@ -308,7 +312,9 @@
     const atkStat = w.windBlade ? Math.max(a.str, a.mag) : w.isMagic ? a.mag : a.str;
     // v1.6.3:『鳴動』体格が相手以上なら、必ず自分の体格を攻撃力に足す(予測にも入る)
     const rumble = hasSkill(att, def, "鳴動") && a.con >= d.con ? a.con : 0;
-    const atk = atkStat + might + rumble;
+    // v1.9.0:長柄刀などは特効のとき攻撃+3(補正にも出す)
+    const effBonus = effective && w.effBonus ? w.effBonus : 0;
+    const atk = atkStat + might + rumble + effBonus;
     const defense = w.isMagic ? d.res : d.def;
 
     // 命中
@@ -402,7 +408,7 @@
     const feared = fearOn(enemy, u) && !resistsDown(u, enemy) ? 10 : 0; // v1.8.6:相手の恐怖で命中・回避・必殺-10
     const lightDown = ew.foeHitDown && !resistsDown(u, enemy) ? ew.foeHitDown : 0; // v1.8.6:相手のライト・シャインで命中-5
     return {
-      attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble,
+      attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble + (w.effBonus && DB.isEffective(w, enemy.className) ? w.effBonus : 0),
       defense: el.defense + (ew.isMagic ? sb.res || 0 : sb.def || 0),
       hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) - taunted - feared - lightDown,
       avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared,
@@ -700,7 +706,8 @@
         return;
       }
       // v1.4.3:『護り手』を持つ相手には瞬殺が効かない
-      if (hasSkill(att, def, "瞬殺") && !hasSkill(def, att, "護り手") && rateRoll(att, Math.floor(curStats(att, def).skl / 2) + ougiPlus(att, def, "瞬殺"))) {
+      // v1.9.0:EXTRA PLUS のアイクには瞬殺が効かない(見えない効果)
+      if (hasSkill(att, def, "瞬殺") && !hasSkill(def, att, "護り手") && !(def.char && def.char.noInstantKill) && rateRoll(att, Math.floor(curStats(att, def).skl / 2) + ougiPlus(att, def, "瞬殺"))) {
         skillUp(att, "瞬殺");
         const dealt = damageTo(def, mercy(att, def, def.hp));
         push({ type: "hit", actor: att.side, target: def.side, damage: dealt, crit: true, instantKill: true, lead, result: `${def.name}は一撃で倒された!`, text: `${lead}${def.name}は一撃で倒された!` });

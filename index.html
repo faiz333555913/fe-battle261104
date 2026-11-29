@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=1.8.6">
+<link rel="stylesheet" href="css/style.css?v=1.9.0">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=1.8.6">
-<link rel="stylesheet" href="css/portrait.css?v=1.8.6">
+<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.0">
+<link rel="stylesheet" href="css/portrait.css?v=1.9.0">
 </head>
 <body>
 
@@ -45,7 +45,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v1.8.6</p>
+          <p class="version">v1.9.0</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -60,15 +60,17 @@
         <!-- v1.6.0:動きはタイトルのメニュー(キャラ作成〜遊び方)と同じ。全部の項目が同じタイミングでスライドする。アーケードを追加 -->
         <nav class="mode-menu" aria-label="バトルのモード">
           <!-- v1.7.4:3on3はモードから外し、闘技場・アーケードの中で「1対1 / 3on3」を選ぶ(同じ場所に、同じ動きで出てくる) -->
-          <button type="button" class="btn btn-main mode-btn slide-l" data-group="main" id="btn-mode-arena"><b>闘技場</b><small id="arena-mode-note">1対1か3on3で戦う</small></button>
-          <button type="button" class="btn btn-main mode-btn slide-r" data-group="main" id="btn-mode-tour"><b>トーナメント</b><small id="tour-mode-note">8〜16人で順位を決める</small></button>
+          <button type="button" class="btn btn-main mode-btn slide-l" data-group="main" id="btn-mode-arena"><b>闘技場</b><small id="arena-mode-note">1対1・3対3・3on3で戦う</small></button>
+          <button type="button" class="btn btn-main mode-btn slide-r" data-group="main" id="btn-mode-tour"><b>トーナメント</b><small id="tour-mode-note">8人か16人で勝ち抜き・負け抜き</small></button>
           <button type="button" class="btn btn-main mode-btn slide-l" data-group="main" id="btn-mode-arcade"><b>アーケード</b><small id="arc-mode-note">1人もしくは3on3で連戦を勝ち抜く</small></button>
           <button type="button" class="btn mode-back slide-r" data-group="main" id="btn-mode-back">もどる</button>
           <!-- v1.7.4:闘技場 → 1対1 / 3on3 -->
           <button type="button" class="btn btn-main mode-btn slide-l" data-group="arena" id="btn-arena-1v1" hidden><b>1対1</b><small>キャラ1人どうしで戦う</small></button>
+          <!-- v1.9.0:3対3(勝ち抜き戦)。1対1と3on3のあいだ -->
+          <button type="button" class="btn btn-main mode-btn slide-r" data-group="arena" id="btn-mode-ko" hidden><b>3対3</b><small id="ko-mode-note">3人ずつの勝ち抜き戦</small></button>
           <!-- v1.7.0:3on3(3体どうしのチーム戦) -->
-          <button type="button" class="btn btn-main mode-btn slide-r" data-group="arena" id="btn-mode-3on3" hidden><b>3on3</b><small id="tt-mode-note">3体のチームで戦う</small></button>
-          <button type="button" class="btn mode-back slide-l" data-group="arena" id="btn-arena-back" hidden>もどる</button>
+          <button type="button" class="btn btn-main mode-btn slide-l" data-group="arena" id="btn-mode-3on3" hidden><b>3on3</b><small id="tt-mode-note">3体のチームで戦う</small></button>
+          <button type="button" class="btn mode-back slide-r" data-group="arena" id="btn-arena-back" hidden>もどる</button>
           <!-- v1.7.4:アーケード → 1対1 / 3on3 / アイクモード -->
           <button type="button" class="btn btn-main mode-btn slide-l" data-group="arcade" data-arc="normal" id="btn-arc-normal" hidden><b>1対1</b><small id="arc-normal-note">1人で11連戦を勝ち抜く</small></button>
           <button type="button" class="btn btn-main mode-btn slide-r" data-group="arcade" data-arc="team" id="btn-arc-team" hidden><b>3on3</b><small id="arc-team-note">3人のチームで11連戦を勝ち抜く</small></button>
@@ -139,6 +141,7 @@
       <div class="list-toolbar">
         <span id="list-count" class="muted"></span>
         <label class="list-sort-label">並び順 <select id="list-sort" class="list-sort" aria-label="並び順"></select></label>
+        <button type="button" class="btn btn-small sort-dir" id="list-dir">昇順 ▲</button>
         <div class="spacer"></div>
         <button type="button" class="btn" id="btn-export">書き出し(JSON)</button>
         <label class="btn" title="一覧にいないキャラだけを追加します(読み込む前に、新しいキャラと登録済みのキャラを確認できます)">読み込み(JSON)<input type="file" id="input-import" accept=".json,application/json" hidden></label>
@@ -207,7 +210,7 @@
           <ol class="howto-steps">
             <li><b>キャラ作成</b>:名前・性別・種族・好きな漢字・好きな色・生年月日を入れると、キャラが生まれます。</li>
             <li><b>保存</b>:気に入ったら「このキャラを保存」。キャラ一覧とバトルで使えます。</li>
-            <li><b>バトル</b>:「闘技場」「トーナメント」「アーケード」から選びます。闘技場は「1対1」か「3on3」、アーケードは「1対1」「3on3」「アイクモード」を続けて選びます。闘技場の1対1は1Pと2Pのキャラと武器を選んで「対戦開始」。戦いは自動で進みます。</li>
+            <li><b>バトル</b>:「闘技場」「トーナメント」「アーケード」から選びます。闘技場は「1対1」「3対3」「3on3」、アーケードは「1対1」「3on3」「アイクモード」を続けて選びます。闘技場の1対1は1Pと2Pのキャラと武器を選んで「対戦開始」。戦いは自動で進みます。</li>
           </ol>
           <p>同じ入力からは、いつでも同じキャラが生まれます。友だちと同じ入力をすれば、同じキャラで戦えます。</p>
         </article>
@@ -250,7 +253,7 @@
         <article class="panel howto-sec" id="ht-tour">
           <h3>トーナメント</h3>
           <ul class="howto-ul">
-            <li>8〜16人で戦い、<b>優勝から最下位まで全員の順位</b>を決めます。勝っても負けても次の試合があります(勝った人どうし・負けた人どうしで当たります)。8人なら3試合、9〜16人なら4試合。</li>
+            <li>8人か16人で戦います。形式は<b>勝ち抜け</b>(勝ったキャラだけが次の試合へ。最後まで勝てば優勝)か<b>負け抜け</b>(負けたキャラだけが次の試合へ。最後の試合で負けたキャラが1位)を選べます。8人なら3回戦、16人なら4回戦。</li>
             <li>出られるキャラが8人以上いると選べます。キャラを何人か選び、<b>残りをランダムで選ぶ</b>こともできます(同じキャラは2回選ばれません)。16人に足りないときは、不戦勝の試合があります。</li>
             <li><b>1本先取・2本先取</b>を選べます。引き分けのときは、残りHPの割合が多いほうの判定勝ちです。</li>
             <li>スキルは<b>毎回ランダム</b>(試合ごとに抽選)か、<b>最初に決めて持ち越し</b>。持ち越しでは、勝ったキャラが相手のスキルと交換できます(自分の前のスキルは相手へ)。</li>
@@ -274,6 +277,7 @@
         <article class="panel howto-sec" id="ht-3on3">
           <h3>3on3</h3>
           <ul class="howto-ul">
+            <li><b>3対3(勝ち抜き戦)</b>:バトル → 闘技場 → 3対3。キャラ一覧から3人(選んだ順に先鋒・中堅・大将)を選び、相手の3人と順番に1対1で戦います。勝ったキャラは残りのHPのまま次の相手と戦い、どちらかが0人になったら終わり。スキルは最初に6人とも決まり、最後まで同じです。(下の説明は、3人を同時に選ぶチーム戦の3on3です)</li>
             <li>バトル → 闘技場 → 3on3。キャラ一覧から<b>3人</b>と、それぞれの武器を選んでチームを作り(選んだキャラの能力値と武器が右に出ます)、コンピューターのチーム(3人)と戦います。相手は「キャラ一覧から」(自分のチーム以外)・「新しく生まれたキャラ」・<b>2P対戦</b>(1台のスマホ・iPadを交代で使う。選ぶときは「1Pの番」「2Pの番」の幕が出ます)から選べます。</li>
             <li><b>勝ち方</b>:3人のうち1人がランダムで「<b>王</b>」(少し強い)。<b>相手の王を倒したら勝ち</b>、自分の王が倒れたら負け。相手の王がだれかは、終わるまで分かりません。</li>
             <li><b>出し方</b>:ラウンドごとに1人を選んで「決定」。相手も同時に選び、その2人で1ラウンド戦います。一度戦ったキャラは、全員が戦い終わるまで出せません(<b>フェイズ</b>)。出せるのが1人なら、選ばずにそのまま戦います。</li>
@@ -375,12 +379,16 @@
           <div class="ts-row"><span class="ts-k">スキル</span><div class="ts-v bo-row" id="ts-skill">
             <button type="button" class="bo-btn" data-v="random" title="試合ごとにスキル抽選">毎回ランダム</button><button type="button" class="bo-btn" data-v="carry" title="最初に抽選したスキルを持ち越す。勝つと相手のスキルと交換できる">最初に決めて持ち越し</button></div></div>
           <p class="ts-note" id="ts-skill-note"></p>
+          <!-- v1.9.0:勝ち抜け・負け抜けのどちらか -->
+          <div class="ts-row"><span class="ts-k">形式</span><div class="ts-v bo-row" id="ts-format">
+            <button type="button" class="bo-btn" data-v="win" title="勝ったキャラだけが次の試合へ進む">勝ち抜け</button><button type="button" class="bo-btn" data-v="lose" title="負けたキャラだけが次の試合へ進む。最後の試合で負けたキャラが1位">負け抜け</button></div></div>
         </div>
         <div class="panel tsetup-pick">
           <div class="ts-pick-head">
             <span id="ts-picked" class="ts-picked"></span>
             <!-- v1.8.6:並び順 -->
             <select id="ts-sort" class="list-sort pick-sort" aria-label="並び順"></select>
+            <button type="button" class="btn btn-small sort-dir" id="ts-dir">昇順 ▲</button>
             <div class="spacer"></div>
             <button type="button" class="btn btn-small" id="ts-random">残りをランダムで選ぶ</button>
             <button type="button" class="btn btn-small" id="ts-clear">選び直す</button>
@@ -426,6 +434,7 @@
           <div class="ts-pick-head"><span id="as-picked" class="ts-picked"></span>
             <!-- v1.8.6:並び順 -->
             <select id="as-sort" class="list-sort pick-sort" aria-label="並び順"></select>
+            <button type="button" class="btn btn-small sort-dir" id="as-dir">昇順 ▲</button>
             <!-- v1.7.5:アーケードの3on3は、残りをランダムで選べる(3on3の準備と同じ) -->
             <div class="spacer as-team-only"></div>
             <button type="button" class="btn btn-small as-team-only" id="as-random">残りをランダムで選ぶ</button>
@@ -438,6 +447,13 @@
           <p class="muted" id="as-start-note"></p>
         </div>
       </div>
+    </section>
+
+    <!-- v1.9.0:3対3(勝ち抜き戦)の準備・進み具合・結果 -->
+    <section id="screen-ko" class="screen">
+      <h2 class="screen-title">3対3(勝ち抜き戦)</h2>
+      <p class="tour-rule muted" id="ko-rule"></p>
+      <div id="ko-body"></div>
     </section>
 
     <!-- v1.6.0:アーケード(勝ち抜きの表・次の敵・スキルの選択・結果) -->
@@ -522,6 +538,11 @@
           <button type="button" class="btn" data-goto="prep" id="btn-back-prep">キャラ選択に戻る</button>
         </div>
         <!-- v1.5.0:トーナメントの試合が終わったとき -->
+        <!-- v1.9.0:3対3(勝ち抜き戦)の試合のあと -->
+        <div class="tour-result" id="ko-result" hidden>
+          <p class="tour-swap-text" id="ko-result-text"></p>
+          <div class="result-buttons"><button type="button" class="btn btn-main" id="btn-ko-next">3対3の画面へ</button></div>
+        </div>
         <div class="tour-result" id="tour-result" hidden>
           <p class="tour-swap-text" id="tour-swap-text"></p>
           <div class="result-buttons">
@@ -658,22 +679,23 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=1.8.6"></script>
-  <script src="js/config.js?v=1.8.6"></script>
-  <script src="js/rng.js?v=1.8.6"></script>
-  <script src="js/gamedb.js?v=1.8.6"></script>
-  <script src="js/generator.js?v=1.8.6"></script>
-  <script src="js/randomchar.js?v=1.8.6"></script>
-  <script src="js/battle.js?v=1.8.6"></script>
-  <script src="js/tournament.js?v=1.8.6"></script>
-  <script src="js/arcade.js?v=1.8.6"></script>
-  <script src="js/teambattle.js?v=1.8.6"></script>
-  <script src="js/storage.js?v=1.8.6"></script>
-  <script src="js/ui.js?v=1.8.6"></script>
-  <script src="js/updates.js?v=1.8.6"></script>
+  <script src="js/gamedata.js?v=1.9.0"></script>
+  <script src="js/config.js?v=1.9.0"></script>
+  <script src="js/rng.js?v=1.9.0"></script>
+  <script src="js/gamedb.js?v=1.9.0"></script>
+  <script src="js/generator.js?v=1.9.0"></script>
+  <script src="js/randomchar.js?v=1.9.0"></script>
+  <script src="js/battle.js?v=1.9.0"></script>
+  <script src="js/tournament.js?v=1.9.0"></script>
+  <script src="js/arcade.js?v=1.9.0"></script>
+  <script src="js/teambattle.js?v=1.9.0"></script>
+  <script src="js/knockout.js?v=1.9.0"></script>
+  <script src="js/storage.js?v=1.9.0"></script>
+  <script src="js/ui.js?v=1.9.0"></script>
+  <script src="js/updates.js?v=1.9.0"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=1.8.6"></script>
-  <script src="js/battleanim.js?v=1.8.6"></script>
-  <script src="js/main.js?v=1.8.6"></script>
+  <script src="js/battleanim_sprites.js?v=1.9.0"></script>
+  <script src="js/battleanim.js?v=1.9.0"></script>
+  <script src="js/main.js?v=1.9.0"></script>
 </body>
 </html>

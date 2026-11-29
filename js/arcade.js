@@ -60,6 +60,28 @@
   const EARLY_NO_CLASSES = { until: 4, classes: ["ドラゴンナイト", "重歩兵"] }; // 4体目までは出ない
   const MIN_LEVEL_GAINS = 2;         // レベルアップで最低2つの能力値が上がる
   const MAX_LV = 20;
+  // v1.9.0:アイテム欄(ふつうのアーケード1対1・ラグズ)。3体目を倒すと4つから1つ選んで手に入れる
+  const ITEM_STAGE = 3;
+  const ITEMS = {
+    stone: { name: "化身の石", desc: "使うと、その試合は化身ゲージ20(化身した状態)から始まる。アーケードを通して2回まで", uses: 2 },
+    bracelet: { name: "半化身の腕輪", desc: "装備すると、いつも化身した状態になる(着けたり外したりできる)。装備中は力・技・速さ・魔防-2、守備-1",
+      penalty: { str: -2, skl: -2, spd: -2, res: -2, def: -1 } },
+    guard: { name: "ベオクガード", desc: "ベオクから受ける、ラグズに特効の武器の特効が無効になる" },
+    statue: { name: "女神の像", desc: "ドーピングアイテム。幸運+2(手に入れたときに使う)", stat: "lck", n: 2 },
+  };
+  const ITEM_IDS = Object.keys(ITEMS);
+  // v1.9.0:EXTRA PLUS(ふつうのアーケード1対1)。イナを倒すと12体目にアイク(情報は戦うまで出さない)
+  const PLUS = {
+    STAGE: 12,
+    LV_UP: 4,          // アイク戦の前に自分のレベル+4
+    CONTINUES: 5,      // アイク戦のコンティニューは5回まで
+    IKE_LV: 5,         // ロード Lv5
+    IKE_DEF: 20,       // 守備は20で固定
+    SKILLS: ["天空", "挑発"], // 瞬殺は効かない(見えない効果)
+    NO_THIRD: ["女神の加護"], // 3つ目のスキルに出さない
+    STAR5: 5,          // ★5の武器と交換できる
+  };
+  const isPlusMode = (state) => !!state && !isIke(state) && !isTeam(state);
 
   // ---- v1.6.1:アイクモード ----
   const IKE = {
@@ -135,6 +157,8 @@
   const IKE_NO_CLASSES = ["レンジャー", "ロード", "ワルキューレ"];
   // v1.7.2:ふつうのアーケード(3on3も)のランダムの敵に出さない職業(ガトー指定。下級職の名前も上級職の名前も見る)
   const NORMAL_NO_CLASSES = ["レンジャー", "クレリック", "ワルキューレ"];
+  // v1.9.0:ふつうのアーケードの上級職の敵にワルキューレを出す(クレリックからクラスチェンジ。武器はソニックソードだけ)
+  const VALKYRIE = { from: "クレリック", to: "ワルキューレ", weapon: "sword:ソニックソード" };
   // v1.6.3:アシュナード戦の前に選べる3つ目のスキル(ガトー指定)
   // v1.6.4(ガトー指定):大盾・疾風の刃・咆哮・勇将・キャンセル・大器晩成・流星
   // v1.6.5(ガトー指定):流星 → 空の祝福
@@ -147,7 +171,7 @@
   const isTraining = (id) => !!DB.weapons[id] && DB.weapons[id].name.includes("訓練用");
   const isIke = (state) => !!state && state.mode === "ike";
   // v1.6.2:アイクモードは、21体目に進めるようになったら全21面
-  const stagesOf = (state) => (isIke(state) ? (state.bonus ? IKE.ASHNARD : IKE.STAGES) : STAGES);
+  const stagesOf = (state) => (isIke(state) ? (state.bonus ? IKE.ASHNARD : IKE.STAGES) : state && state.plus ? PLUS.STAGE : STAGES);
   // 最後の敵(ふつうはEXTRAのイナ、アイクモードは漆黒の騎士)
   const isFinal = (state, stage) => stage === stagesOf(state);
 
@@ -386,6 +410,7 @@
     // v1.7.2:ふつうのアーケードは、レンジャー・クレリック・ワルキューレを出さない
     const normalOk = (c) => {
       const to = promoted && DB.promotionOf(c.className) ? DB.promotionOf(c.className).name : c.className;
+      if (promoted && c.className === VALKYRIE.from && to === VALKYRIE.to) return !!DB.weapons[VALKYRIE.weapon]; // v1.9.0
       // v1.8.6:4体目まではドラゴンナイト・重歩兵が出ない。6体目からは★2以上の武器がないキャラは出ない
       if (stage <= EARLY_NO_CLASSES.until && EARLY_NO_CLASSES.classes.includes(DB.baseClassName(c.className))) return false;
       if (usableWeapons(c).length === 0) return false;
@@ -440,8 +465,10 @@
     }
     // v1.8.6:ふつうのアーケードの3体目までは錬成武器を使わない(錬成を外す)
     if (!ike && stage <= NO_FORGE_UNTIL) e.marks = {};
+    // v1.9.0:ワルキューレはソニックソードだけ(剣で戦う戦乙女)
+    if (!ike && className === VALKYRIE.to) { e.weapons = [VALKYRIE.weapon]; e.marks = {}; e.valkyrie = true; }
     // 武器:4体目までは一番★の少ない武器(はじめは手ごろな相手に)。5体目からはランダム
-    const ws = usableWeapons(e);
+    const ws = e.valkyrie ? e.weapons.slice() : usableWeapons(e);
     if (ike) e.weapons = e.weapons.filter((id) => !isTraining(id)); // v1.6.2:訓練用の武器は持たない
     if (stage < SKILL_FROM) {
       e.weapon = ws.slice().sort((a, b) => DB.weaponStars(DB.weapons[a]) - DB.weaponStars(DB.weapons[b]))[0];
@@ -504,7 +531,27 @@
     return state;
   }
 
+  // v1.9.0:EXTRA PLUS のアイク。レンジャーLv1(アイクモードと同じ能力値・成長率)から Lv20 まで育ってロードにクラスチェンジ → ロード Lv5。
+  //   守備は20で固定。武器はリガルソード(ここまでノーコンティニューならラグネル)。スキルは天空・挑発(瞬殺は効かない)
+  function plusIke(state) {
+    const rng = global.Rng.createSeededRng(`${state.seed}|plus`);
+    const ranger = DB.classByName["レンジャー"], p = DB.promotionOf("レンジャー");
+    const stats = { ...IKE_LV1 };
+    for (let lv = 1; lv < MAX_LV; lv++) rollLevel(stats, IKE_GROWTH, ranger ? ranger.max : null, rng);
+    if (p) promoteStats(stats, p);
+    for (let lv = 1; lv < PLUS.IKE_LV; lv++) rollLevel(stats, IKE_GROWTH, p ? p.max : null, rng);
+    stats.def = PLUS.IKE_DEF;
+    const weapon = state.continues === 0 ? RAGNELL : REGAL;
+    return {
+      id: `arcade-enemy-${PLUS.STAGE}`, enemy: true, boss: true, plusIke: true, ike: true, noInstantKill: true,
+      name: "アイク", gender: "男", race: "ベオク", level: PLUS.IKE_LV, arcadeLv: PLUS.IKE_LV, colorHex: "#3d6fd8",
+      className: p ? p.name : "ロード", baseClass: "レンジャー", moveType: "歩行", element: "地", kanjiType: "",
+      growth: { ...IKE_GROWTH }, weapons: [weapon], marks: {}, stats: { ...stats, con: IKE_CON }, maxStats: p ? p.max : null,
+      weapon, skill: PLUS.SKILLS[0], extraSkills: PLUS.SKILLS.slice(1),
+    };
+  }
   function ensureEnemy(state) {
+    if (!state.enemies[state.stage] && isPlusMode(state) && state.plus && state.stage === PLUS.STAGE) state.enemies[state.stage] = plusIke(state);
     if (!state.enemies[state.stage]) state.enemies[state.stage] = isTeam(state) ? makeTeamEnemies(state.stage, state.seed) : makeEnemy(state.stage, state.seed, state.mode);
     return state.enemies[state.stage];
   }
@@ -519,10 +566,41 @@
     if (isLaguz(saved)) {
       c.statsHuman = { ...state.stats, con };
       c.stats = { ...transformed(state.stats, saved.className), con };
+      // v1.9.0:アイテム
+      if (state.item === "bracelet" && state.braceletOn) {
+        // 半化身の腕輪:いつも化身。力・技・速さ・魔防-2、守備-1(化身前・化身後とも。0より下にはならない)
+        for (const [k, d] of Object.entries(ITEMS.bracelet.penalty)) { c.stats[k] = Math.max(0, c.stats[k] + d); c.statsHuman[k] = Math.max(0, c.statsHuman[k] + d); }
+        c.alwaysTransformed = true; c.gaugeStart = 20; c.bracelet = true;
+      } else if (state.item === "stone" && state.useStone && (state.stoneLeft || 0) > 0) {
+        c.gaugeStart = 20; c.stoneOn = true; // 化身の石:化身ゲージ20から
+      }
+      if (state.item === "guard") c.beorcGuard = true; // ベオクガード
     } else {
       c.stats = { ...state.stats, con };
     }
     return c;
+  }
+  // v1.9.0:アイテムを選ぶ(id は ITEMS のキー)。女神の像はその場で使う(幸運+2)
+  function chooseItem(state, id) {
+    const p = state.pending[0];
+    if (!p || p.type !== "itempick" || !p.options.includes(id)) return false;
+    state.item = id;
+    if (id === "stone") { state.stoneLeft = ITEMS.stone.uses; state.useStone = false; }
+    if (id === "bracelet") state.braceletOn = true;
+    if (id === "statue") {
+      const it = ITEMS.statue, before = state.stats[it.stat];
+      state.stats[it.stat] = Math.min(before + it.n, (capOf(state) || {})[it.stat] || 99);
+      state.pending[0] = { type: "boost", item: it.name, stat: it.stat, from: before, to: state.stats[it.stat], chosen: true };
+      return true;
+    }
+    state.pending.shift();
+    return true;
+  }
+  // v1.9.0:化身の石を使って試合を始めたら、残りの回数を減らす
+  function consumeStone(state) {
+    if (state.item !== "stone" || !state.useStone || !(state.stoneLeft > 0)) return false;
+    state.stoneLeft--; state.useStone = false;
+    return true;
   }
 
   // 勝った:レベルアップ(+クラスチェンジ)・★・スキルの追加/交換を pending に積み、次の敵へ
@@ -552,6 +630,20 @@
     const ike = isIke(state);
     state.cleared = stage;
     if (!ike && stage >= STAR_STAGE) state.stars = Math.max(state.stars, stage === EXTRA ? 2 : 1);
+    // v1.9.0:EXTRA PLUS。アイクを倒すと★★★、ノーコンティニューなら★★★★
+    if (isPlusMode(state) && stage === PLUS.STAGE) state.stars = Math.max(state.stars, state.continues === 0 ? 4 : 3);
+    // v1.9.0:イナを倒すと EXTRA PLUS へ(レベル+4・3つ目のスキル・★5の武器と交換)
+    if (isPlusMode(state) && stage === EXTRA && !state.plus) {
+      state.plus = true;
+      levelUps(state, saved, Math.max(0, Math.min(PLUS.LV_UP, MAX_LV - state.level)), rng, true);
+      const have = state.skills.slice();
+      const third = skillPoolFor(saved, state.className).map((s) => s.name).filter((n) => !have.includes(n) && !PLUS.NO_THIRD.includes(n));
+      if (state.skillMode === "carry" && third.length) state.pending.push({ type: "skill", mode: "add3", plus: true, options: third.map((name) => ({ name, from: "third" })) });
+      const star5 = star5Options(state, saved);
+      if (star5.length) state.pending.push({ type: "star5", options: star5 });
+      state.stage++;
+      return state;
+    }
     // v1.6.2:コンティニュー3回以内で20体目を倒すと、21体目(アシュナード)に進める
     if (ike && stage === IKE.BOSS && state.continues <= IKE.BONUS_CONTINUES) state.bonus = true;
     if (isFinal(state, stage)) {
@@ -624,6 +716,8 @@
         if (!isLaguz(saved) && !state.promoted && state.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(state.baseClass)) classChange(state);
         else levelUps(state, saved, 1, rng, true);
       }
+      // v1.9.0:ラグズは3体目を倒すと、アイテムを1つ選んで手に入れる
+      if (stage === ITEM_STAGE && isLaguz(saved) && !isTeam(state) && !state.item) state.pending.push({ type: "itempick", options: ITEM_IDS.slice() });
       // v1.8.6:倒した敵の武器が自分でも使えるなら、持っている武器と交換して手に入れられる
       const tw = enemy && !Array.isArray(enemy) ? tradeWeaponOf(state, saved, enemy) : null;
       if (tw) state.pending.push({ type: "trade", weapon: tw, mark: (enemy.marks && enemy.marks[tw]) || null, from: enemy.name });
@@ -668,6 +762,13 @@
       state.ashLosses = (state.ashLosses || 0) + 1;
       if (state.ashLosses > IKE.ASH_CONTINUES) { state.done = true; state.result = "over"; return state; }
     }
+    // v1.9.0:EXTRA PLUS(アイク)のコンティニューは5回まで(6回目に負けたら終わり。★★はそのまま)
+    if (isPlusMode(state) && state.plus && state.stage === PLUS.STAGE) {
+      state.plusLosses = (state.plusLosses || 0) + 1;
+      if (state.plusLosses > PLUS.CONTINUES) { state.done = true; state.result = "plusover"; return state; }
+      state.continues++;
+      return state;
+    }
     if (!isIke(state) && state.stage === EXTRA) {
       state.inaTries++;
       if (state.inaTries >= INA_TRIES) { state.done = true; state.result = "over"; return state; }
@@ -676,6 +777,7 @@
     return state;
   }
   const inaLeft = (state) => INA_TRIES - state.inaTries;
+  const plusLeft = (state) => PLUS.CONTINUES - (state.plusLosses || 0); // v1.9.0
   // v1.6.3:アシュナード戦の、残りのコンティニュー
   const ashLeft = (state) => IKE.ASH_CONTINUES - (state.ashLosses || 0);
 
@@ -891,8 +993,33 @@
     state.pending.shift();
     return true;
   }
+  // v1.9.0:EXTRA PLUS の前に交換できる★5の武器(自分で使える・専用でない・まだ持っていない)。ラグズはなし
+  function star5Options(state, saved) {
+    if (isLaguz(saved)) return [];
+    const held = heldWeapons(state, saved);
+    return Object.values(DB.weapons).filter((w) => !w.exclusive && !w.hidden && !w.nameOnly && DB.weaponStars(w) === PLUS.STAR5 && canWield(state, saved, w.id) && !held.includes(w.id)).map((w) => w.id);
+  }
+  // take:もらう★5の武器、give:手放す武器(どちらも null なら交換しない)
+  function chooseStar5(state, saved, take, give) {
+    const p = state.pending[0];
+    if (!p || p.type !== "star5") return false;
+    if (take || give) {
+      if (!p.options.includes(take)) return false;
+      const held = heldWeapons(state, saved);
+      const i = held.indexOf(give);
+      if (i < 0) return false;
+      const marks = { ...(state.marks || saved.marks || {}) };
+      held[i] = take;
+      delete marks[give]; delete marks[take];
+      state.weapons = held; state.marks = marks;
+      if (state.weapon === give) state.weapon = take;
+      p.taken = give;
+    }
+    state.pending.shift();
+    return true;
+  }
   // 戦う敵を1度だけ変えられるか(イナ戦・アイクモード・3on3は変えられない)
-  const canReroll = (state) => !!state && !state.done && !isIke(state) && !isTeam(state) && state.stage !== EXTRA && !state.rerolled;
+  const canReroll = (state) => !!state && !state.done && !isIke(state) && !isTeam(state) && state.stage < EXTRA && !state.rerolled;
   function rerollEnemy(state) {
     if (!canReroll(state)) return false;
     state.enemies[state.stage] = makeEnemy(state.stage, `${state.seed}|re${state.stage}`, state.mode);
@@ -909,7 +1036,7 @@
     return !!(state && state.v === 1 && state.charId && (isIke(state) || exists(state.charId)) && state.stats && state.enemies);
   }
 
-  const stageName = (stage, state) => (!isIke(state) && stage === EXTRA ? "EXTRA" : `${stage}体目`);
+  const stageName = (stage, state) => (!isIke(state) && stage === EXTRA ? "EXTRA" : !isIke(state) && stage === PLUS.STAGE ? "EXTRA PLUS" : `${stage}体目`);
 
   global.Arcade = {
     STAGES, EXTRA, STAR_STAGE, PROMOTED_FROM, PROMO_BASE, SKILL_FROM, INA_TRIES, CLASS_CHANGE_LV, INA_STATS,
@@ -919,7 +1046,7 @@
     ashnard, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,
     TEAM_SIZE, isTeam, createTeam, makeTeamEnemies, winTeam, teamSkillMode, teamCanTake, chooseTeamSkill, usable,
     ADD_SKILL_STAGE_NORMAL, addSkillStage, NO_FORGE_UNTIL, STRONG_WEAPON_FROM, EARLY_NO_CLASSES, MIN_LEVEL_GAINS, ensureMinGains,
-    heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
+    PLUS, isPlusMode, plusIke, plusLeft, star5Options, chooseStar5, ITEM_STAGE, ITEMS, ITEM_IDS, chooseItem, consumeStone, VALKYRIE, heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
     makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName,
   };
 })(window);

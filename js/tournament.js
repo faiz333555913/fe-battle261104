@@ -9,6 +9,11 @@
   const BYE = "#bye";
   const isBye = (id) => typeof id === "string" && id.startsWith(BYE);
   const MIN = 8, MAX = 16;
+  // v1.9.0:人数は8人か16人だけ(ガトー指示)。形式は「勝ち抜け」か「負け抜け」のどちらか(順位決定戦は削除)
+  //   win  = 勝ったキャラだけが次の回戦へ(ふつうのトーナメント。最後に勝ったキャラが優勝)
+  //   lose = 負けたキャラだけが次の回戦へ(最後の試合で負けたキャラが「負け抜け」の1位)
+  const SIZES = [8, 16];
+  const FORMATS = ["win", "lose"];
 
   // ids:参加するキャラのID(8〜16人、重複なし)。opts:{ bestOf, skillMode:"random"|"carry", skills, rng }
   // rng():0以上1未満を返す関数(並び順をシャッフルする)
@@ -17,6 +22,8 @@
     if (uniq.length !== ids.length) throw new Error("同じキャラが2回選ばれています");
     if (ids.length < MIN || ids.length > MAX) throw new Error(`参加は${MIN}〜${MAX}人です`);
     const rnd = opts.rng || Math.random;
+    const format = FORMATS.includes(opts.format) ? opts.format : null; // v1.9.0(null は前の順位決定戦。保存データのため)
+    if (format && !SIZES.includes(ids.length)) throw new Error("参加は8人か16人です");
     const size = ids.length <= 8 ? 8 : 16;
     const players = shuffle(ids.slice(), rnd);
     const byes = size - ids.length;
@@ -38,6 +45,8 @@
       round: 0,
       done: false,
       ranking: null,            // [{ id, rank }]
+      format,                   // v1.9.0:"win"(勝ち抜け)/"lose"(負け抜け)
+      out: {},                  // v1.9.0:途中で抜けたキャラの順位(同じ回戦で抜けたキャラは同じ順位)
       createdAt: Date.now(),
     };
     state.rounds.push(makeRound([{ lo: 1, hi: size, order }]));
@@ -81,6 +90,7 @@
   function maybeAdvance(state) {
     const r = state.rounds[state.round];
     if (r.matches.some((m) => !m.winner)) return;
+    if (state.format) { advanceOne(state, r); return; } // v1.9.0
     const next = [];
     for (const g of r.groups) {
       const ms = r.matches.filter((m) => m.lo === g.lo && m.hi === g.hi);
@@ -95,6 +105,25 @@
       return;
     }
     state.rounds.push(makeRound(next));
+    state.round++;
+    settleByes(state);
+  }
+
+  // v1.9.0:勝ち抜け・負け抜け。進むキャラ(勝ち抜けは勝者、負け抜けは敗者)だけで次の回戦。抜けたキャラは同じ順位
+  function advanceOne(state, r) {
+    const g = r.groups[0];
+    const go = (m) => (state.format === "lose" ? m.loser : m.winner);
+    const stay = (m) => (state.format === "lose" ? m.winner : m.loser);
+    const order = r.matches.map(go);
+    const half = order.length;
+    for (const m of r.matches) if (!isBye(stay(m))) state.out[stay(m)] = g.lo + half; // 例:8人の1回戦で抜けると5位
+    if (order.length === 1) {
+      state.done = true;
+      state.out[order[0]] = 1;
+      state.ranking = state.ids.map((id) => ({ id, rank: state.out[id] || state.ids.length })).sort((a, b) => a.rank - b.rank);
+      return;
+    }
+    state.rounds.push(makeRound([{ lo: g.lo, hi: g.lo + half - 1, order }]));
     state.round++;
     settleByes(state);
   }
@@ -134,6 +163,12 @@
   // それより前の回戦:「全勝どうし」「全敗どうし」「1勝1敗どうし」のように成績で呼ぶ
   function matchLabel(state, roundIdx, m) {
     const last = roundIdx === totalRounds(state) - 1;
+    // v1.9.0:勝ち抜け・負け抜け
+    if (state.format) {
+      const left = totalRounds(state) - roundIdx;
+      if (state.format === "lose") return left === 1 ? "負け抜け決定戦" : left === 2 ? "準決勝(負けたほうが進む)" : "負けたほうが進む";
+      return left === 1 ? "決勝" : left === 2 ? "準決勝" : left === 3 ? "準々決勝" : "";
+    }
     // ここまでの勝ち数:グループが上から何番目か(pos)を2進数で見て、0 の桁が勝ち・1 の桁が負け
     const span = m.hi - m.lo + 1;
     const pos = (m.lo - 1) / span; // 0 が全勝の組
@@ -159,6 +194,7 @@
     return real.length ? real.reduce((x, y) => (y.lo > x.lo ? y : x)) : null;
   }
   function roundName(state, roundIdx) {
+    if (state.format && roundIdx === totalRounds(state) - 1) return "決勝"; // v1.9.0
     return roundIdx === totalRounds(state) - 1 ? "最終戦" : `${roundIdx + 1}回戦`;
   }
 
@@ -179,11 +215,12 @@
         total += real.length;
         done += real.filter((m) => m.winner).length;
       } else {
-        total += Math.floor(state.ids.length / 2);
+        total += state.format ? state.size >> (i + 1) : Math.floor(state.ids.length / 2); // v1.9.0:勝ち抜け・負け抜けは回戦ごとに半分
       }
     }
     return { total, done };
   }
 
-  global.Tournament = { BYE, MIN, MAX, isBye, create, nextMatch, report, swapSkills, matchLabel, roundName, totalRounds, valid, progress, shuffle };
+  const formatName = (state) => (state && state.format === "lose" ? "負け抜け" : state && state.format === "win" ? "勝ち抜け" : "順位決定戦");
+  global.Tournament = { SIZES, FORMATS, formatName, BYE, MIN, MAX, isBye, create, nextMatch, report, swapSkills, matchLabel, roundName, totalRounds, valid, progress, shuffle };
 })(window);

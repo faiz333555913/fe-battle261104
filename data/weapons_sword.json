@@ -76,7 +76,7 @@
       "price": 1260,
       "might": 6,
       "hit": 85,
-      "weight": 12,
+      "weight": 9,
       "uses": 18,
       "crit": 0,
       "range": [
@@ -85,8 +85,10 @@
       ],
       "weaponExp": 2,
       "effect": "アクスナイト・ソードナイト・パラディン・ボウナイト・ランスナイトに特効",
-      "desc": "騎馬系に特効",
-      "exclusive": false
+      "desc": "騎馬系に特効(特効のとき攻撃+3)",
+      "exclusive": false,
+      "effBonus": 3,
+      "note9": "v1.9.0:重さ-3・特効のとき攻撃+3(ガトー指示)"
     },
     {
       "name": "リガルソード",
@@ -122,7 +124,8 @@
       ],
       "weaponExp": 2,
       "effect": null,
-      "exclusive": false
+      "exclusive": false,
+      "stars": 2
     },
     {
       "name": "アーマーキラー",
@@ -130,7 +133,7 @@
       "price": 1260,
       "might": 8,
       "hit": 80,
-      "weight": 14,
+      "weight": 11,
       "uses": 18,
       "crit": 0,
       "range": [
@@ -139,8 +142,10 @@
       ],
       "weaponExp": 2,
       "effect": "ジェネラル・重歩兵に特効",
-      "desc": "アーマー系に特効",
-      "exclusive": false
+      "desc": "アーマー系に特効(特効のとき攻撃+3)",
+      "exclusive": false,
+      "effBonus": 3,
+      "note9": "v1.9.0:重さ-3・特効のとき攻撃+3(ガトー指示)"
     },
     {
       "name": "てつの大剣",
@@ -266,7 +271,8 @@
       ],
       "weaponExp": 2,
       "effect": null,
-      "exclusive": false
+      "exclusive": false,
+      "stars": 2
     },
     {
       "name": "ヴァーグ・カティ",

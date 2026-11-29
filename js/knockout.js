@@ -1,0 +1,96 @@
+// v1.9.0:3対3(勝ち抜き戦)の進め方(画面とは別の、計算だけの部分)。
+// ガトーの改善点リスト v1.9.0「3対3のモードを追加(人数を3体選出して0人になるまで戦う)」。
+//   ・自分の3人(選んだ順に 先鋒・中堅・大将)と、相手の3人が順番に1対1で戦う。
+//   ・勝ったキャラは、残りのHP(ラグズは化身ゲージ・化身の状態も)のまま次の相手と戦う。負けたキャラはそこで終わり。
+//   ・どちらかのチームが0人になったら終わり。
+//   ・スキルは開始のときに6人とも抽選して、最後まで同じ(トーナメントの「持ち越し」と同じ)。
+//   ・決着がつかない(上限のラウンド)ときは、残りHPの割合で判定勝ち(トーナメントと同じ)。
+//   ・3on3(同時に選ぶチーム戦)とは別のモード。王・フェイズ・継承などはない。
+// 状態(state)はそのまま JSON にしてブラウザに保存できる形にしてある。
+(function (global) {
+  "use strict";
+  const DB = global.GameDB;
+  const B = global.Battle;
+  const SIZE = 3;
+  const ORDER_NAMES = ["先鋒", "中堅", "大将"];
+
+  // mine:自分のキャラ3人(保存されたキャラ)、foes:相手の3人(キャラ一覧のキャラ、または新しく生まれたキャラ)
+  // opts:{ foeType:"list"|"new", rng }
+  function create(mine, foes, opts = {}) {
+    const rng = opts.rng;
+    const state = {
+      v: 1,
+      size: SIZE,
+      foeType: opts.foeType === "new" ? "new" : "list",
+      mine: mine.slice(0, SIZE).map((c) => c.id),
+      // 新しく生まれた相手はキャラ一覧に入らないので、中身ごと持つ
+      foes: foes.slice(0, SIZE).map((c) => (opts.foeType === "new" ? { ...c } : c.id)),
+      skills: {},   // キャラの key → スキル
+      weapons: {},  // キャラの key → 使う武器(自分は準備で変えられる)
+      hp: {},       // 勝ち残ったキャラの残りHP
+      gauge: {},    // 勝ち残ったラグズの化身ゲージ { gauge, transformed }
+      at: { mine: 0, foe: 0 }, // いま戦っている(次に戦う)のは何人目か
+      log: [],      // [{ a, b, winner:"mine"|"foe", judge }]
+      done: false,
+      result: null, // "win" / "lose"
+    };
+    const all = mine.slice(0, SIZE).concat(foes.slice(0, SIZE));
+    all.forEach((c, i) => {
+      const k = i < SIZE ? c.id : keyOfFoe(state, i - SIZE);
+      const w = i < SIZE ? c.weapons[0] : bestWeapon(c, mine);
+      state.weapons[k] = w;
+      state.skills[k] = rng ? B.drawSkill(B.makeUnit(c, w, i < SIZE ? "left" : "right"), rng) : null;
+    });
+    return state;
+  }
+  const keyOfFoe = (state, i) => (typeof state.foes[i] === "string" ? state.foes[i] : state.foes[i].id);
+  // 相手の武器:自分のチームの3人に対して、平均で一番ダメージの大きい武器(コンピューター)
+  function bestWeapon(c, mine) {
+    let best = c.weapons[0], score = -1;
+    for (const w of c.weapons) {
+      let s = 0;
+      for (const m of mine) {
+        const u = B.makeUnit(c, w, "right"), en = B.makeUnit(m, m.weapons[0], "left");
+        const f = B.calc(u, en);
+        s += f.damage * f.times * (f.hit / 100);
+      }
+      if (s > score) { score = s; best = w; }
+    }
+    return best;
+  }
+  // いまの組み合わせ { a:自分の key, b:相手の key }(終わっていれば null)
+  function current(state) {
+    if (state.done) return null;
+    return { a: state.mine[state.at.mine], b: keyOfFoe(state, state.at.foe), i: state.at.mine, j: state.at.foe };
+  }
+  // 試合の結果を記録する。winner:"mine"/"foe"。end:{ hp:{ left, right }, laguz:{ left, right } }(自分が left)
+  function report(state, winner, end = {}, judge = false) {
+    const cur = current(state);
+    if (!cur) return state;
+    state.log.push({ a: cur.a, b: cur.b, winner, judge: !!judge });
+    const wKey = winner === "mine" ? cur.a : cur.b;
+    const side = winner === "mine" ? "left" : "right";
+    const hp = end.hp ? end.hp[side] : null;
+    if (hp != null) state.hp[wKey] = Math.max(1, hp);
+    const g = end.laguz ? end.laguz[side] : null;
+    if (g) state.gauge[wKey] = { gauge: g.gauge, transformed: !!g.transformed };
+    if (winner === "mine") state.at.foe++; else state.at.mine++;
+    if (state.at.foe >= SIZE) { state.done = true; state.result = "win"; }
+    else if (state.at.mine >= SIZE) { state.done = true; state.result = "lose"; }
+    return state;
+  }
+  // 戦いに出すキャラ(残りのHP・化身ゲージを入れたもの)。char は保存されたキャラ
+  function fighter(state, key, char) {
+    const c = { ...char };
+    if (state.hp[key] != null) c.koHp = state.hp[key];
+    if (state.gauge[key]) c.koGauge = { ...state.gauge[key] };
+    return c;
+  }
+  // 倒れた(負けた)キャラか
+  function isOut(state, team, i) { return team === "mine" ? i < state.at.mine : i < state.at.foe; }
+  function valid(state, exists) {
+    return !!(state && state.v === 1 && Array.isArray(state.mine) && state.mine.length === SIZE && state.mine.every(exists)
+      && Array.isArray(state.foes) && state.foes.every((f) => (typeof f === "string" ? exists(f) : f && f.id)));
+  }
+  global.Knockout = { SIZE, ORDER_NAMES, create, current, report, fighter, isOut, valid, keyOfFoe, bestWeapon };
+})(window);

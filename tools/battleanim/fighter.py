@@ -391,7 +391,7 @@ def robe(cv, ch, hip_y, knees, lean):
 
 
 # ---------------- 1コマを作る ----------------
-def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='hang', back_on_weapon=False, pull=None, back_ang=None, shield=None):
+def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='hang', back_on_weapon=False, pull=None, back_ang=None, shield=None, bare=False):
     """ch: キャラ定義。legs: LEGS の名前。hand: 武器を持つ手の位置。ang: 武器の向き。
     lean: 上半身の前後。hy: 上半身の上下。back: 奥の手の位置（None なら隠す）"""
     cv = Canvas()
@@ -438,7 +438,12 @@ def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='
     if shield:
         # 大盾：奥の腕で体の前に構える（体より手前に描き、その上に槍を通す）
         cv.stamp(ch['shield'], shield[0] + lean, shield[1] + hy2)
-    wfn(cv, ch, sx, sy, hand[0] + lean, hand[1] + hy2, ang, arm=not arm_behind, pull=grip)
+    if bare:
+        # v1.9.0:武器を手放したコマ(アイクの天空で剣を投げ上げたあと)。腕と手だけ
+        _arm(cv, ch, sx, sy, hand[0] + lean, hand[1] + hy2)
+        _hand(cv, hand[0] + lean, hand[1] + hy2)
+    else:
+        wfn(cv, ch, sx, sy, hand[0] + lean, hand[1] + hy2, ang, arm=not arm_behind, pull=grip)
     if grip:
         # 奥の手のこぶし。腕や胸の肌と重なっても見分けられるよう、肌の上だけ輪郭をつける
         hand_px = [(0, 0), (1, 0), (0, 1), (1, 1), (-1, 0), (0, -1)]

@@ -2669,3 +2669,84 @@ body:has(#screen-title.active) .topbar { background: none; }
 .upd-old summary { cursor: pointer; }
 .upd-old summary b { color: var(--gold); }
 .upd-old p { margin: 6px 0 2px; line-height: 1.7; }
+
+/* v1.9.0:アーケードの敵のステータス確認。名前の右端で「敵 ⇔ 自分」を切り替え・スキルはボタンで開く・スキルの選択も同じ画面 */
+.arc-scout .scout-main { position: relative; }
+.scout-swap { position: absolute; top: 10px; right: 12px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgba(9, 13, 28, .8); color: var(--muted); font: inherit; font-size: .78rem; cursor: pointer; }
+.scout-swap span.now { color: var(--gold, #e8c25a); font-weight: 700; }
+.scout-swap i { font-style: normal; opacity: .7; }
+.scout-swap:hover { border-color: var(--gold, #e8c25a); }
+.arc-scout.mine .scout-main { border-color: rgba(110, 160, 255, .55); }
+.arc-scout .scout-side h4.sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.scout-skill-btn { padding: 2px 10px; font-size: .75rem; min-height: 0; }
+.scout-hidden { font-size: .78rem; margin: 2px 0; }
+.scout-weapons { display: grid; gap: 6px; }
+.scout-pick { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+
+/* v1.9.0:キャラ一覧の詳細で、レベル1の基礎値に切り替えるスイッチ */
+.char-card .lv1-switch { display: inline-flex; margin: 8px 0 4px; }
+.char-card .lv1-note { margin: 0 0 4px; font-size: .75rem; }
+
+/* v1.9.0:クラスチェンジの演出(光の柱・光の輪・キャラが白く光る・新しい職業の名前) */
+.levelup .cc-intro { display: none; }
+.levelup.cc .cc-intro { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+.levelup.cc .levelup-box { opacity: 0; transform: scale(.9); transition: opacity .35s ease, transform .35s ease; }
+.levelup.cc.cc-show .levelup-box { opacity: 1; transform: none; }
+.levelup.cc.cc-show .cc-intro { animation: ccOut .5s ease forwards; }
+.cc-rays { position: absolute; left: 50%; top: 45%; width: 160vmax; height: 160vmax; margin: -80vmax 0 0 -80vmax;
+  background: repeating-conic-gradient(rgba(255, 226, 140, .16) 0 6deg, transparent 6deg 18deg); animation: ccSpin 6s linear infinite, ccFadeIn .6s ease both; }
+.cc-pillar { position: absolute; left: 50%; top: -10%; bottom: -10%; width: 120px; margin-left: -60px;
+  background: linear-gradient(90deg, transparent, rgba(255, 244, 200, .85) 40%, #fff 50%, rgba(255, 244, 200, .85) 60%, transparent);
+  filter: blur(6px); transform-origin: 50% 100%; animation: ccPillar 2.6s ease both; }
+.cc-ring { position: absolute; left: 50%; top: 45%; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%;
+  border: 3px solid rgba(255, 220, 120, .9); box-shadow: 0 0 18px rgba(255, 210, 90, .8); opacity: 0; animation: ccRing 1.4s ease-out infinite; }
+.cc-ring.r2 { animation-delay: .45s; } .cc-ring.r3 { animation-delay: .9s; }
+.cc-icon { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); animation: ccIcon 2.6s ease both; }
+.cc-icon .char-icon { box-shadow: 0 0 30px 10px rgba(255, 230, 150, .8); }
+.cc-flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: ccFlash 2.6s ease both; }
+.cc-title { position: absolute; left: 0; right: 0; top: 18%; margin: 0; text-align: center; font: italic bold clamp(1.6rem, 6vw, 3rem)/1 serif; letter-spacing: .2em;
+  color: #ffe9a8; text-shadow: 0 0 12px #d9a400, 0 0 30px rgba(255, 200, 60, .7); animation: ccTitle 2.6s ease both; }
+.cc-classes { position: absolute; left: 0; right: 0; top: 66%; margin: 0; display: flex; justify-content: center; align-items: center; gap: 14px;
+  font-weight: bold; font-size: clamp(1rem, 3.6vw, 1.5rem); animation: ccFadeIn .5s ease 1.2s both; }
+.cc-classes .cc-from { color: #c9cfe6; } .cc-classes i { font-style: normal; color: var(--gold); animation: ccArrow .8s ease-in-out 1.4s infinite; }
+.cc-classes .cc-to { color: #ffe08a; text-shadow: 0 0 10px rgba(255, 200, 60, .8); animation: ccTo .6s ease 1.8s both; }
+@keyframes ccSpin { to { transform: rotate(360deg); } }
+@keyframes ccFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ccOut { to { opacity: 0; } }
+@keyframes ccPillar { 0% { transform: scaleY(0); opacity: 0; } 20% { transform: scaleY(1); opacity: 1; } 70% { opacity: .9; } 100% { opacity: .35; } }
+@keyframes ccRing { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(3.2); opacity: 0; } }
+@keyframes ccIcon { 0% { transform: translate(-50%, 10%) scale(.6); opacity: 0; filter: brightness(1); } 25% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  55% { filter: brightness(3) saturate(0); transform: translate(-50%, -55%) scale(1.15); } 70% { filter: brightness(1.2); transform: translate(-50%, -50%) scale(1.25); } 100% { filter: none; transform: translate(-50%, -50%) scale(1.2); } }
+@keyframes ccFlash { 0%, 50% { opacity: 0; } 58% { opacity: .9; } 75%, 100% { opacity: 0; } }
+@keyframes ccTitle { 0% { opacity: 0; transform: scale(2.2); letter-spacing: .8em; } 30% { opacity: 1; transform: scale(1); letter-spacing: .2em; } 100% { opacity: 1; } }
+@keyframes ccArrow { 50% { transform: translateX(5px); } }
+@keyframes ccTo { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
+
+/* v1.9.0:アーケードのアイテム欄(ラグズ) */
+.prep-side .item-head { margin-top: 8px; }
+.arc-item-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(15, 21, 40, .6); }
+.arc-item-row b { color: #9fe3b0; }
+.arc-item-row .btn.on { border-color: var(--gold); color: var(--gold); }
+.arc-item-row .arc-item-desc { flex: 1 1 100%; margin: 0; font-size: .75rem; color: var(--muted); }
+.arc-items4 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+
+/* v1.9.0:EXTRA PLUS(★★★・★★★★) */
+.arc-mark.arc-plus { color: #8fd3ff; text-shadow: 0 0 6px rgba(120, 200, 255, .9); }
+
+/* v1.9.0:3対3(勝ち抜き戦) */
+.ko-teams { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 12px; }
+.ko-teams > .tn-v { align-self: center; }
+.ko-team h3.sub { margin: 0 0 8px; }
+.ko-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ko-m { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #141b33; }
+.ko-m.now { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.ko-m.out { opacity: .45; filter: grayscale(.8); }
+.ko-m .li-text { flex: 1; min-width: 0; }
+.ko-ord { flex: none; font-size: .72rem; color: var(--gold); writing-mode: vertical-rl; letter-spacing: .1em; }
+.ko-hp { height: 5px; margin-top: 4px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.ko-hp i { display: block; height: 100%; background: linear-gradient(90deg, #46c37b, #8be08f); }
+.ko-hpn { font-size: .7rem; color: var(--muted); }
+.ko-res { font-size: 1.2rem; font-weight: bold; text-align: center; }
+.ko-res.win { color: var(--gold); } .ko-res.lose { color: #f28b8b; }
+@media (max-width: 700px) { .ko-teams { grid-template-columns: 1fr; } .ko-teams > .tn-v { justify-self: center; } }
