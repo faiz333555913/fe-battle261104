@@ -71,7 +71,7 @@
     if (s.raceOnly) tags.push(s.raceOnly); // v1.8.5:大盾はベオクだけ
     if (s.onlyClasses) tags.push(`${s.onlyClasses.join("・")}`);
     if (s.laguzOnly) tags.push(s.excludeClasses ? `${s.excludeClasses.join("・")}以外のラグズ` : "ラグズ");
-    const weapons = Object.values(DB.weapons).filter((w) => w.weaponSkill === s.name).map((w) => w.name);
+    const weapons = Object.values(DB.weapons).filter((w) => !w.hidden && DB.weaponSkillsOf(w).includes(s.name)).map((w) => w.name);
     if (weapons.length) tags.push(`武器:${weapons.join("・")}`);
     return tags;
   }
@@ -83,7 +83,7 @@
     if (tab === "weapon") {
       const cats = Object.keys(DB.CATEGORY_LABELS).map((k) => [k, DB.CATEGORY_LABELS[k]]);
       f = dataFilterHtml("weapon", cats);
-      const list = Object.values(DB.weapons).filter((w) => w.category === dataView.weapon);
+      const list = Object.values(DB.weapons).filter((w) => w.category === dataView.weapon && !w.hidden); // v1.8.6:ちくわソードは載せない
       html = `<h3>武器:${UI.esc(DB.CATEGORY_LABELS[dataView.weapon])}<small>${list.length}種類</small></h3>
         <p class="data-note">★はレア度(★が多いほど出にくい)。◆はオリジナル武器、「専用」はキャラ作成では出ない武器です。${dataView.weapon === "laguz" ? "化身前は威力0です。" : ""}</p>
         <div class="data-scroll"><table class="data-table weapon-table"><thead><tr><th class="l">名前</th><th>★</th><th>威力</th><th>命中</th><th>必殺</th><th>重さ</th><th class="l">効果</th></tr></thead><tbody>
@@ -125,6 +125,15 @@
         ${list.map((c) => `<tr><td class="l"><b>${UI.esc(c.name)}</b></td><td>${UI.esc(c.tribe || "")}</td><td>${UI.esc(c.moveType)}</td><td>幸運${c.gaugeBonus ? "+" + c.gaugeBonus : ""}</td>
           <td class="l">${UI.esc((DB.weapons[c.fixedWeapon] || {}).name || "")}</td>${keys.map((k) => `<td>${val(c, k)}</td>`).join("")}</tr>`).join("")}
         </tbody></table></div>`;
+    } else if (tab === "update") {
+      // v1.8.6:アップデートの内容(js/updates.js)。最新の版は項目ごと、前の版は1行のまとめ
+      const U = global.UPDATES || { latest: null, history: [] };
+      const L = U.latest;
+      html = `<h3>アップデート<small>最新 ${UI.esc(L ? L.v : "")}</small></h3>
+        <p class="data-note">新しい版で変わったところです。前の版は短いまとめです。</p>
+        ${L ? `<div class="upd-latest"><p class="upd-ver"><b>${UI.esc(L.v)}</b><span>${UI.esc(L.date || "")}</span></p>${L.groups.map((g) => `<h4 class="upd-g">${UI.esc(g.title)}</h4><ul class="upd-list">${g.items.map((t) => `<li>${UI.esc(t)}</li>`).join("")}</ul>`).join("")}</div>` : ""}
+        <h4 class="upd-g">前の版</h4>
+        <div class="upd-history">${(U.history || []).map((h) => `<details class="upd-old"><summary><b>${UI.esc(h.v)}</b></summary><p>${UI.esc(h.text)}</p></details>`).join("")}</div>`;
     } else {
       // v1.6.5:属性は入力すべてからランダム。出やすさ(12分のいくつ)を出す
       const wsum = Object.values(C.elementWeights).reduce((a, b) => a + b, 0);
@@ -408,14 +417,13 @@
     form.elements.name.value = res.value.name;
     form.elements.kanji.value = res.value.kanji;
     form.elements.birthdate.value = res.value.birthdate;
-    const trace = {};
-    lastGenerated = G.generateCharacter(res.value, trace);
+    lastGenerated = G.generateCharacter(res.value);
     const saved = !!S.find(lastGenerated.id);
     $("#create-result").innerHTML = `<div class="reveal">${UI.charCard(lastGenerated, `
       <div class="card-actions">
         <button type="button" class="btn btn-main" id="btn-save" ${saved ? "disabled" : ""}>${saved ? "保存済み" : "このキャラを保存"}</button>
         <span class="message" id="save-message"></span>
-      </div>`)}${internalHtml(lastGenerated, trace)}</div>`;
+      </div>`)}</div>`;
     if (luToggle.checked) playLevelUp(lastGenerated);
   });
 
@@ -431,50 +439,8 @@
     try { luToggle.checked = global.localStorage.getItem(LU_KEY) !== "off"; } catch (e) { /* そのまま */ }
   });
 
-  // v1.8.4:キャラ作成の「詳しい内部データ」(ガトー指示)。生み出すときの計算(generator.js の trace)をそのまま表にする。
-  //   乱数のもと・職業と属性の抽選の確率・成長率とLv1の内訳・レベルアップ1回ずつの上がり方・化身・武器の抽選の確率・錬成
-  function internalHtml(char, T) {
-    if (!T || !T.growth) return "";
-    const E = UI.esc, keys = DB.STAT_KEYS, L = DB.STAT_LABELS;
-    const sg = (v) => (v > 0 ? `+${v}` : v < 0 ? `${v}` : "0");
-    const pct = (list) => { const sum = list.reduce((a, x) => a + x.weight, 0); return list.map((x) => ({ ...x, pct: x.pct != null ? x.pct : Math.round((x.weight / sum) * 1000) / 10 })); };
-    const pool = (list, isChosen) => `<ul class="int-pool">${pct(list).map((x) => `<li class="${isChosen(x) ? "on" : ""}"><span>${E(x.name)}</span><b>${x.pct}%</b></li>`).join("")}</ul>`;
-    const head = `<tr><th></th>${keys.map((k) => `<th>${L[k]}</th>`).join("")}</tr>`;
-    const row = (label, f, cls = "") => `<tr class="${cls}"><th>${label}</th>${keys.map((k) => `<td>${f(k)}</td>`).join("")}</tr>`;
-    const kt = T.kanjiType;
-    const growth = `<table class="int-table">${head}
-      ${row("職業", (k) => T.growth[k].cls)}
-      ${row("個人差", (k) => sg(T.growth[k].personal))}
-      ${row(`漢字(${E(kt.name)})`, (k) => (T.growth[k].kanji ? sg(T.growth[k].kanji) : ""))}
-      ${row(`属性(${E(T.element)})`, (k) => (T.growth[k].element ? sg(T.growth[k].element) : ""))}
-      ${row("成長率", (k) => `${T.growth[k].total}%`, "sum")}</table>`;
-    const base = `<table class="int-table">${head}
-      ${row("職業の基本", (k) => T.base[k].cls)}
-      ${row("個人差", (k) => sg(T.base[k].personal))}
-      ${row("誕生日", (k) => (T.base[k].day ? sg(T.base[k].day) : ""))}
-      ${row("上限", (k) => T.base[k].max)}
-      ${row("Lv1", (k) => T.base[k].total, "sum")}</table>`;
-    const lvRows = T.levelUps.map((r, i) => row(`Lv${2 + i}`, (k) => (r[k].gain ? (r[k].got < r[k].gain ? `<s title="上限で止まった">+${r[k].gain}</s>` : `+${r[k].gain}`) : "")));
-    const total = row("合計", (k) => `+${T.levelUps.reduce((a, r) => a + r[k].got, 0)}`, "sum");
-    const last = row(T.isLaguz ? "化身前" : `Lv${1 + T.levelUps.length}`, (k) => (T.isLaguz ? char.statsHuman[k] : char.stats[k]), "sum");
-    const lvTable = `<table class="int-table int-lv">${head}${lvRows.join("")}${total}${last}</table>`;
-    const tf = T.transform ? `<h5>化身(ラグズ)</h5><table class="int-table">${head}
-      ${row("化身前", (k) => T.transform[k].human)}${row("化身で", (k) => sg(T.transform[k].plus))}${row("化身後の上限", (k) => T.transform[k].max)}${row("化身後", (k) => T.transform[k].total, "sum")}</table>
-      <p class="int-note">化身ゲージの初期値:化身前の幸運 ${T.gauge.lck} + 職業の分 ${T.gauge.bonus} = <b>${T.gauge.total}</b>(20で化身)</p>` : "";
-    const wpool = T.weaponPool ? `<h5>武器の抽選(${T.weaponCount}本・同じ武器は出ない)</h5><p class="int-note">1本目を引くときの確率(★が多いほど出にくい)。金色が持っている武器</p>${pool(T.weaponPool, (x) => T.weapons.includes(x.id))}`
-      : `<h5>武器</h5><p class="int-note">ラグズは職業で決まった武器(${E(T.weapons.map((id) => (DB.weapons[id] || {}).name || id).join("・"))})</p>`;
-    const mk = Object.entries(T.marks || {});
-    const marks = `<h5>錬成</h5><p class="int-note">${mk.length ? mk.map(([id, m]) => `${E((DB.weapons[id] || {}).name || id)}:威力${sg(m.might)}・命中${sg(m.hit)}・必殺${sg(m.crit)}・重さ${sg(m.weight)}`).join("<br>") : "なし(★の多い武器があるとき・錬成できる武器がないときはつかない)"}</p>`;
-    return `<details class="panel create-internal"><summary>詳しい内部データ<small>(どう決まったか)</small></summary>
-      <h5>乱数のもと</h5><p class="int-note"><code>${E(T.seedKey)}</code><br>キャラID ${E(T.id)}(作り方の版 v${E(T.version)})。同じ入力なら、いつも同じ結果</p>
-      <h5>職業の抽選</h5><p class="int-note">性別・種族で選べる職業から。好きな色「${E(char.inputs.color)}」で出やすい系統(${E(T.colorBias.join("・"))})は ${C.colorBiasWeight}倍</p>${pool(T.classPool, (x) => x.name === T.className)}
-      <h5>属性の抽選</h5><p class="int-note">入力すべてから決まる別の乱数(誕生日だけでは決まらない)</p>${pool(T.elementPool, (x) => x.name === T.element)}
-      <h5>成長率の内訳</h5><p class="int-note">好きな漢字「${E(char.inputs.kanji)}」(文字コード ${kt.code})→「${E(kt.name)}」:${E(kt.up.map((k) => L[k]).join("・"))}+${C.kanjiGrowthUp}${kt.down ? `・${E(L[kt.down])}-${C.kanjiGrowthDown}` : ""}。属性で1つの能力+5</p>${growth}
-      <h5>Lv1の能力値</h5><p class="int-note">職業の基本値 + 個人差。幸運には誕生日(日 ÷ 3 の余り)を足す${T.isLaguz ? "(ラグズは化身前の値)" : ""}</p>${base}
-      <h5>レベルアップ(${T.levelUps.length}回)</h5><p class="int-note">1回ごとに、成長率の%で+1(100%を超える分は必ず+1)。<s>線</s>は上限で止まった分。体格は職業の ${T.con.cls} + 個人差 ${T.con.personal} = ${T.con.total}</p>${lvTable}
-      ${tf}${wpool}${marks}
-    </details>`;
-  }
+  // v1.8.6:キャラ作成の「詳しい内部データ」(v1.8.4)は削除(ガトー指示)。キャラが生まれるしくみは別のPDF資料「キャラ生成の内部データ」にまとめた。
+  //   generator.js の trace(どう決まったか)はそのまま残してある
 
   // ================= レベルアップ演出(v1.4.0) =================
   // Lv1 → Lv20(ラグズはLv10)。上がった能力を1つずつ「+N ▲」で見せる。タップで飛ばす/閉じる
@@ -534,23 +500,39 @@
   // v1.4.3:並び順。"new"=新着(保存した順・これまでと同じ)/"class"=クラス順/"c:職業名"=そのクラスだけ
   let listSort = "new";
   const classOrder = DB.classes.map((c) => c.name);
-  function sortedChars(all) {
-    if (listSort === "class") {
+  // v1.8.6:アーケード・トーナメントのキャラ選択でも使う(key を渡す)。名前順・★順を追加
+  function sortedChars(all, key = listSort) {
+    if (key === "name") return all.slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
+    if (key === "star") return all.map((c, i) => ({ c, i })).sort((a, b) => (b.c.arcade || 0) - (a.c.arcade || 0) || a.i - b.i).map((x) => x.c);
+    if (key === "class") {
       return all.map((c, i) => ({ c, i })).sort((a, b) => {
         const ca = classOrder.indexOf(a.c.className), cb = classOrder.indexOf(b.c.className);
         return ca !== cb ? ca - cb : a.i - b.i;
       }).map((x) => x.c);
     }
-    if (listSort.startsWith("c:")) return all.filter((c) => c.className === listSort.slice(2));
+    if (key.startsWith("c:")) return all.filter((c) => c.className === key.slice(2));
     return all;
+  }
+  // 並び順の選択肢を作り、使える並び順を返す(クラス指定のクラスがいなくなったら新着に)
+  function sortOptionsHtml(all, key) {
+    const classes = classOrder.filter((n) => all.some((c) => c.className === n));
+    const ok = key.startsWith("c:") ? classes.includes(key.slice(2)) : ["new", "class", "name", "star"].includes(key);
+    return { key: ok ? key : "new", html: `<option value="new">新着</option><option value="class">クラス順</option><option value="name">名前順</option><option value="star">★(アーケード)順</option>`
+      + (classes.length ? `<optgroup label="クラス指定">${classes.map((n) => `<option value="c:${UI.esc(n)}">${UI.esc(n)}(${all.filter((c) => c.className === n).length})</option>`).join("")}</optgroup>` : "") };
   }
   function renderSortOptions(all) {
     const sel = $("#list-sort");
-    const classes = classOrder.filter((n) => all.some((c) => c.className === n));
-    if (listSort.startsWith("c:") && !classes.includes(listSort.slice(2))) listSort = "new";
-    sel.innerHTML = `<option value="new">新着</option><option value="class">クラス順</option>`
-      + (classes.length ? `<optgroup label="クラス指定">${classes.map((n) => `<option value="c:${UI.esc(n)}">${UI.esc(n)}(${all.filter((c) => c.className === n).length})</option>`).join("")}</optgroup>` : "");
+    const o = sortOptionsHtml(all, listSort);
+    listSort = o.key;
+    sel.innerHTML = o.html;
     sel.value = listSort;
+  }
+  // v1.8.6:アーケード・トーナメントのキャラ選択の並び順(ガトー指示)
+  function pickSort(selId, all, key) {
+    const sel = $(selId);
+    const o = sortOptionsHtml(all, key);
+    if (sel) { sel.innerHTML = o.html; sel.value = o.key; }
+    return o.key;
   }
   function renderList() {
     const all = S.list();
@@ -848,19 +830,19 @@
   function ptInfoBox(u, names) {
     const ike = !!(u.char && u.char.ike);
     const parts = names.filter(Boolean).map((n) => `<b>${UI.esc(n)}</b>:${UI.esc(arcSkillDesc(n, ike))}`);
-    const ws = u.weapon && u.weapon.weaponSkill ? UI.skillInfo(u.weapon.weaponSkill) : null;
+    const wss = u.weapon ? DB.weaponSkillsOf(u.weapon).map((n) => UI.skillInfo(n)).filter(Boolean) : [];
     const cs = UI.skillInfo(DB.classSkillOf(u.className));
-    if (ws) parts.push(`<span class="ws-desc">武器:<b>${UI.esc(ws.name)}</b>:${UI.esc(arcSkillDesc(ws.name, ike))}</span>`);
+    for (const ws of wss) parts.push(`<span class="ws-desc">武器:<b>${UI.esc(ws.name)}</b>:${UI.esc(arcSkillDesc(ws.name, ike))}</span>`);
     if (cs) parts.push(`<span class="ws-desc cs-desc">兵種:<b>${UI.esc(cs.name)}</b>:${UI.esc(cs.description)}</span>`);
     return `<p class="pt-sdesc">${parts.join("<br>") || "スキルはありません"}</p>`;
   }
   // 闘技場(スキルは対戦開始のときに決まる)でも、武器スキル・兵種スキルがあれば縦向きでは行を出す
   function ptOnlySkillHtml(u) {
     if (arcMatch || tourMatch || battleOpts.skillPick) return "";
-    const ws = u.weapon && u.weapon.weaponSkill;
+    const wss = u.weapon ? DB.weaponSkillsOf(u.weapon) : [];
     const cs = DB.classSkillOf(u.className);
-    if (!ws && !cs) return "";
-    const chips = (ws ? UI.skillChip(ws, true) : "") + UI.classSkillChip(u.className);
+    if (!wss.length && !cs) return "";
+    const chips = wss.map((n) => UI.skillChip(n, true)).join("") + UI.classSkillChip(u.className);
     return `<div class="skill-pick carry pt-only${ptInfoOpen[u.side] ? " info-open" : ""}"><span class="sp-k">スキル</span>${chips}${ptInfoBtn(u.side)}${ptInfoBox(u, [])}</div>`;
   }
 
@@ -881,6 +863,35 @@
       <span class="fx-switch" aria-hidden="true"></span>
       <span class="fs-r">化身後</span>
     </label>`;
+  }
+
+  // v1.8.6:『エリート』『手加減』を持っているときは、上がったあとの能力値をスイッチで見比べられる(ガトー指示)
+  function boostSkillsOf(u) {
+    const own = [u.skill, ...(u.extraSkills || []), ...DB.weaponSkillsOf(u.weapon)].filter(Boolean);
+    const out = [];
+    if (own.includes("エリート") && u.char.race !== "ラグズ" && DB.promotionOf(u.className)) out.push("エリート");
+    if (own.includes("手加減")) out.push("手加減");
+    return out;
+  }
+  function boostedChar(char, names) {
+    const c = { ...char, stats: { ...char.stats }, statsHuman: char.statsHuman ? { ...char.statsHuman } : char.statsHuman };
+    const p = names.includes("エリート") ? DB.promotionOf(char.className) : null;
+    if (p) {
+      for (const k of DB.STAT_KEYS) c.stats[k] = Math.max(c.stats[k], Math.min(c.stats[k] + (p.base[k] - p.from[k]), p.max[k]));
+      c.className = p.name; c.maxStats = p.max; c.arcadeLv = c.arcadeLv ? 1 : c.arcadeLv;
+    }
+    if (names.includes("手加減")) {
+      for (const k of C.mercy.stats) { c.stats[k] += C.mercy.amount; if (c.statsHuman) c.statsHuman[k] += C.mercy.amount; }
+    }
+    return c;
+  }
+  function boostToggle(side, names) {
+    if (!names.length) return "";
+    const on = !!prep[side].boost;
+    const label = names.length > 1 ? "発動後" : names[0] === "エリート" ? "エリート後" : "手加減後";
+    return `<label class="form-switch boost-switch" title="『${names.join("』『")}』で上がったあとの能力値と見比べる">
+      <span class="fs-l">いま</span><input type="checkbox" class="boost-check" data-side="${side}" ${on ? "checked" : ""} aria-label="${label}の能力値を表示">
+      <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">${label}</span></label>`;
   }
 
   function renderPrepSides() {
@@ -904,13 +915,15 @@
           ${UI.weaponLine(w, { tri, effective: eff })}</label>`;
       }).join("");
       const view = char.race === "ラグズ" ? prep[side].view : "transformed";
+      const boosts = boostSkillsOf(me);
+      const shown = boosts.length && prep[side].boost ? boostedChar(char, boosts) : char;
       $(`#pt-name-${side}`).textContent = char.name; // v1.6.6:縦向きのタブに名前
       $(`.prep-side[data-side="${side}"]`).innerHTML = `
         <div class="panel">
-          <div class="side-top"><p class="side-label">${side === "left" ? "1P" : "2P"}</p>${formToggle(side, char)}</div>
+          <div class="side-top"><p class="side-label">${side === "left" ? "1P" : "2P"}</p>${formToggle(side, char)}${boostToggle(side, boosts)}</div>
           <select class="char-select" data-side="${side}" ${tourMatch || arcMatch ? "disabled" : ""}>${options}</select>
-          ${UI.fighterHeader(char, { bio: me.bio, hideWeak: true, noIconWeapon: true })}
-          ${UI.statGrid(char, { element: true, form: view, foeElement: foe.char.element, afterElement: formToggle(side, char) })}
+          ${UI.fighterHeader(shown, { bio: me.bio, hideWeak: true, noIconWeapon: true })}
+          ${UI.statGrid(shown, { element: true, form: view, foeElement: foe.char.element, afterElement: formToggle(side, char), compare: shown !== char ? char : null })}
           <h4 class="sub weapon-head">この対戦で使う武器<span class="wtype${Array.from(UI.weaponTypeLabel(char, me.weapon.id)).length > 1 ? " w2" : ""}" title="武器の種類">${UI.esc(UI.weaponTypeLabel(char, me.weapon.id))}</span></h4>
           <div class="weapon-list">${weapons}</div>
           ${skillPickHtml(side, me)}${carrySkillHtml(me)}
@@ -983,7 +996,10 @@
   }
 
   $("#prep-body").addEventListener("change", (e) => {
-    if (e.target.matches(".form-check")) {
+    if (e.target.matches(".boost-check")) { // v1.8.6:エリート・手加減のあとの能力値
+      prep[e.target.dataset.side].boost = e.target.checked;
+      renderPrepSides();
+    } else if (e.target.matches(".form-check")) {
       switchView(e.target.dataset.side, e.target.checked ? "transformed" : "human");
     } else if (e.target.matches(".char-select")) {
       const side = e.target.dataset.side;
@@ -1013,19 +1029,19 @@
   // v1.7.0:3on3の相手のスキルは、発動するまで「？？？」(hideSkill)
   const hiddenSkillChip = '<span class="skill-chip tt-hidden" title="発動するか、一度戦うと分かります">？？？</span>';
   function skillCells(u) {
-    return (u.hideSkill ? hiddenSkillChip : UI.skillChip(u.skill, false)) + (u.extraSkills || []).map((n) => UI.skillChip(n, false)).join("") + (u.weapon.weaponSkill ? UI.skillChip(u.weapon.weaponSkill, true) : "") + UI.classSkillChip(u.className);
+    return (u.hideSkill ? hiddenSkillChip : UI.skillChip(u.skill, false)) + (u.extraSkills || []).map((n) => UI.skillChip(n, false)).join("") + DB.weaponSkillsOf(u.weapon).map((n) => UI.skillChip(n, true)).join("") + UI.classSkillChip(u.className);
   }
   // v1.4.5:スキルの説明(抽選のスキル・武器スキル・俊足などの兵種スキル)
   function skillDescHtml(u) {
     const s = u.hideSkill ? null : UI.skillInfo(u.skill);
-    const ws = u.weapon.weaponSkill ? UI.skillInfo(u.weapon.weaponSkill) : null;
+    const wss = DB.weaponSkillsOf(u.weapon).map((n) => UI.skillInfo(n)).filter(Boolean); // v1.8.6:武器スキルが2つの武器も
     const cs = UI.skillInfo(DB.classSkillOf(u.className));
     const parts = [];
     const ike = !!(u.char && u.char.ike);
     if (s) parts.push((u.extraSkills && u.extraSkills.length ? `${UI.esc(s.name)}:` : "") + UI.esc(arcSkillDesc(s.name, ike)));
     // v1.6.0:2つ目以降のスキル(アーケード)
     for (const n of u.extraSkills || []) { const x = UI.skillInfo(n); if (x) parts.push(`${UI.esc(n)}:${UI.esc(arcSkillDesc(n, ike))}`); }
-    if (ws) parts.push(`<span class="ws-desc">武器:${UI.esc(arcSkillDesc(ws.name, ike))}</span>`);
+    for (const ws of wss) parts.push(`<span class="ws-desc">武器:${wss.length > 1 ? `${UI.esc(ws.name)}:` : ""}${UI.esc(arcSkillDesc(ws.name, ike))}</span>`);
     if (cs) parts.push(`<span class="ws-desc cs-desc">兵種:${UI.esc(cs.name)}(${UI.esc(cs.description)})</span>`);
     return parts.join("<br>");
   }
@@ -1165,8 +1181,10 @@
       <span class="pm-name r">${UI.esc(R.name)}</span>${cell(R.hp)}${cell(dmgText(f.right))}${cell(f.right.hit)}${cell(f.right.crit)}${cell(f.right.as)}`;
   }
   // v1.6.7:武器は縦向きでも最初から全部見せる(「変更」ボタンは削除)。スキルの効果は ⓘ で開く
+  // v1.8.6:スマホでは ⓘ ではなく、スキルの札(ボタン)を押すと効果が開く(ガトー指示)。ⓘ はスキルを選ぶ欄(札がない)のときだけ
   $("#prep-body").addEventListener("click", (e) => {
-    const b = e.target.closest(".pt-info");
+    const chip = e.target.closest(".skill-pick .skill-chip");
+    const b = e.target.closest(".pt-info") || (chip && $(".pt-info", chip.closest(".skill-pick")));
     if (!b) return;
     e.preventDefault();
     const side = b.dataset.side;
@@ -1462,7 +1480,8 @@
     const className = (battle.cls && battle.cls[side]) || u.className || c.className || "";
     const moveType = u.moveType || c.moveType || (DB.classByName[className] || {}).moveType || "";
     return {
-      id: BA.spriteFor({ className, gender: c.gender, race: c.race, category: w.category, moveType }),
+      // v1.8.6:ちくわソードはどの職業も持てるので、見た目は職業のいつもの武器で決める(槍の騎馬が剣の騎馬に変わらない)
+      id: BA.spriteFor({ className, gender: c.gender, race: c.race, category: w.chikuwa ? ((DB.classByName[className] || {}).weaponCategories || [w.category])[0] : w.category, moveType }),
       name: u.name, cls: className, wpn: w.name || "",
       hp: num(".hp-cur", u.hp), max: (battle.maxHp && battle.maxHp[side]) || u.maxHp,
       st: { dmg: num('[data-k="damage"] .n', 0), hit: num('[data-k="hit"] .n', 0), crt: num('[data-k="crit"] .n', 0), times: animTimes(el), eff: animEff(side) },
@@ -2342,7 +2361,11 @@
       case "status":
         flash(fighterEl(e.target), "poison"); floatText(e.target, `-${e.damage}`, "poison");
         return 800;
-      case "status-add": return 550;
+      case "status-add":
+        if (e.ailment) { floatText(e.target, e.ailment, "debuff"); return 800; } // v1.8.6:混乱・沈黙(杖)
+        return 550;
+      case "silenced": floatText(e.actor, "沈黙", "miss"); return 750; // v1.8.6
+      case "recover": floatText(e.actor, `${e.ailment}が治った`, "revert"); return 700; // v1.8.6
       case "heal":
         // v1.6.4:太陽・天空の回復は、黄色い閃光が自分を包む(天空は空中のまま)
         if (e.fx) { sunHeal(e.target, e.amount, e.fx === "aether"); return e.fx === "aether" ? 800 : 1200; }
@@ -2376,9 +2399,9 @@
           return C.bigEffectMs + (e.healFx ? 400 : 100) + (e.fx ? 200 : 0);
         }
         // v1.3.3:通常スキルもカットイン。防御は青、回復・祈りは淡い緑、それ以外(バフ系)は橙
-        const kind = C.skillKinds.guard.includes(e.skill) ? "guard" : C.skillKinds.heal.includes(e.skill) || (e.steal && e.heal != null) ? "heal" : "buff";
+        const kind = C.skillKinds.guard.includes(e.skill) ? "guard" : C.skillKinds.heal.includes(e.skill) || ((e.steal || e.staff) && e.heal != null) ? "heal" : "buff";
         // v1.6.5:兵種スキル(盗む)は「兵種スキル」と、盗んだ物の名前を出す
-        arenaFx(`<small>${e.fromWeapon ? "武器スキル" : e.classSkill ? "兵種スキル" : "通常スキル"}</small>${UI.esc(e.skill)}${e.steal ? `<em>${UI.esc(e.steal)}を盗んだ!</em>` : ""}`, `fx-skill ${kind} ${e.actor}`, C.skillEffectMs + (e.steal ? 300 : 0));
+        arenaFx(`<small>${e.fromWeapon ? "武器スキル" : e.classSkill ? "兵種スキル" : "通常スキル"}</small>${UI.esc(e.skill)}${e.steal ? `<em>${UI.esc(e.steal)}を盗んだ!</em>` : e.staff ? `<em>${UI.esc(e.staff === "回復" || e.staff === "状態異常回復" ? e.staff : e.staff + "の杖")}</em>` : ""}`, `fx-skill ${kind} ${e.actor}`, C.skillEffectMs + (e.steal || e.staff ? 300 : 0));
         return C.skillEffectMs + (e.heal || e.elite ? 400 : 100);
       }
       case "cancel": floatText(e.actor, "無効", "miss"); return 750;
@@ -2472,6 +2495,8 @@
       if (e.type === "phase2") { if (!(await playPhase2(e, token)) && token !== battle.token) return; continue; }
       // v1.6.3:『援軍』が参戦する/倒れて元のキャラに戻る
       if (e.type === "swap") { if (!(await playSwap(e, token)) && token !== battle.token) return; continue; }
+      // v1.8.6:ちくわソード(相手のバイオリズムが変わる/壊れて持ち替える)。キャラ枠を描き直す
+      if (e.type === "chikuwa") { if (!(await playChikuwa(e, token)) && token !== battle.token) return; continue; }
       if (battle.skip) { animFlushGuards(); applyState(e); continue; }
       // v1.8.0:戦闘アニメ(ONのとき)。攻撃・奥義・化身はアニメで見せる。それ以外はいつもどおり(アニメにも数字などを出す)
       if (animActive()) {
@@ -2536,6 +2561,29 @@
   }
 
   // v1.6.3:『援軍』。参戦したら、その側のキャラ枠を援軍に入れ替える(倒れたら元のキャラに戻す)
+  // v1.8.6:ちくわソード
+  async function playChikuwa(e, token) {
+    const key = (side) => (side === "left" ? "L" : "R");
+    if (e.phase === "bio") battle[key(e.target)].bio = e.bio;
+    else {
+      const u = battle[key(e.actor)];
+      const w = DB.weapons[e.weaponId];
+      if (w) { u.weapon = w; u.equip = w; }
+    }
+    renderFighters(e.forecast || B.forecast(battle.L, battle.R), e);
+    applyState(e);
+    if (battle.skip) return true;
+    if (e.phase === "bio") {
+      flash(fighterEl(e.target), "skill");
+      floatText(e.target, e.bio.name, e.bio.name === "好調" ? "elite" : "debuff");
+      arenaFx(`<small>武器の効果</small>ちくわソード<em>${UI.esc(e.bio.name)}になった</em>`, `fx-skill buff ${e.actor}`, 1200);
+    } else {
+      flash(fighterEl(e.actor), "hit");
+      if (e.amount > 0) healFx(e.healed, e.amount);
+      arenaFx(`<small>武器の効果</small>ちくわソードが壊れた<em>${UI.esc((DB.weapons[e.weaponId] || {}).name || "")}に持ち替え</em>`, `fx-skill buff ${e.actor}`, 1300);
+    }
+    return wait(1400, token);
+  }
   async function playSwap(e, token) {
     const side = e.actor, key = side === "left" ? "L" : "R";
     battle.owner = battle.owner || {};
@@ -2638,7 +2686,8 @@
     $("#ts-skill-note").textContent = tsetup.skillMode === "carry"
       ? "開始のときに全員のスキルを抽選し、最後まで持ち越します。勝つと、相手のスキルと交換できます(自分の前のスキルは相手へ)。"
       : "試合ごとに、ふだんの闘技場と同じようにスキルを抽選します。";
-    $("#ts-chars").innerHTML = chars.map((c) => {
+    tsetup.sort = pickSort("#ts-sort", chars, tsetup.sort || "new");
+    $("#ts-chars").innerHTML = sortedChars(chars, tsetup.sort).map((c) => {
       const n = tsetup.picked.indexOf(c.id);
       return `<li data-id="${UI.esc(c.id)}" class="${n >= 0 ? "picked" : ""}" tabindex="0" role="checkbox" aria-checked="${n >= 0}">
         ${UI.charIcon(c, "small")}<div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div>
@@ -2969,7 +3018,9 @@
       "11連戦を勝ち抜く。敵はランダムに生まれたキャラ",
       "自分はLv1から。1勝でLv+2、Lv21でクラスチェンジ(ラグズはLv1のまま進み、6勝目から+2)",
       "敵はLv2から2つずつ上がる。5体目からスキル、8体目から上級職",
-      "スキルは最初に2つから1つ。勝つと交換できる。9体目を倒すと2つ目を追加",
+      "戦う前に敵のステータスを確認してから、スキルを選ぶ。イナ以外の敵を1度だけ変えられる",
+      "スキルは最初に2つから1つ。勝つと交換できる。7体目を倒すと2つ目を追加",
+      "倒した敵の武器が自分でも使えるなら、持っている武器と交換して手に入れられる",
       "先攻・後攻は、選ぶ権利をルーレットで決める",
       "11体目(EXTRA)は赤竜のイナ。10体目を倒すと★、イナを倒すと★★",
       "負けてもコンティニューできる(イナ戦は3回まで)",
@@ -2988,7 +3039,7 @@
       "キャラを3人選んで11連戦。敵も毎回3人(ランダムに生まれたキャラ)",
       "3人ともLv1から。1勝でLv+2、Lv21でクラスチェンジ(ふつうと同じ)",
       "バトルは3on3と同じ(王・フェイズ・継承・神官など)。相手の王を倒せば勝ち",
-      "スキルは最初に1人ずつ2つから選ぶ。勝つと、3人のうち1人だけ交換・追加できる(9体目を倒すと2つ目を追加)",
+      "スキルは最初に1人ずつ2つから選ぶ。勝つと、3人のうち1人だけ交換・追加できる(7体目を倒すと2つ目を追加)",
       "11体目(EXTRA)は、敵の3人の中に必ず赤竜のイナがいる。10体目を倒すと★、EXTRAに勝つと★★(3人とも)",
       "負けてもコンティニューできる(EXTRAは3回まで)",
     ],
@@ -3004,14 +3055,15 @@
     $("#as-pick").hidden = ike;
     $("#as-mode-note").textContent = ike ? "アイクで全20面を勝ち抜く、物語つきのモードです。" : "自分のキャラを1人選んで、11連戦を勝ち抜きます。";
     $("#as-rules").innerHTML = AS_RULES[asetup.mode].map((t) => `<li>${UI.esc(t)}</li>`).join("");
-    $("#as-chars").innerHTML = chars.length ? chars.map((c) => `<li data-id="${UI.esc(c.id)}" class="${c.id === asetup.pick ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${c.id === asetup.pick}">
+    asetup.sort = pickSort("#as-sort", chars, asetup.sort || "new");
+    $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort).map((c) => `<li data-id="${UI.esc(c.id)}" class="${c.id === asetup.pick ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${c.id === asetup.pick}">
         ${UI.charIcon(c, "small")}<div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div></li>`).join("")
       : `<li class="empty">バトルに出せるキャラがいません。<button type="button" class="link-btn" data-goto="create">キャラ作成</button>から作ってください。</li>`;
     const c = ike ? A_.ikeChar(null) : asetup.pick ? S.find(asetup.pick) : null;
     $("#as-picked").innerHTML = c && !ike ? `選んだキャラ <b>${UI.esc(c.name)}</b>(${UI.esc(c.className)})` : "キャラを1人選んでください";
     renderArcDetail(c, ike);
     $("#as-start").disabled = !c;
-    $("#as-start-note").textContent = !c ? "" : "Lv1から始まります。最初に、ランダムの2つのスキルから1つを選びます。" + (ike ? "" : "(キャラ一覧の能力値は変わりません)キャラをダブルタップしても始められます。");
+    $("#as-start-note").textContent = !c ? "" : (ike ? "Lv1から始まります。最初に、ランダムの2つのスキルから1つを選びます。" : "Lv1から始まります。最初の敵のステータスを見てから、ランダムの2つのスキルから1つを選びます。(キャラ一覧の能力値は変わりません)キャラをダブルタップしても始められます。");
     pkRefresh(); // v1.8.4
   }
   // 選んだキャラの能力値(アーケードの始まりの Lv1)と武器。ラグズは化身前/化身後の切り替えつき
@@ -3041,7 +3093,8 @@
     $("#as-pick").hidden = false;
     $("#as-mode-note").textContent = "自分のキャラを3人選んで、3on3で11連戦を勝ち抜きます(アイクモードは1人だけ)。";
     $("#as-rules").innerHTML = AS_RULES.team.map((t) => `<li>${UI.esc(t)}</li>`).join("");
-    $("#as-chars").innerHTML = chars.length ? chars.map((c) => {
+    asetup.sort = pickSort("#as-sort", chars, asetup.sort || "new");
+    $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort).map((c) => {
       const n = asetup.picks.indexOf(c.id);
       return `<li data-id="${UI.esc(c.id)}" class="${n >= 0 ? "picked" : ""}" tabindex="0" role="checkbox" aria-checked="${n >= 0}">
         ${UI.charIcon(c, "small")}<div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div>${n >= 0 ? `<b class="ts-no">${n + 1}</b>` : ""}</li>`;
@@ -3101,6 +3154,8 @@
     renderArcSetup();
   });
   $("#as-clear").addEventListener("click", () => { asetup.picks = []; renderArcSetup(); });
+  $("#as-sort").addEventListener("change", (e) => { asetup.sort = e.target.value; renderArcSetup(); }); // v1.8.6
+  $("#ts-sort").addEventListener("change", (e) => { tsetup.sort = e.target.value; renderTourSetup(); }); // v1.8.6
   $("#as-mode").addEventListener("click", (e) => { const b = e.target.closest(".bo-btn"); if (b) { asetup.mode = b.dataset.v; renderArcSetup(); } });
   $("#as-detail").addEventListener("change", (e) => {
     if (!e.target.classList.contains("as-form")) return;
@@ -3156,7 +3211,7 @@
     box.className = "tour-next panel";
     // 勝ったあとのレベルアップ(1回ずつ)→ 手に入れたもの → スキルの選択 → 次の敵
     const head = st.pending[0];
-    if (head && !["skill", "item", "boost", "dope"].includes(head.type)) {
+    if (head && !["skill", "item", "boost", "dope", "trade"].includes(head.type)) {
       box.innerHTML = `<p class="tn-head">レベルアップ<span>画面をタップすると次へ進みます</span></p>`;
       playArcPending();
       return;
@@ -3164,10 +3219,23 @@
     if (head && head.type === "item") { renderArcItem(st, head); return; }
     if (head && head.type === "boost") { renderArcBoost(st, head); return; }
     if (head && head.type === "dope") { renderArcDope(st, head); return; }
+    if (head && head.type === "trade") { renderArcTrade(st, head); return; } // v1.8.6
+    // v1.8.6:ふつうのアーケード(1対1)は、スキルを選ぶ前に、次の敵のステータスを確認する
+    if (head && arcScoutFirst(st)) { renderArcNext(st, true); return; }
     if (head) { renderSkillChoice(st); return; }
     if (st.done) { renderArcResult(st); return; }
+    // v1.8.6:敵を確認してスキルを選んだら、そのままバトル準備へ
+    if (arcAutoPrep && scoutMode(st) && st.scouted === st.stage) {
+      arcAutoPrep = false;
+      arcMatch = { stage: st.stage };
+      arcMsg = "";
+      setTimeout(() => goto("prep"), 0);
+      return;
+    }
+    arcAutoPrep = false;
     renderArcNext(st);
   }
+  let arcAutoPrep = false;
   function renderLadder(st) {
     const n = A_.stagesOf(st), ike = A_.isIke(st);
     const ol = $("#arc-ladder");
@@ -3195,7 +3263,23 @@
     return `<div class="tn-fighter">${UI.charIcon(c)}<div class="tn-text"><div class="tn-name">${UI.esc(c.name)}${UI.genderMark(c)}</div>
       <div class="tn-sub">${UI.esc(c.className)} ・ Lv${c.arcadeLv}${w ? ` ・ ${UI.esc(w.name)}` : ""}</div><div class="tn-skill">${skillHtml}</div></div></div>`;
   }
-  function renderArcNext(st) {
+  // v1.8.6:ふつうのアーケード(1対1)は「敵のステータス確認 → スキル選択 → バトル準備 → バトル」
+  const scoutMode = (st) => !A_.isIke(st) && !A_.isTeam(st);
+  const arcScoutFirst = (st) => scoutMode(st) && st.scouted !== st.stage && !!st.pending[0] && st.pending[0].type === "skill";
+  // 敵のステータス(名前・職業・能力値・武器・スキル)
+  function arcScoutHtml(en) {
+    const laguz = en.race === "ラグズ" && en.statsHuman;
+    const form = laguz && !(en.alwaysTransformed || en.gaugeStart >= 20) ? "human" : "transformed";
+    const list = [en.skill, ...(en.extraSkills || [])].filter(Boolean);
+    const w = UI.charWeapon(en, en.weapon);
+    const skills = list.length ? list.map((n) => `<p class="scout-skill">${UI.skillChip(n, false)}<span>${UI.esc(arcSkillDesc(n, false))}</span></p>`).join("") : '<p class="muted">スキルなし</p>';
+    const ws = w ? DB.weaponSkillsOf(w).map((n) => `<p class="scout-skill">${UI.skillChip(n, true)}<span>${UI.esc(arcSkillDesc(n, false))}</span></p>`).join("") : "";
+    const cs = DB.classSkillOf(en.className);
+    const csHtml = cs ? `<p class="scout-skill">${UI.classSkillChip(en.className)}<span>${UI.esc((UI.skillInfo(cs) || {}).description || "")}</span></p>` : "";
+    return `<div class="arc-scout"><div class="scout-main">${UI.fighterHeader(en, { element: true })}${UI.statGrid(en, { element: true, form })}${laguz ? `<p class="scout-note">${form === "human" ? "化身前の能力値" : "化身後の能力値"}</p>` : ""}</div>
+      <div class="scout-side"><h4 class="sub">武器</h4>${w ? UI.weaponCard(w) : ""}<h4 class="sub">スキル</h4>${skills}${ws}${csHtml}</div></div>`;
+  }
+  function renderArcNext(st, beforeSkill = false) {
     if (A_.isTeam(st)) { renderArcTeamNext(st); return; } // v1.7.1
     const me = arcPlayer(), en = arcEnemy();
     saveArc();
@@ -3206,9 +3290,16 @@
       : en.roundLimit ? `${en.roundLimit}ラウンドまでに倒せないとゲームオーバー(負け1回)`
         : en.phase2 ? "倒しても、まだ終わらない……"
           : en.feral ? "ずっと化身している(化身ゲージ20のまま)" : "";
-    $("#arc-main").innerHTML = `<p class="tn-head">次の敵<span>${arcNextTitle(st, en)}</span></p>
+    // v1.8.6:ふつうのアーケード(1対1)は、次の敵のステータスを確認する画面。イナ以外の敵を1度だけ変えられる
+    const scout = scoutMode(st);
+    const reroll = scout && st.stage !== A_.EXTRA
+      ? `<button type="button" class="btn" id="btn-arc-reroll"${A_.canReroll(st) ? "" : " disabled"}>${A_.canReroll(st) ? "戦う敵を変える(1回だけ)" : st.rerolled === st.stage ? "敵を変えました" : "敵の変更は使用済み"}</button>` : "";
+    const go = beforeSkill ? `<button type="button" class="btn btn-main" id="btn-arc-scout">スキル選択へ</button>` : `<button type="button" class="btn btn-main" id="btn-arc-prep">バトル準備へ</button>`;
+    $("#arc-main").innerHTML = `<p class="tn-head">${scout ? "敵のステータス確認" : "次の敵"}<span>${arcNextTitle(st, en)}</span></p>
       <div class="tn-vs">${arcFighter(me, mine, null)}<b class="tn-v">VS</b>${arcFighter(en, theirs, en.weapon)}</div>
-      <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-prep">バトル準備へ</button></div>
+      ${scout ? arcScoutHtml(en) : ""}
+      ${scout && A_.canReroll(st) ? `<p class="tn-msg">「戦う敵を変える」はアーケードの間に1回だけ使えます(イナは変えられません)。</p>` : ""}
+      <div class="card-actions tn-buttons">${reroll}${go}</div>
       ${ex ? `<p class="tn-msg">イナ戦は3回まで(残り${A_.inaLeft(st)}回)</p>` : ""}${ashLimited(st) ? `<p class="tn-msg">アシュナード戦のコンティニューは${A_.IKE.ASH_CONTINUES}回まで(残り${A_.ashLeft(st)}回)</p>` : ""}${note ? `<p class="tn-msg">${note}</p>` : ""}${arcMsg ? `<p class="tn-msg">${arcMsg}</p>` : ""}`;
   }
   function renderSkillChoice(st) {
@@ -3227,7 +3318,7 @@
     const head = { start: "最初のスキルを選ぶ", swap: "スキルを交換する", swap2: "スキルを交換する", add: "2つ目のスキルを追加する", add3: "3つ目のスキルを追加する" }[p.mode];
     const note = p.mode === "start" ? "どちらか1つを選んでください。このスキルを持ち越して戦います。"
       : p.mode === "add3" ? `アシュナードとの戦いの前に、3つ目のスキルを1つ選べます(いまの${chips(st.skills)}はそのまま)。`
-      : p.mode === "add" ? `${st.cleared === A_.ADD_SKILL_STAGE ? `${A_.ADD_SKILL_STAGE}体目を倒したので、` : ""}2つ目のスキルとして追加できます(いまの${chips(st.skills)}はそのまま)。`
+      : p.mode === "add" ? `${st.cleared === A_.addSkillStage(st) ? `${A_.addSkillStage(st)}体目を倒したので、` : ""}2つ目のスキルとして追加できます(いまの${chips(st.skills)}はそのまま)。`
         : p.mode === "swap2" ? `いまのスキル${chips(st.skills)}の、どちらかと交換できます。交換しなくてもかまいません。`
           : `いまのスキル${chips(st.skills)}と交換できます。交換しなくてもかまいません。`;
     const opts = p.options.map((o) => {
@@ -3299,6 +3390,20 @@
       <p class="arc-note">${p.stat === "hp" ? "最大HP" : label}が${p.to - p.from}上がった!</p>
       <div class="arc-boost"><span>${label}</span><b>${p.from}</b><span>→</span><b class="up">${p.to}</b></div>
       <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-item">次へ</button></div>`;
+  }
+  // v1.8.6:倒した敵の武器と、持っている武器を交換する(手放す武器を選ぶ。受け取らなくてもよい)
+  let arcGive = null;
+  function renderArcTrade(st, p) {
+    const pc = arcPlayer();
+    const w = (p.mark ? DB.withMark(DB.weapons[p.weapon], p.mark) : DB.weapons[p.weapon]);
+    const held = pc.weapons.slice();
+    if (!held.includes(arcGive)) arcGive = null;
+    const card = (id) => { const x = UI.charWeapon(pc, id) || DB.weapons[id]; return `<button type="button" class="arc-discard${arcGive === id ? " on" : ""}" data-give="${UI.esc(id)}">${x ? UI.weaponCard(x) : ""}</button>`; };
+    $("#arc-main").innerHTML = `<p class="tn-head">敵の武器を手に入れる<span>${UI.esc(p.from || "")}が使っていた武器</span></p>
+      <div class="arc-item">${w ? UI.weaponCard(w) : ""}</div>
+      <p class="arc-note">この武器は${UI.esc(pc.name)}も使えます。持っている武器と交換すると手に入ります(アーケードの中だけ。キャラ一覧の武器は変わりません)。手放す武器を1つ選んでください。</p>
+      <div class="arc-discards">${held.map(card).join("")}</div>
+      <div class="card-actions tn-buttons"><button type="button" class="btn" id="btn-arc-notrade">交換しない</button><button type="button" class="btn btn-main" id="btn-arc-trade"${arcGive ? "" : " disabled"}>${arcGive ? "交換して手に入れる" : "手放す武器を選んでください"}</button></div>`;
   }
   function renderArcResult(st) {
     if (A_.isTeam(st)) { renderArcTeamResult(st); return; } // v1.7.1
@@ -3687,6 +3792,26 @@
       arcMatch = { stage: arcState.stage };
       arcMsg = "";
       goto("prep");
+    } else if (t.id === "btn-arc-scout") {
+      // v1.8.6:敵のステータスを確認した → スキルの選択へ
+      arcState.scouted = arcState.stage;
+      saveArc();
+      renderArcade();
+    } else if (t.id === "btn-arc-reroll") {
+      if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "本当に変える?(もう一度押す・1回だけ)"; return; }
+      if (A_.rerollEnemy(arcState)) { arcMsg = "戦う敵を変えました(敵の変更は、このアーケードではもう使えません)。"; saveArc(); renderArcade(); }
+    } else if (t.closest && t.closest("[data-give]")) {
+      arcGive = t.closest("[data-give]").dataset.give;
+      renderArcade();
+    } else if (t.id === "btn-arc-trade" || t.id === "btn-arc-notrade") {
+      const p0 = arcState.pending[0];
+      const give = t.id === "btn-arc-trade" ? arcGive : null;
+      if (t.id === "btn-arc-trade" && !give) return;
+      const gName = give ? (DB.weapons[give] || {}).name : "";
+      if (A_.chooseTrade(arcState, arcSaved(), give)) {
+        arcMsg = give ? `${UI.esc(gName)}を手放して、${UI.esc((DB.weapons[p0.weapon] || {}).name || "")}を手に入れました。` : "武器はそのままです。";
+        arcGive = null; saveArc(); renderArcade();
+      }
     } else if (sk && sk.dataset.slot != null) {
       // v1.6.1:1つ目・2つ目のどちらと交換するか
       const slot = Number(sk.dataset.slot);
@@ -3694,6 +3819,7 @@
       if (A_.chooseSkill(arcState, arcSwapName, slot)) {
         arcMsg = `『${UI.esc(old)}』を『${UI.esc(arcSwapName)}』に交換しました。`;
         arcSwapName = null;
+        arcAutoPrep = true;
         saveArc();
         renderArcade();
       }
@@ -3702,6 +3828,7 @@
       const mode = arcState.pending[0] && arcState.pending[0].mode;
       if (mode === "swap2") { arcSwapName = name; renderArcade(); return; }
       if (A_.chooseSkill(arcState, name)) {
+        arcAutoPrep = true;
         arcMsg = mode === "add3" ? `『${UI.esc(name)}』を3つ目のスキルとして追加しました。` : mode === "add" ? `『${UI.esc(name)}』を2つ目のスキルとして追加しました。` : mode === "swap" ? `『${UI.esc(name)}』に交換しました。` : `『${UI.esc(name)}』で戦います。`;
         saveArc();
         renderArcade();
@@ -3718,7 +3845,7 @@
         return;
       }
       arcSwapName = null;
-      if (A_.chooseSkill(arcState, null)) { arcMsg = "スキルはそのままです。"; saveArc(); renderArcade(); }
+      if (A_.chooseSkill(arcState, null)) { arcMsg = "スキルはそのままです。"; arcAutoPrep = true; saveArc(); renderArcade(); }
     } else if (t.id === "btn-arc-item") {
       if (A_.takeItem(arcState, arcDiscard)) {
         arcDiscard = null; saveArc(); renderArcade();
@@ -4206,7 +4333,7 @@
   // ---- 画面の部品 ----
   // ttView:いま画面を見ている人。"left"(1P。コンピューター戦はずっと)/"right"(2P)/null(2P対戦で2人で見ている)
   let ttView = "left";
-  const ttStatus = (u) => [u.status && u.status.name, u.sleep && "睡眠", u.paralysis && "麻痺"].filter(Boolean).join("・") || null;
+  const ttStatus = (u) => [u.status && u.status.name, u.sleep && "睡眠", u.paralysis && "麻痺", u.confusion && "混乱", u.silence && "沈黙"].filter(Boolean).join("・") || null;
   const ttKnown = (st, side, i, view = ttView) => side === view || !!st.seen[side][i];
   const ttPct = (u) => Math.max(0, Math.round((u.hp / Math.max(1, u.maxHp)) * 100));
   const ttSideName = (st, side) => (st.versus ? (side === "left" ? "1P" : "2P") : side === "left" ? "1P" : "相手");
@@ -4284,7 +4411,7 @@
   }
   function ttBonusHtml(u, mine = true) {
     // 比べる相手:同じ武器・属性なし・スキルなし(鳴動は相手の体格しだいなので入れない)
-    const plain = { ...u, char: { ...u.char, element: null, element2: null, element3: null, element4: null }, skill: null, extraSkills: [], weapon: { ...u.weapon, weaponSkill: null }, teamFear: false,
+    const plain = { ...u, char: { ...u.char, element: null, element2: null, element3: null, element4: null }, skill: null, extraSkills: [], weapon: { ...u.weapon, weaponSkill: null, weaponSkills: [], foeHitDown: 0 }, teamFear: false,
       laguz: null, stats: { ...u.stats, con: 999 }, debuff: {}, buff: {} };
     const b = { ...B.bonusSummary(u, plain) };
     const king = mine && u.king;

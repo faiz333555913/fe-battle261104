@@ -65,6 +65,14 @@
       statBonus,
       selfDamage: !!raw.selfDamage,
       weaponSkill: raw.weaponSkill || null,
+      // v1.8.6:武器スキルが2つ以上ある武器(暗殺者のダガー:待ち伏せ・影)。weaponSkill は1つ目
+      weaponSkills: raw.weaponSkills ? raw.weaponSkills.slice() : raw.weaponSkill ? [raw.weaponSkill] : [],
+      // v1.8.6:ライト・シャイン。装備していると、相手の最終命中率 -N(護り手・安定の相手には効かない)
+      foeHitDown: num(/相手の命中-(\d+)/),
+      // v1.8.6:ちくわソード。データ集に出さない(hidden)・キャラ作成では名前に nameOnly の文字があるときだけ
+      hidden: !!raw.hidden,
+      nameOnly: raw.nameOnly || null,
+      chikuwa: raw.name === "ちくわソード",
       // v1.6.3:ラグネル・エタルド。装備していると、相手の必殺が0になる
       critGuard: effect.includes("相手の必殺0"),
       // v1.6.5:当てると相手の能力(HP・体格以外)をランダムに下げる { count: いくつ, amount: いくつ下げる }(長弓・蛇毒のナイフ・バルフレチェ)
@@ -76,14 +84,20 @@
 
   const weapons = {};        // id → 武器
   const weaponsByCategory = {}; // category → 抽選対象の武器(専用・攻城兵器を除く)
+  const specialWeaponsByCategory = {}; // v1.8.6:名前で決まる武器(ちくわソード)。アーケードのランダムの敵だけ抽選に入る
   for (const [category, file] of Object.entries(D.weapons)) {
     weaponsByCategory[category] = [];
+    specialWeaponsByCategory[category] = [];
     for (const raw of file.weapons) {
       const w = parseWeapon(raw, category);
       weapons[w.id] = w;
-      if (!w.exclusive) weaponsByCategory[category].push(w);
+      if (w.exclusive) continue;
+      if (w.nameOnly) specialWeaponsByCategory[category].push(w);
+      else weaponsByCategory[category].push(w);
     }
   }
+  // v1.8.6:武器スキルの一覧(暗殺者のダガーは2つ)
+  const weaponSkillsOf = (w) => (w ? (w.weaponSkills && w.weaponSkills.length ? w.weaponSkills : w.weaponSkill ? [w.weaponSkill] : []) : []);
 
   // v1.6.5:名前が変わった武器。前の名前(保存されたキャラ・アーケードの途中のデータ)でも引けるようにする。
   //   列挙はされない(データ集・抽選に二重に出ない)
@@ -171,7 +185,10 @@
   // ラグズ:base/max/growth は化身前の値。化身すると transform の分だけ上がる(上限は化身後の上限)
   const laguz = D.laguzClasses.classes.map((c) => {
     const tBase = pickStats(rawByName[c.name]);
-    const uBase = pickStats(rawByName[c.untransformed]);
+    const uBase0 = pickStats(rawByName[c.untransformed]);
+    // v1.8.6:化身前の基本値に足す分(虎は力・守備-1)。化身で上がる分は元の値で計算する(化身後も同じだけ下がる)
+    const hDelta = (D.laguzClasses.humanBaseDelta || {})[c.name] || {};
+    const uBase = Object.fromEntries(STAT_KEYS.map((k) => [k, uBase0[k] + (hDelta[k] || 0)]));
     // v1.4.4:化身したときに上がる分の追加(虎は速さ+1)。上限も同じだけ上げる
     const extra = (D.laguzClasses.transformExtra || {})[c.name] || {};
     const tMax = pickMax(c.name);
@@ -185,7 +202,7 @@
       base: uBase,
       max: pickMax(c.untransformed),
       growth: pickStats(growthByName[c.untransformed]),
-      transform: Object.fromEntries(STAT_KEYS.map((k) => [k, tBase[k] - uBase[k] + (extra[k] || 0)])),
+      transform: Object.fromEntries(STAT_KEYS.map((k) => [k, tBase[k] - uBase0[k] + (extra[k] || 0)])),
       transformedMax: tMax,
       con: D.classesCon.classes[c.name] ?? 9,
       moveType: c.moveType,
@@ -233,6 +250,7 @@
     const laguz = who.race === "ラグズ";
     const base = baseClassName(who.className || "");
     if (s.magicOnly && !who.magic) return false;
+    if (s.notMagic && who.magic) return false; // v1.8.6:疾風の刃は魔法を使うキャラには出ない
     if (s.beorcOnly && (laguz || !promotionOf(who.className))) return false;
     if (s.onlyClasses && !s.onlyClasses.includes(base)) return false;
     if (s.raceOnly && who.race !== s.raceOnly) return false;
@@ -243,7 +261,7 @@
 
   global.GameDB = {
     STAT_KEYS, STAT_LABELS, CATEGORY_LABELS,
-    weapons, weaponRenames, weaponsByCategory, weaponRarity, weaponStars, isEffective, isMarkable, withMark, laguzInfo: D.laguzClasses,
+    weapons, weaponRenames, weaponsByCategory, specialWeaponsByCategory, weaponSkillsOf, weaponRarity, weaponStars, isEffective, isMarkable, withMark, laguzInfo: D.laguzClasses,
     classes, classByName, baseClassName, promotionOf, classSkillOf, classMaxOf,
     skills, elementBonus, skillFits,
   };

@@ -9,7 +9,10 @@
   // v1.6.1:錬成の範囲を変更(威力0〜5・命中0〜25・必殺0〜10・重さ0〜5)。前に作ったキャラも決め直す
   // v1.6.4:錬成の対象にスキル付きの武器・エル魔法を追加(スキル付きの武器は★2になったので、持っていても錬成がつく)。前に作ったキャラも決め直す
   // v1.6.5:長弓・蛇毒のナイフ・待ち伏せのダガー(スキル付き)が錬成の対象に。前に作ったキャラも決め直す
-  const MARKS_VERSION = 6;
+  // v1.8.6:ライト・シャインは★3以上の武器を持っていても錬成の対象に。前に作ったキャラも決め直す
+  const MARKS_VERSION = 7;
+  // v1.8.6:キャラ作成で出ない職業(ガトー指示:レンジャーを削除)。アイクモードのアイク(レンジャー)はそのまま
+  const NO_CREATE_CLASSES = ["レンジャー"];
 
   // ---- 入力の正規化とチェック ----
   // 戻り値: { ok: true, value } または { ok: false, errors: {項目: メッセージ} }
@@ -56,13 +59,19 @@
 
   // 性別・種族で選べる職業
   function classPool(gender, race) {
-    return DB.classes.filter((c) => !c.banned && c.race === race && (c.gender === gender || c.gender === "共用"));
+    return DB.classes.filter((c) => !c.banned && !NO_CREATE_CLASSES.includes(c.name) && c.race === race && (c.gender === gender || c.gender === "共用"));
   }
 
   // ---- 生成 ----
   // inputs は normalizeInputs 済みのもの
   // v1.8.4:trace にオブジェクトを渡すと、どう決まったか(内部データ)を書きこむ(キャラ作成の「詳しい内部データ」)。結果は変わらない
-  function generateCharacter(inputs, trace) {
+  // v1.8.6:opts.arcadeEnemy = アーケードのランダムの敵(ちくわソードも抽選に入る)
+  // 名前にオサダ・ナオヒロが入っているか(ひらがなでも同じ)
+  function chikuwaName(name) {
+    const kata = String(name || "").replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+    return ((C.chikuwa && C.chikuwa.names) || []).some((n) => kata.includes(n));
+  }
+  function generateCharacter(inputs, trace, opts = {}) {
     const key = seedKey(inputs);
     const T = trace || null;
     const rng = global.Rng.createSeededRng(key);
@@ -138,7 +147,7 @@
       weapons = [cls.fixedWeapon];
     } else {
       // v1.6.5:職業専用の武器(onlyClasses)は、その職業のときだけ
-      let pool = cls.weaponCategories.flatMap((cat) => DB.weaponsByCategory[cat] || [])
+      let pool = cls.weaponCategories.flatMap((cat) => (DB.weaponsByCategory[cat] || []).concat(opts.arcadeEnemy ? DB.specialWeaponsByCategory[cat] || [] : []))
         .filter((w) => !w.onlyClasses || w.onlyClasses.includes(DB.baseClassName(cls.name)));
       const prefix = Object.keys(C.weaponCountByClassPrefix).find((p) => cls.name.startsWith(p));
       const count = Math.min(prefix ? C.weaponCountByClassPrefix[prefix] : C.weaponCountDefault, pool.length);
@@ -156,6 +165,8 @@
       const order = Object.values(DB.weapons).map((w) => w.id);
       picked.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
       weapons = picked.map((w) => w.id);
+      // v1.8.6:名前にオサダ・ナオヒロが入っていると、ちくわソードを必ず追加(職業に関係なく。ベオクだけ)
+      if (C.chikuwa && chikuwaName(inputs.name) && DB.weapons[C.chikuwa.id] && !weapons.includes(C.chikuwa.id)) weapons.push(C.chikuwa.id);
     }
 
     const char = {
@@ -202,8 +213,9 @@
   function weaponMarks(char) {
     const M = C.weaponMark;
     const weapons = (char.weapons || []).map((id) => DB.weapons[id]).filter(Boolean);
-    if (weapons.some((w) => DB.weaponStars(w) >= M.noMarkStars)) return {};
-    const targets = weapons.filter((w) => DB.isMarkable(w));
+    // v1.8.6:★3以上の武器を持っているときも、ライト・シャイン(starExempt)だけは対象
+    const highStar = weapons.some((w) => DB.weaponStars(w) >= M.noMarkStars);
+    const targets = weapons.filter((w) => DB.isMarkable(w) && (!highStar || (M.starExempt || []).includes(w.name)));
     if (!targets.length) return {};
     const key = char.inputs ? seedKey(char.inputs) : String(char.id);
     const rng = global.Rng.createSeededRng(key + "|mark");
@@ -280,5 +292,5 @@
     return true;
   }
 
-  global.Generator = { fixDragonAxes, elementOf, renameWeapons, normalizeInputs, generateCharacter, seedKey, classPool, weaponMarks, ensureMarks, needsMarks, refreshLaguzStats, GENERATOR_VERSION };
+  global.Generator = { chikuwaName, NO_CREATE_CLASSES, fixDragonAxes, elementOf, renameWeapons, normalizeInputs, generateCharacter, seedKey, classPool, weaponMarks, ensureMarks, needsMarks, refreshLaguzStats, GENERATOR_VERSION };
 })(window);

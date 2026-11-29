@@ -527,6 +527,8 @@ tr.capped .statbar > div { background: linear-gradient(90deg, #c7952d, var(--gol
 .skills { display: flex; gap: 6px; flex-wrap: wrap; }
 .skill-chip { position: relative; }
 .skill-chip.weapon-skill { background: linear-gradient(180deg, #2f6a8a, #1d4760); border-color: #8fd3ff; padding-right: 30px; }
+/* v1.8.6:奥義のスキルは黄色の札(ガトー指示) */
+.skill-chip.ougi { background: linear-gradient(180deg, #ffd84a, #c99a12); border-color: #fff1a8; color: #2a1d00; }
 .skill-tag {
   position: absolute; top: -7px; right: -4px;
   font-style: normal; font-size: .6rem; line-height: 1;
@@ -2640,3 +2642,30 @@ body:has(#screen-title.active) .topbar { background: none; }
 @media (max-height: 500px) and (orientation: landscape) {
   .topbar .nav-arcstart { position: fixed; top: 1px; right: 8px; z-index: 60; padding: 4px 14px; font-size: 12px; line-height: 1.4; }
 }
+
+/* v1.8.6:バトル準備の「エリート後・手加減後」スイッチ。上がった能力値は緑で、上がった分を小さく */
+.side-top .boost-switch { margin-left: 8px; }
+.stat.boost-up .stat-v { color: #7dff9e; }
+.stat .boost-d { font-size: .62rem; margin-left: 1px; color: #7dff9e; font-weight: bold; }
+/* v1.8.6:アーケードの「敵のステータス確認」 */
+.arc-scout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin: 12px 0 4px; text-align: left; }
+.arc-scout .scout-main, .arc-scout .scout-side { background: rgba(9, 13, 28, .55); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.arc-scout .scout-side h4.sub { margin: 0 0 6px; }
+.arc-scout .scout-side h4.sub + * { margin-bottom: 8px; }
+.arc-scout .scout-skill { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; font-size: .82rem; line-height: 1.5; }
+.arc-scout .scout-skill .skill-chip { flex: none; }
+.arc-scout .scout-note { margin: 4px 0 0; font-size: .75rem; color: var(--muted); }
+.pick-sort { font-size: .82rem; }
+@media (max-width: 700px) { .arc-scout { grid-template-columns: 1fr; } }
+/* v1.8.6:データ集の「アップデート」 */
+.upd-latest { background: rgba(9, 13, 28, .55); border: 1px solid var(--gold); border-radius: 10px; padding: 10px 14px; }
+.upd-ver { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
+.upd-ver b { color: var(--gold); font-size: 1.15rem; }
+.upd-ver span { color: var(--muted); font-size: .8rem; }
+.upd-g { margin: 12px 0 4px; font-size: .9rem; color: var(--gold); border-left: 3px solid var(--gold); padding-left: 6px; }
+.upd-list { margin: 0; padding-left: 1.3em; font-size: .86rem; line-height: 1.7; }
+.upd-history { display: grid; gap: 6px; }
+.upd-old { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: .84rem; }
+.upd-old summary { cursor: pointer; }
+.upd-old summary b { color: var(--gold); }
+.upd-old p { margin: 6px 0 2px; line-height: 1.7; }

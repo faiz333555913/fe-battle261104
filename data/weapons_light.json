@@ -16,8 +16,10 @@
         2
       ],
       "weaponExp": 1,
-      "effect": null,
-      "exclusive": false
+      "effect": "相手の命中-5",
+      "exclusive": false,
+      "desc": "相手の命中-5",
+      "note": "v1.8.6:相手の命中率-5%を追加。★3以上の武器を持っていても錬成の対象(ガトー指示)"
     },
     {
       "name": "シャイン",
@@ -33,8 +35,10 @@
         2
       ],
       "weaponExp": 2,
-      "effect": null,
-      "exclusive": false
+      "effect": "相手の命中-5",
+      "exclusive": false,
+      "desc": "相手の命中-5",
+      "note": "v1.8.6:相手の命中率-5%を追加。★3以上の武器を持っていても錬成の対象(ガトー指示)"
     },
     {
       "name": "リザイア",

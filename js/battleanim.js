@@ -2579,7 +2579,11 @@ async function ougiAct(a, d, k, o = {}) {
   if (OUGI_SELF[k]) { await OUGI_SELF[k](a, d); }
   else {
     if (OUGI_PRE[k]) await OUGI_PRE[k](a, d);
-    const done = act(a, d, Object.assign({ hit: true, ougi: k }, o));
+    // v1.8.6:魔法を使うキャラ(魔道士・クレリックなど)の奥義は、装備している魔法の動きで(前はクラスのふだんの動き=ファイアーになっていた)
+    const mv = a.move && !isBeast(a) ? moveFor(a.kind, a.wpn, a.move.category) : null;
+    const oo = Object.assign({ hit: true, ougi: k }, o);
+    if (oo.dmg === undefined) oo.dmg = a.st.dmg;
+    const done = mv && mv.kind === 'spell' ? spellAttack(a, d, Object.assign(oo, { sp: mv.key })) : act(a, d, oo);
     // 当たり終えたら背景を消す（帰る動きはクラスのまま）
     await done;
   }

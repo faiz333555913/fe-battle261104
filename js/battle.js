@@ -15,6 +15,9 @@
       return s;
     };
     const stats = withBonus(char.stats);
+    // v1.8.6:兵種スキル『HP+5』(戦士・ウォーリア)。最大HP+5
+    const csHp = (C.classSkillEffects[DB.classSkillOf(char.className) || ""] || {}).hp || 0;
+    if (csHp && char.race !== "ラグズ") stats.hp += csHp;
     const u = {
       side,
       char,
@@ -90,7 +93,8 @@
   }
 
   function isSkillOwner(u, name) {
-    return u.skill === name || u.weapon.weaponSkill === name || !!(u.extraSkills && u.extraSkills.includes(name));
+    // v1.8.6:武器スキルが2つの武器(暗殺者のダガー)も見る
+    return u.skill === name || u.weapon.weaponSkill === name || DB.weaponSkillsOf(u.weapon).includes(name) || !!(u.extraSkills && u.extraSkills.includes(name));
   }
 
   // v1.6.4:『衝撃』の麻痺。麻痺している間は、スキル(武器スキルも)が働かない(兵種スキルは働く)
@@ -142,9 +146,9 @@
   // v1.5.0:武器スキルと同じスキルは抽選に出ない(かぶらないように)
   // v1.6.3:使える・使えないの判定は DB.skillFits にまとめた(翼の守護はタカ・カラスだけ、v1.8.5:大盾はベオクだけ)
   function skillPool(u) {
-    const ws = u && u.weapon && u.weapon.weaponSkill;
+    const ws = u && u.weapon ? DB.weaponSkillsOf(u.weapon) : [];
     const who = u ? { race: u.laguz || (u.char && u.char.race === "ラグズ") ? "ラグズ" : "ベオク", className: u.className, magic: !!u.weapon.isMagic } : { race: "ベオク", className: "", magic: false };
-    return DB.skills.filter((s) => !(ws && s.name === ws) && DB.skillFits(s, who));
+    return DB.skills.filter((s) => !ws.includes(s.name) && DB.skillFits(s, who));
   }
   // v1.6.5:exclude に入っているスキルは出さない(アイクモードの敵)
   // v1.7.1:女神の加護はスキルルーレット(抽選)に出ない(ガトー指示。Config.noRouletteSkills)
@@ -163,6 +167,13 @@
   function classEffect(u) {
     const name = DB.classSkillOf(u.className);
     return (name && C.classSkillEffects && C.classSkillEffects[name]) || {};
+  }
+
+  // v1.8.6:兵種スキル『スキル+10』(ソルジャー・ハルバーディア)。自分のスキルの発動率に足す
+  const skillRateBonus = (u) => classEffect(u).skillRate || 0;
+  // v1.8.6:『恐怖』が効いているか(def が持っていて att にかける。3on3のチームの恐怖も)
+  function fearOn(def, att) {
+    return hasSkill(def, att, "恐怖") || (!!def.teamFear && !owns(att, "見切り") && !statsDuel(def, att));
   }
 
   // 化身前後の能力値(勇将・咆哮などは含まない)。v1.4.5:兵種スキルの速さ+3 はここに含める
@@ -307,7 +318,7 @@
     // 『護り手』(v1.3.4)は、相手のスキルで能力・命中・必殺が下がらない(v1.4.3:『安定』も)
     const guarded = resistsDown(att, def);
     // v1.7.1:3on3では、チームのだれか(生きている控えも)が『恐怖』を持っていれば、相手のキャラ全員に効く(teamFear)
-    const fear = hasSkill(def, att, "恐怖") || (!!def.teamFear && !owns(att, "見切り") && !statsDuel(def, att));
+    const fear = fearOn(def, att);
     if (fear && !guarded) hit -= 10;
     if (hasSkill(def, att, "挑発") && !guarded) hit -= C.taunt.hit; // v1.6.3
     if (hasSkill(att, def, "狙撃")) hit *= 2;
@@ -316,6 +327,8 @@
     let avoid = attackSpeed(def, att) * 2 + d.lck + bioD.avoid + eD.avoid + def.weapon.avoidBonus;
     if (hasSkill(def, att, "順風耳")) avoid += 20;
     avoid += classEffect(def).avoid || 0; // v1.4.5:俊足
+    // v1.8.6:『恐怖』相手(恐怖をかけられた側)の回避-10。護り手・安定は下がらない
+    if (fearOn(att, def) && !resistsDown(def, att)) avoid -= 10;
     if (def.sleep) avoid = 0; // 睡眠中は回避0(v1.3.4)
 
     // 必殺
@@ -337,7 +350,13 @@
     if (def.weapon.critGuard) crit = 0;
     // 『一発屋』(v1.3.4):回避を引いた後の命中率を半分に(v1.4.3:護り手を持っていれば半分にならない)
     let finalHit = clamp(hit - avoid);
-    if (oneShot && !hasSkill(att, def, "護り手")) finalHit = Math.floor(finalHit * C.oneShot.hitRate);
+    // v1.8.6:ライト・シャインを装備した相手には、最終命中率-5(護り手・安定は下がらない)
+    if (def.weapon.foeHitDown && !guarded) finalHit = clamp(finalHit - def.weapon.foeHitDown);
+    // v1.8.6:『一発屋』最終命中率が80%以下なら半分、それより上なら-50(100%を超えている分も数えてから引く)
+    if (oneShot && !hasSkill(att, def, "護り手")) {
+      const raw = hit - avoid - (def.weapon.foeHitDown && !guarded ? def.weapon.foeHitDown : 0);
+      finalHit = raw <= C.oneShot.halfUpTo ? Math.floor(clamp(raw) * C.oneShot.hitRate) : clamp(raw - C.oneShot.minus);
+    }
     // 『女神の加護』:ダメージ0・必殺なし
     const goddess = goddessGuards(def, att);
 
@@ -380,12 +399,14 @@
     const taunted = hasSkill(enemy, u, "挑発") && !resistsDown(u, enemy) ? C.taunt.hit : 0;
     const tauntCrit = hasSkill(enemy, u, "挑発") && !w.noCrit ? C.taunt.crit : 0; // v1.6.5:相手の挑発で自分の必殺+5
     const shadowCrit = hasSkill(enemy, u, "影") && !w.noCrit && !resistsDown(u, enemy) ? C.shadow.critDown : 0; // v1.7.4:相手の影で自分の必殺-5
+    const feared = fearOn(enemy, u) && !resistsDown(u, enemy) ? 10 : 0; // v1.8.6:相手の恐怖で命中・回避・必殺-10
+    const lightDown = ew.foeHitDown && !resistsDown(u, enemy) ? ew.foeHitDown : 0; // v1.8.6:相手のライト・シャインで命中-5
     return {
       attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble,
       defense: el.defense + (ew.isMagic ? sb.res || 0 : sb.def || 0),
-      hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) - taunted,
-      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2,
-      crit: b.crit + (w.critBonus || 0) + classCrit(u) + Math.floor((sb.skl || 0) / 2) + (Math.floor(now.skl / 2) - Math.floor(form.skl / 2)) + (rageSkills(u, enemy).includes("怒り") && !w.noCrit ? 50 : 0) + tauntCrit - shadowCrit,
+      hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) - taunted - feared - lightDown,
+      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared,
+      crit: b.crit + (w.critBonus || 0) + classCrit(u) + Math.floor((sb.skl || 0) / 2) + (Math.floor(now.skl / 2) - Math.floor(form.skl / 2)) + (rageSkills(u, enemy).includes("怒り") && !w.noCrit ? 50 : 0) + tauntCrit - shadowCrit - (w.noCrit ? 0 : feared),
     };
   }
 
@@ -431,7 +452,7 @@
     u.weapon = {
       // v1.6.3:威力0 → 威力半分(切り捨て)
       ...w, might: Math.floor(w.might / 2), broken: true, effectiveTargets: [], brave: false, drain: false, status: null,
-      alwaysFirst: false, critBonus: 0, avoidBonus: 0, statBonus: {}, selfDamage: false, weaponSkill: null, spdDownOnHit: 0, critGuard: false, statDown: null,
+      alwaysFirst: false, critBonus: 0, avoidBonus: 0, statBonus: {}, selfDamage: false, weaponSkill: null, weaponSkills: [], spdDownOnHit: 0, critGuard: false, statDown: null, foeHitDown: 0,
     };
     u.broken = true;
   }
@@ -505,6 +526,25 @@
     return u.char.race === "ラグズ" ? lv + 10 : lv;
   }
 
+  // v1.8.6:ちくわソードが壊れたあとに持つ武器。職業に合った武器(キャラ作成と同じ出やすさ)からランダム
+  function weaponCategoriesOf(className) {
+    const cls = DB.classByName[className];
+    if (cls && cls.weaponCategories && cls.weaponCategories.length) return cls.weaponCategories;
+    // 上級職(ソードマスターなど):下級職から探す
+    const base = DB.classes.find((c) => { const p = DB.promotionOf(c.name); return p && p.name === className; });
+    return base ? base.weaponCategories : ["sword"];
+  }
+  function chikuwaNext(u, rng) {
+    const name = DB.baseClassName(u.char.baseClass || u.char.className);
+    let pool = weaponCategoriesOf(u.char.baseClass || u.className).flatMap((cat) => DB.weaponsByCategory[cat] || [])
+      .filter((w) => !w.chikuwa && (!w.onlyClasses || w.onlyClasses.includes(name)));
+    if (!pool.length) pool = (DB.weaponsByCategory.sword || []).filter((w) => !w.chikuwa);
+    const total = pool.reduce((a, w) => a + DB.weaponRarity(w), 0);
+    let r = rng.next() * total;
+    for (const w of pool) { r -= DB.weaponRarity(w); if (r < 0) return w; }
+    return pool[pool.length - 1];
+  }
+
   // ---- 自動戦闘 ----
   // left/right: makeUnit で作ったもの(bio・skill 設定済み)。rng: Rng.createBattleRng()
   // 戻り値: { events, winner: "left" | "right" | "draw" }
@@ -518,7 +558,7 @@
     const gaugeOf = (u) => (u.laguz ? { gauge: u.laguz.gauge, transformed: u.laguz.transformed } : null);
     const push = (e) => {
       e.hp = { left: left.hp, right: right.hp };
-      const st = (u) => [u.status && u.status.name, u.sleep && "睡眠", u.paralysis && "麻痺"].filter(Boolean).join("・") || null;
+      const st = (u) => [u.status && u.status.name, u.sleep && "睡眠", u.paralysis && "麻痺", u.confusion && "混乱", u.silence && "沈黙"].filter(Boolean).join("・") || null;
       e.status = { left: st(left), right: st(right) };
       e.laguz = { left: gaugeOf(left), right: gaugeOf(right) };
       e.rage = { left: left.rageOn, right: right.rageOn };
@@ -558,14 +598,16 @@
       type: "skill", actor: u.side, skill: name,
       ougi: C.ougiSkills.includes(name),
       rare: name === "女神の加護" || name === "エンブラの加護",
-      fromWeapon: u.skill !== name && u.weapon.weaponSkill === name,
+      fromWeapon: u.skill !== name && DB.weaponSkillsOf(u.weapon).includes(name),
       text: `${u.name}の『${name}』発動!${text || ""}`,
       healFx: C.healSkills.includes(name) && !!(extra && extra.heal), // v1.4.5:回復の演出
       ...(extra || {}),
     });
     // v1.6.4:『挑発』を持っていると、奥義(流星・太陽・月光・天空・瞬殺・陽光・衝撃・咆哮)の発動率+15
     const ougiPlus = (u, enemy, name) => (name && C.ougiSkills.includes(name) && hasSkill(u, enemy, "挑発") ? C.taunt.ougi : 0);
-    const sklRoll = (u, enemy, name) => rng.percent(curStats(u, enemy).skl + ougiPlus(u, enemy, name));
+    // v1.8.6:兵種スキル『スキル+10』は、自分のスキルの発動率+10%(rate は技などで決まる元の確率)
+    const rateRoll = (u, rate) => rng.percent(rate + skillRateBonus(u));
+    const sklRoll = (u, enemy, name) => rateRoll(u, curStats(u, enemy).skl + ougiPlus(u, enemy, name));
     const dead = () => left.hp <= 0 || right.hp <= 0;
     const damageTo = (u, amount) => { const dealt = Math.min(amount, u.hp); u.hp -= dealt; return dealt; };
     const heal = (u, amount) => { const h = Math.min(amount, u.maxHp - u.hp); u.hp += h; return h; };
@@ -589,8 +631,13 @@
     const comboStart = () => { combo++; };
     const comboEnd = () => { combo--; if (combo === 0) { transformNow(left); transformNow(right); } };
     // 化身前のラグズはダメージを受けるたびにゲージ+3(ポイズン・燃焼は除く)
+    // v1.8.6:1ラウンドに1回だけ(追撃・流星・カウンターなどで何度も上がらない)
     const hurtGauge = (u, dealt) => {
       if (!(dealt > 0 && u.hp > 0)) return;
+      if (C.laguzGauge.damageGainPerRound && u.laguz && !u.laguz.transformed) {
+        if (u.hurtRound === round) return;
+        u.hurtRound = round;
+      }
       gainGauge(u, C.laguzGauge.damageGain);
       if (combo === 0) transformNow(u);
     };
@@ -610,11 +657,13 @@
     // 1発の攻撃
     function strike(att, def, opts = {}) {
       // v1.6.4:『キャンセル』は攻撃(流星・連続・天空などの1撃ずつ)のたびに、発動するかを決める
-      if (!def.cancelNext && hasSkill(att, def, "キャンセル") && sklRoll(att, def)) {
+      if (!def.cancelNext && hasSkill(att, def, "キャンセル") && sklRoll(att, def, "キャンセル")) {
         def.cancelNext = true;
         skillUp(att, "キャンセル", "相手の次の攻撃を無効にする");
       }
-      const c = calc(att, def);
+      let c = calc(att, def);
+      // v1.8.6:『疾風の刃』相手の守備ではなく魔防で計算し、飛行系(風の武器と同じ相手)に特効
+      if (opts.gale) c = { ...c, defense: curStats(def, att).res, effective: c.effective || DB.isEffective(DB.weapons["wind:ウインド"], def.className) };
       const label = opts.label || "攻撃";
       const lead = `${att.name}の${label}!`;
       const fx = opts.fx || null; // v1.6.4:奥義の演出(流星・月光・太陽・天空)
@@ -632,7 +681,7 @@
       // v1.8.5:発動したら、相手の攻撃(外れ)も記録する。前は発動だけで攻撃の記録がなく、
       //   戦闘アニメでは相手が攻撃せず、帯だけ出ていた(「敵の攻撃 → 大盾発動 → 防ぐ」に)
       const wardName = hasSkill(def, att, "翼の守護") ? "翼の守護" : hasSkill(def, att, "大盾") ? "大盾" : null;
-      if (wardName && sklRoll(def, att)) {
+      if (wardName && sklRoll(def, att, wardName)) { // v1.8.6:翼の守護は奥義(挑発の+15が付く)
         skillUp(def, wardName, "攻撃を無効にした", { guardFor: att.side });
         push({ type: "miss", actor: att.side, target: def.side, lead, result: `${wardName}で防いだ!`, ward: wardName, fx, n: opts.n, text: `${lead}……${def.name}は${wardName}で防いだ!` });
         return;
@@ -651,7 +700,7 @@
         return;
       }
       // v1.4.3:『護り手』を持つ相手には瞬殺が効かない
-      if (hasSkill(att, def, "瞬殺") && !hasSkill(def, att, "護り手") && rng.percent(Math.floor(curStats(att, def).skl / 2) + ougiPlus(att, def, "瞬殺"))) {
+      if (hasSkill(att, def, "瞬殺") && !hasSkill(def, att, "護り手") && rateRoll(att, Math.floor(curStats(att, def).skl / 2) + ougiPlus(att, def, "瞬殺"))) {
         skillUp(att, "瞬殺");
         const dealt = damageTo(def, mercy(att, def, def.hp));
         push({ type: "hit", actor: att.side, target: def.side, damage: dealt, crit: true, instantKill: true, lead, result: `${def.name}は一撃で倒された!`, text: `${lead}${def.name}は一撃で倒された!` });
@@ -696,6 +745,13 @@
           skillUp(def, "祈り", "ダメージが半分に", { guardFor: att.side });
         }
       }
+      // v1.8.6:『杖』の混乱。混乱している間は、50%の確率で神官に与えるダメージを自分が受ける
+      if (att.confusion && att.confusion.by === def.side && rng.percent(C.staff.confusePercent)) {
+        const self = damageTo(att, damage);
+        push({ type: "self", actor: att.side, target: att.side, damage: self, confused: true, lead, text: `${lead}${att.name}は混乱している!自分に${self}ダメージ` });
+        hurtGauge(att, self);
+        return;
+      }
       damage = mercy(att, def, damage);
       const dealt = damageTo(def, damage);
       // v1.3.3:HPが0になる攻撃でも、表示は本来与えるダメージ(dealt は実際に減ったHP)
@@ -707,7 +763,7 @@
       hurtGauge(def, dealt); // 化身するならダメージの後に出す
 
       // v1.5.0:『ぶちかまし』体格×1.5の確率で、通常の攻撃のあとに、体格の数値のダメージを別に与える
-      if (def.hp > 0 && hasSkill(att, def, "ぶちかまし") && rng.percent(Math.floor(curStats(att, def).con * C.bodySlam.chanceRate))) {
+      if (def.hp > 0 && hasSkill(att, def, "ぶちかまし") && rateRoll(att, Math.floor(curStats(att, def).con * C.bodySlam.chanceRate))) {
         const con = curStats(att, def).con;
         skillUp(att, "ぶちかまし", `体格${con}の追加ダメージ`);
         const slam = damageTo(def, mercy(att, def, con));
@@ -754,7 +810,7 @@
         if (!already) push({ type: "status-add", actor: att.side, target: def.side, text: `${def.name}は${att.weapon.status}状態になった` });
       }
       // 『狙撃』の睡眠(v1.3.4):技÷2の確率。眠っている間は攻撃できず、回避0
-      if (def.hp > 0 && !def.sleep && hasSkill(att, def, "狙撃") && rng.percent(Math.floor(curStats(att, def).skl / C.sleep.chanceDiv)) && !earthWard(def, att)) {
+      if (def.hp > 0 && !def.sleep && hasSkill(att, def, "狙撃") && rateRoll(att, Math.floor(curStats(att, def).skl / C.sleep.chanceDiv)) && !earthWard(def, att)) {
         def.sleep = { turns: C.sleep.turns, round };
         skillUp(att, "狙撃", "相手を眠らせた");
         push({ type: "sleep", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は眠ってしまった!` });
@@ -766,14 +822,14 @@
         push({ type: "paralyze", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は麻痺した!スキルが働かない` });
       }
       // 『武器破壊』(v1.3.4):技÷2の確率。ラグズの武器は対象外
-      if (def.hp > 0 && !def.broken && def.weapon.category !== "laguz" && hasSkill(att, def, "武器破壊") && rng.percent(Math.floor(curStats(att, def).skl / C.weaponBreak.chanceDiv))) {
+      if (def.hp > 0 && !def.broken && def.weapon.category !== "laguz" && hasSkill(att, def, "武器破壊") && rateRoll(att, Math.floor(curStats(att, def).skl / C.weaponBreak.chanceDiv))) {
         const name = def.weapon.name;
         breakWeapon(def);
         skillUp(att, "武器破壊", `${name}を破壊した`);
         push({ type: "break", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}の${name}は威力が半分になり、効果を失った!` });
       }
       // カウンター
-      if (dealt > 0 && def.hp > 0 && hasSkill(def, att, "カウンター") && !goddessGuards(att, def) && sklRoll(def, att)) {
+      if (dealt > 0 && def.hp > 0 && hasSkill(def, att, "カウンター") && !goddessGuards(att, def) && sklRoll(def, att, "カウンター")) {
         skillUp(def, "カウンター");
         const backDamage = Math.floor(dealt * C.counterRate); // v1.4.3:半分→75%
         const back = damageTo(att, mercy(def, att, backDamage));
@@ -784,45 +840,34 @@
 
     // 「攻撃」1回ぶん(勇者武器なら2連続、スキル『流星』『天空』など)
     function strikeSet(att, def) {
+      // v1.8.6:『疾風の刃』(奥義)。技の確率で発動し、この攻撃(流星・天空ならその全部)は相手の魔防で計算し、飛行系に特効
+      //   (v1.8.5までは、攻撃のあとに追加の魔法攻撃)
+      const gale = hasSkill(att, def, "疾風の刃") && sklRoll(att, def, "疾風の刃");
+      if (gale) skillUp(att, "疾風の刃", "魔防で計算・飛行系に特効");
+      const g = gale ? { gale: true } : {};
       // v1.6.4:演出用に fx(meteor / aether / sol / luna)と何撃目か(n)をイベントに入れる
       if (hasSkill(att, def, "流星") && sklRoll(att, def, "流星")) {
         skillUp(att, "流星", "5回連続攻撃", { fx: "meteor" });
         comboStart();
-        for (let i = 0; i < 5 && !dead(); i++) strike(att, def, { half: true, label: `流星${i + 1}撃目`, fx: "meteor", n: i + 1 });
+        for (let i = 0; i < 5 && !dead(); i++) strike(att, def, { ...g, half: true, label: `流星${i + 1}撃目`, fx: "meteor", n: i + 1 });
         comboEnd();
         return;
       }
       if (hasSkill(att, def, "天空") && sklRoll(att, def, "天空")) {
         skillUp(att, "天空", "", { fx: "aether" });
         comboStart();
-        strike(att, def, { sol: true, label: "太陽の一撃", fx: "aether", n: 1 });
-        if (!dead()) strike(att, def, { luna: true, label: "月光の一撃", fx: "aether", n: 2 });
+        strike(att, def, { ...g, sol: true, label: "太陽の一撃", fx: "aether", n: 1 });
+        if (!dead()) strike(att, def, { ...g, luna: true, label: "月光の一撃", fx: "aether", n: 2 });
         comboEnd();
         return;
       }
       // v1.6.3:『太陽』は攻撃の前に発動(当たれば、与えたダメージ分回復)
       if (hasSkill(att, def, "太陽") && sklRoll(att, def, "太陽")) {
         skillUp(att, "太陽", "与えたダメージ分回復する", { fx: "sol" });
-        strike(att, def, { sol: true, label: "太陽の一撃", fx: "sol" });
-      } else strike(att, def);
-      if (!dead() && hasSkill(att, def, "疾風の刃") && sklRoll(att, def)) {
-        skillUp(att, "疾風の刃", "風の刃が飛ぶ");
-        comboStart();
-        windBlade(att, def);
-        comboEnd();
-      }
+        strike(att, def, { ...g, sol: true, label: "太陽の一撃", fx: "sol" });
+      } else strike(att, def, gale ? { gale: true, label: "疾風の刃" } : {});
     }
 
-    // 『疾風の刃』(v1.3.4):ウインドの効果(飛行系に特効)を持つ魔法攻撃を追加で行う。
-    // 攻撃力 = 力・魔力の大きいほう + 装備している武器の威力(化身前のラグズは0)。相手の魔防で計算
-    function windBlade(att, def) {
-      const saved = att.weapon;
-      const wind = DB.weapons["wind:ウインド"];
-      const might = saved.category === "laguz" && isHuman(att) ? 0 : saved.might;
-      att.weapon = { ...wind, name: "疾風の刃", might, isMagic: true, windBlade: true, statBonus: {}, critBonus: 0, avoidBonus: 0, weaponSkill: null };
-      strike(att, def, { label: "疾風の刃" });
-      att.weapon = saved;
-    }
 
     function attack(att, def) {
       if (dead()) return;
@@ -835,10 +880,15 @@
         push({ type: "cancel", actor: att.side, text: `${att.name}の攻撃は無効にされた!` });
         return;
       }
+      // v1.8.6:『杖』の沈黙。魔法の武器では攻撃できない
+      if (att.silence && att.weapon.isMagic) {
+        push({ type: "silenced", actor: att.side, text: `${att.name}は沈黙していて魔法が使えない!` });
+        return;
+      }
       // v1.6.4:『影』は1撃ごとに判定(strike)。『キャンセル』も1撃ごとに判定(strike)
       const reps = att.weapon.brave ? 2 : 1;
       for (let i = 0; i < reps && !dead(); i++) strikeSet(att, def);
-      if (!dead() && hasSkill(att, def, "連続") && sklRoll(att, def)) {
+      if (!dead() && hasSkill(att, def, "連続") && sklRoll(att, def, "連続")) {
         skillUp(att, "連続", "もう一度攻撃");
         comboStart();
         for (let i = 0; i < reps && !dead(); i++) strikeSet(att, def);
@@ -1025,6 +1075,17 @@
         skillUp(owner, "能力勝負", "お互いのスキルとバイオリズムが無効に", { forecast: fc() });
       }
 
+      // v1.8.6:ちくわソード。戦いの始め(3on3は、はじめて向かい合ったとき)に、相手のバイオリズムが不調か好調になる
+      for (const u of [first, second]) {
+        if (dead() || !u.weapon.chikuwa) continue;
+        const foe = other(u);
+        if (u.chikuwaFoe === foe.char) continue;
+        u.chikuwaFoe = foe.char;
+        const bio = C.biorhythm[rng.next() < 0.5 ? 0 : 2];
+        foe.bio = bio;
+        push({ type: "chikuwa", phase: "bio", actor: u.side, target: foe.side, bio, forecast: fc(), text: `${u.name}のちくわソード!${foe.name}のバイオリズムが${bio.name}になった` });
+      }
+
       // ラウンド開始時のスキル(v1.3.4):地の祝福・空の祝福・咆哮
       for (const u of [first, second]) {
         if (dead()) break;
@@ -1032,8 +1093,8 @@
         // v1.5.0:状態異常に加えて、戦闘中に下がった能力(咆哮・手斧手槍の速さ-1)も0に戻す
         // v1.6.4:状態異常はそもそも受けない(strike)。ラウンドの始めに、戦闘中に下がった能力を元に戻す
         const minus = Object.values(u.debuff || {}).some((v) => v < 0);
-        if (hasSkill(u, foe, "地の祝福") && (u.status || u.sleep || u.paralysis || minus)) {
-          u.status = null; u.sleep = null; u.paralysis = null;
+        if (hasSkill(u, foe, "地の祝福") && (u.status || u.sleep || u.paralysis || u.confusion || u.silence || minus)) {
+          u.status = null; u.sleep = null; u.paralysis = null; u.confusion = null; u.silence = null;
           u.debuff = {}; u.roarStacks = 0;
           skillUp(u, "地の祝福", "下がった能力を元に戻した", { forecast: fc() });
         }
@@ -1072,7 +1133,7 @@
       // v1.6.3:『再行動』幸運の確率で、自分だけもう一度攻撃(追撃も含む)。1ラウンドに1回
       for (const u of [first, second]) {
         const foe = other(u);
-        if (dead() || !hasSkill(u, foe, "再行動") || u.sleep || !rng.percent(curStats(u, foe).lck)) continue;
+        if (dead() || !hasSkill(u, foe, "再行動") || u.sleep || !rateRoll(u, curStats(u, foe).lck)) continue;
         skillUp(u, "再行動", "もう一度攻撃");
         act(u, foe);
         if (!dead() && calc(u, foe).doubles) act(u, foe);
@@ -1101,6 +1162,70 @@
         } else {
           const h = heal(u, item.fullHeal ? u.maxHp : item.heal);
           push({ ...ev, heal: h, healFx: true, forecast: fc(), text: `${u.name}の『盗む』発動!${item.name}を盗んだ!HPを${h}回復` });
+        }
+      }
+
+      // v1.8.6:ちくわソードは1ラウンドたつと壊れる。自分か相手のHPが10回復し、職業に合った別の武器(ランダム)に持ち替える
+      for (const u of [first, second]) {
+        if (dead() || u.hp <= 0 || !u.weapon.chikuwa) continue;
+        const foe = other(u);
+        const who = rng.next() < 0.5 ? u : foe;
+        const h = heal(who, C.chikuwa.heal);
+        const next = chikuwaNext(u, rng);
+        for (const [k, v] of Object.entries(u.weapon.statBonus || {})) u.stats[k] = (u.stats[k] || 0) - v;
+        u.weapon = next; u.equip = next;
+        for (const [k, v] of Object.entries(next.statBonus || {})) u.stats[k] = (u.stats[k] || 0) + v;
+        push({ type: "chikuwa", phase: "break", actor: u.side, healed: who.side, amount: h, weaponId: next.id, forecast: fc(),
+          text: `ちくわソードが壊れた!${who.name}のHPが${h}回復。${u.name}は${next.name}に持ち替えた` });
+      }
+
+      // v1.8.6:『杖』(神官・司祭の兵種スキル)。ラウンドの終わりに幸運%で、6つのうち意味のあるものから1つ
+      for (const u of [first, second]) {
+        const foe = other(u);
+        if (dead() || u.sleep || DB.classSkillOf(u.className) !== "杖" || !rateRoll(u, curStats(u, foe).lck)) continue;
+        const sick = !!(u.status || u.paralysis || u.confusion || u.silence);
+        const list = [
+          !foe.sleep && "睡眠", !foe.paralysis && "麻痺", !foe.confusion && "混乱", sick && "状態異常回復",
+          foe.weapon.isMagic && !foe.silence && "沈黙", u.hp < u.maxHp && "回復",
+        ].filter(Boolean);
+        if (!list.length) continue;
+        const eff = list[rng.int(0, list.length - 1)];
+        const ev = { type: "skill", actor: u.side, skill: "杖", classSkill: true, staff: eff };
+        if (eff === "回復") {
+          const h = heal(u, C.staff.healBase + curStats(u, foe).mag);
+          push({ ...ev, heal: h, healFx: true, forecast: fc(), text: `${u.name}の『杖』!HPを${h}回復` });
+          continue;
+        }
+        if (eff === "状態異常回復") {
+          u.status = null; u.paralysis = null; u.confusion = null; u.silence = null;
+          push({ ...ev, forecast: fc(), text: `${u.name}の『杖』!状態異常が治った` });
+          continue;
+        }
+        push({ ...ev, target: foe.side, text: `${u.name}の『杖』!${foe.name}に${eff}の杖` });
+        if (earthWard(foe, u)) continue; // 地の祝福:状態異常を受けない
+        if (eff === "睡眠") {
+          foe.sleep = { turns: C.sleep.turns, round };
+          push({ type: "sleep", actor: u.side, target: foe.side, forecast: fc(), text: `${foe.name}は眠ってしまった!` });
+        } else if (eff === "麻痺") {
+          foe.paralysis = { turns: C.paralysis.turns, round };
+          foe.rageSet = {}; foe.rageOn = false;
+          push({ type: "paralyze", actor: u.side, target: foe.side, forecast: fc(), text: `${foe.name}は麻痺した!スキルが働かない` });
+        } else if (eff === "混乱") {
+          foe.confusion = { turns: C.staff.confuseTurns, round, by: u.side };
+          push({ type: "status-add", actor: u.side, target: foe.side, ailment: "混乱", forecast: fc(), text: `${foe.name}は混乱した!(${C.staff.confuseTurns}ラウンド)` });
+        } else {
+          foe.silence = { turns: C.staff.silenceTurns, round };
+          push({ type: "status-add", actor: u.side, target: foe.side, ailment: "沈黙", forecast: fc(), text: `${foe.name}は沈黙した!(${C.staff.silenceTurns}ラウンド魔法が使えない)` });
+        }
+      }
+      // v1.8.6:混乱・沈黙。かかったラウンドは数えず、次のラウンドから数えて turns ラウンド目の終わりに治る
+      for (const u of [first, second]) {
+        for (const [key, name] of [["confusion", "混乱"], ["silence", "沈黙"]]) {
+          if (dead() || !u[key] || u[key].round === round) continue;
+          if (--u[key].turns <= 0) {
+            u[key] = null;
+            push({ type: "recover", actor: u.side, ailment: name, forecast: fc(), text: `${u.name}の${name}が治った` });
+          }
         }
       }
 
@@ -1199,5 +1324,5 @@
     return { events, winner };
   }
 
-  global.Battle = { foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
+  global.Battle = { chikuwaNext, weaponCategoriesOf, skillRateBonus, fearOn, foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
 })(window);

@@ -18,7 +18,9 @@
       ],
       "weaponExp": 1,
       "effect": null,
-      "exclusive": false
+      "exclusive": false,
+      "desc": "飛行系に特効",
+      "note": "v1.8.6:説明に「飛行系に特効」(ガトー指示。効果は前から)"
     },
     {
       "name": "エルウインド",
@@ -35,7 +37,9 @@
       ],
       "weaponExp": 2,
       "effect": null,
-      "exclusive": false
+      "exclusive": false,
+      "desc": "飛行系に特効",
+      "note": "v1.8.6:説明に「飛行系に特効」(ガトー指示。効果は前から)"
     },
     {
       "name": "トルネード",
@@ -52,7 +56,9 @@
       ],
       "weaponExp": 2,
       "effect": null,
-      "exclusive": false
+      "exclusive": false,
+      "desc": "飛行系に特効",
+      "note": "v1.8.6:説明に「飛行系に特効」(ガトー指示。効果は前から)"
     },
     {
       "name": "ブリザード",
@@ -71,7 +77,9 @@
       "effect": null,
       "exclusive": true,
       "exclusiveOwner": null,
-      "notes": "攻城兵器(範囲3~10)。1対1闘技場のランダム抽選からは除外(弓の攻城兵器と同方針)"
+      "notes": "攻城兵器(範囲3~10)。1対1闘技場のランダム抽選からは除外(弓の攻城兵器と同方針)",
+      "desc": "飛行系に特効",
+      "note": "v1.8.6:説明に「飛行系に特効」(ガトー指示。効果は前から)"
     },
     {
       "name": "嵐風の書",
@@ -107,9 +115,10 @@
         2
       ],
       "weaponExp": 2,
-      "effect": "鳥翼族に特効/幸運+3",
+      "effect": "幸運+3",
       "exclusive": false,
-      "note": "v1.3.4追加(ガトー提供)。内部名FIMBULVETR。風の共通特効(飛行系)に加えて、Tanas Manorの一覧に従い鳥翼族にも特効"
+      "note": "v1.3.4追加(ガトー提供)。内部名FIMBULVETR。風の共通特効(飛行系)に加えて、Tanas Manorの一覧に従い鳥翼族にも特効 v1.8.6:鳥翼族に特効 → 飛行系に特効/幸運+3(ガトー指示。飛行系の特効は風の武器すべてに付いている)",
+      "desc": "飛行系に特効/幸運+3"
     }
   ]
 }

@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=1.8.5">
+<link rel="stylesheet" href="css/style.css?v=1.8.6">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=1.8.5">
-<link rel="stylesheet" href="css/portrait.css?v=1.8.5">
+<link rel="stylesheet" href="css/portrait_auto.css?v=1.8.6">
+<link rel="stylesheet" href="css/portrait.css?v=1.8.6">
 </head>
 <body>
 
@@ -45,7 +45,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v1.8.5</p>
+          <p class="version">v1.8.6</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -357,6 +357,7 @@
           <button type="button" class="data-tab" data-tab="class">職業</button>
           <button type="button" class="data-tab" data-tab="laguz">ラグズ</button>
           <button type="button" class="data-tab" data-tab="element">属性</button>
+          <button type="button" class="data-tab" data-tab="update">アップデート</button>
         </nav>
         <div class="panel data-filter" id="data-filter"></div>
         <div class="panel howto-sec data-body" id="data-body"></div>
@@ -378,6 +379,8 @@
         <div class="panel tsetup-pick">
           <div class="ts-pick-head">
             <span id="ts-picked" class="ts-picked"></span>
+            <!-- v1.8.6:並び順 -->
+            <select id="ts-sort" class="list-sort pick-sort" aria-label="並び順"></select>
             <div class="spacer"></div>
             <button type="button" class="btn btn-small" id="ts-random">残りをランダムで選ぶ</button>
             <button type="button" class="btn btn-small" id="ts-clear">選び直す</button>
@@ -421,6 +424,8 @@
         </div>
         <div class="panel tsetup-pick" id="as-pick">
           <div class="ts-pick-head"><span id="as-picked" class="ts-picked"></span>
+            <!-- v1.8.6:並び順 -->
+            <select id="as-sort" class="list-sort pick-sort" aria-label="並び順"></select>
             <!-- v1.7.5:アーケードの3on3は、残りをランダムで選べる(3on3の準備と同じ) -->
             <div class="spacer as-team-only"></div>
             <button type="button" class="btn btn-small as-team-only" id="as-random">残りをランダムで選ぶ</button>
@@ -653,21 +658,22 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=1.8.5"></script>
-  <script src="js/config.js?v=1.8.5"></script>
-  <script src="js/rng.js?v=1.8.5"></script>
-  <script src="js/gamedb.js?v=1.8.5"></script>
-  <script src="js/generator.js?v=1.8.5"></script>
-  <script src="js/randomchar.js?v=1.8.5"></script>
-  <script src="js/battle.js?v=1.8.5"></script>
-  <script src="js/tournament.js?v=1.8.5"></script>
-  <script src="js/arcade.js?v=1.8.5"></script>
-  <script src="js/teambattle.js?v=1.8.5"></script>
-  <script src="js/storage.js?v=1.8.5"></script>
-  <script src="js/ui.js?v=1.8.5"></script>
+  <script src="js/gamedata.js?v=1.8.6"></script>
+  <script src="js/config.js?v=1.8.6"></script>
+  <script src="js/rng.js?v=1.8.6"></script>
+  <script src="js/gamedb.js?v=1.8.6"></script>
+  <script src="js/generator.js?v=1.8.6"></script>
+  <script src="js/randomchar.js?v=1.8.6"></script>
+  <script src="js/battle.js?v=1.8.6"></script>
+  <script src="js/tournament.js?v=1.8.6"></script>
+  <script src="js/arcade.js?v=1.8.6"></script>
+  <script src="js/teambattle.js?v=1.8.6"></script>
+  <script src="js/storage.js?v=1.8.6"></script>
+  <script src="js/ui.js?v=1.8.6"></script>
+  <script src="js/updates.js?v=1.8.6"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=1.8.5"></script>
-  <script src="js/battleanim.js?v=1.8.5"></script>
-  <script src="js/main.js?v=1.8.5"></script>
+  <script src="js/battleanim_sprites.js?v=1.8.6"></script>
+  <script src="js/battleanim.js?v=1.8.6"></script>
+  <script src="js/main.js?v=1.8.6"></script>
 </body>
 </html>

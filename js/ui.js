@@ -134,11 +134,14 @@
   // コンパクトな能力値(バトル準備用)。体格はバーなし。opts.form でラグズの化身前/後を選ぶ
   function statGrid(char, opts = {}) {
     const { stats, max: maxes } = formStats(char, opts.form || "transformed");
+    // v1.8.6:opts.compare(元のキャラ)があれば、上がった能力値を緑にして上がった分を出す(エリート・手加減のあと)
+    const base = opts.compare ? formStats(opts.compare, opts.form || "transformed").stats : null;
     const rows = DB.STAT_KEYS.map((k) => {
       const v = stats[k];
       const max = maxes ? maxes[k] : 40;
       const pct = Math.min(100, Math.round((v / max) * 100));
-      return `<div class="stat${v >= max ? " capped" : ""}" data-k="${k}"><span class="stat-k">${DB.STAT_LABELS[k]}</span><span class="stat-bar"><i style="width:${pct}%"></i></span><span class="stat-v${v >= max ? " capped" : ""}">${v}</span></div>`;
+      const up = base && v > base[k] ? v - base[k] : 0;
+      return `<div class="stat${v >= max ? " capped" : ""}${up ? " boost-up" : ""}" data-k="${k}"><span class="stat-k">${DB.STAT_LABELS[k]}</span><span class="stat-bar"><i style="width:${pct}%"></i></span><span class="stat-v${v >= max ? " capped" : ""}">${v}${up ? `<small class="boost-d">+${up}</small>` : ""}</span></div>`;
     });
     rows.push(`<div class="stat"><span class="stat-k">体格</span><span></span><span class="stat-v">${char.stats.con}</span></div>`);
     if (opts.element) rows.push(`<div class="stat stat-element"><span class="stat-k">属性</span>${elementChip(char.element, opts.foeElement)}${opts.afterElement || ""}</div>`); // v1.8.4:afterElement(スマホ縦のラグズの化身前/化身後のスイッチ)
@@ -327,7 +330,9 @@
   function skillChip(name, fromWeapon) {
     if (!name) return "";
     const s = skillInfo(name);
-    return `<span class="skill-chip${fromWeapon ? " weapon-skill" : ""}${s && s.rare ? " rare" : ""}" title="${esc(s ? s.description : "")}">${esc(name)}</span>`;
+    // v1.8.6:奥義のスキルは黄色の札(ガトー指示)
+    const ougi = (global.Config.ougiSkills || []).includes(name);
+    return `<span class="skill-chip${fromWeapon ? " weapon-skill" : ""}${ougi ? " ougi" : ""}${s && s.rare ? " rare" : ""}" title="${esc(s ? s.description : "")}">${esc(name)}</span>`;
   }
 
   // v1.4.3:兵種スキル(オレンジ色)。職業名の(男)(女)は除いて照合

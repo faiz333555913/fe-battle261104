@@ -28,6 +28,12 @@
 //   アシュナード戦の前の3つ目のスキルの候補を変更(大盾・疾風の刃・咆哮・勇将・キャンセル・大器晩成・流星)。
 // v1.6.5:アイクモードの変更(ガトーの改善点リスト v1.6.5)
 //   3〜6体目の敵の守備は10まで。ランダムの敵のスキルに天空・勇将・瞬殺・援軍は出ない。3つ目のスキルの候補の流星 → 空の祝福。
+// v1.8.6:ふつうのアーケードの緩和(ガトーの改善点リスト v1.8.6。アイクモードは変えない)
+//   ・3体目までの敵は錬成武器を使わない。6体目からの敵は★2以上の武器を持つ。4体目まではドラゴンナイト・重歩兵が出ない
+//   ・7体目を倒すと2つ目のスキルを追加(3on3も。アイクモードは9体目のまま)
+//   ・倒した敵の武器が自分でも使えるなら、持っている武器と交換して手に入れられる(1対1だけ)
+//   ・流れを「敵のステータス確認 → スキル選択 → バトル準備 → バトル」に。確認のとき、イナ以外の敵を1度だけ変えられる(1対1だけ)
+//   ・レベルアップでは、最低でも2つの能力値が上がる(3on3も)
 // 状態(state)はそのまま JSON にしてブラウザに保存できる形にしてある。
 (function (global) {
   "use strict";
@@ -44,7 +50,15 @@
   // (Lv20 からのクラスチェンジだと、8体目の勝率が1割ほどになり、ほぼ勝てなかったため)
   const PROMO_BASE = 10;
 
-  const ADD_SKILL_STAGE = 9;  // v1.6.1:9体目を倒すと2つ目のスキル(v1.6.0 は10体目)
+  const ADD_SKILL_STAGE = 9;  // v1.6.1:9体目を倒すと2つ目のスキル(v1.6.0 は10体目)。v1.8.6:アイクモードだけ
+  const ADD_SKILL_STAGE_NORMAL = 7; // v1.8.6:ふつうのアーケード(1対1・3on3)は7体目を倒すと2つ目のスキル
+  // v1.8.6:倒すと2つ目のスキルを追加できる敵(何体目)
+  const addSkillStage = (state) => (isIke(state) ? ADD_SKILL_STAGE : ADD_SKILL_STAGE_NORMAL);
+  // v1.8.6:ふつうのアーケードの敵の決まり(ガトー指示)
+  const NO_FORGE_UNTIL = 3;          // 3体目までは錬成武器を使わない
+  const STRONG_WEAPON_FROM = 6;      // 6体目からは★2以上の武器
+  const EARLY_NO_CLASSES = { until: 4, classes: ["ドラゴンナイト", "重歩兵"] }; // 4体目までは出ない
+  const MIN_LEVEL_GAINS = 2;         // レベルアップで最低2つの能力値が上がる
   const MAX_LV = 20;
 
   // ---- v1.6.1:アイクモード ----
@@ -163,6 +177,20 @@
       const v = Math.max(stats[k], Math.min(stats[k] + gain, cap));
       gains[k] = v - stats[k];
       stats[k] = v;
+    }
+    return gains;
+  }
+  // v1.8.6:レベルアップの最低保証。上がった能力値が min より少なければ、上がっていない能力値(上限でないもの)から
+  //   成長率の高いものほど選ばれやすいように選んで+1する。stats・gains を書きかえる
+  function ensureMinGains(stats, gains, growth, max, rng, min = MIN_LEVEL_GAINS) {
+    let got = DB.STAT_KEYS.filter((k) => gains[k] > 0).length;
+    while (got < min) {
+      const cand = DB.STAT_KEYS.filter((k) => !(gains[k] > 0) && stats[k] < (max ? max[k] : 99));
+      if (!cand.length) break;
+      const w = (k) => Math.max(1, (growth && growth[k]) || 0);
+      let r = rng.next() * cand.reduce((a, k) => a + w(k), 0), pick = cand[cand.length - 1];
+      for (const k of cand) { r -= w(k); if (r < 0) { pick = k; break; } }
+      stats[pick]++; gains[pick] = 1; got++;
     }
     return gains;
   }
@@ -344,8 +372,10 @@
     const ike = mode === "ike";
     const strong = ike && stage >= IKE.STRONG_FROM; // v1.6.2:12体目から(★★以上の武器・ラグズも出る)
     // v1.6.2:アイクモードで使える武器(訓練用は装備しない。12体目からは★★以上)
+    // v1.8.6:ふつうのアーケードの6体目からも★2以上(ラグズは除く)
+    const strongW = strong || (!ike && stage >= STRONG_WEAPON_FROM);
     const usableWeapons = (c) => c.weapons.filter((id) => DB.weapons[id] && !(ike && isTraining(id))
-      && !(strong && !isLaguz(c) && DB.weaponStars(DB.weapons[id]) < 2));
+      && !(strongW && !isLaguz(c) && DB.weaponStars(DB.weapons[id]) < 2));
     // v1.6.2:アイクモードに出さない敵(レンジャー・ロード・ワルキューレ、使える武器がない)
     const ikeOk = (c) => {
       const to = promoted && DB.promotionOf(c.className) ? DB.promotionOf(c.className).name : c.className;
@@ -356,6 +386,9 @@
     // v1.7.2:ふつうのアーケードは、レンジャー・クレリック・ワルキューレを出さない
     const normalOk = (c) => {
       const to = promoted && DB.promotionOf(c.className) ? DB.promotionOf(c.className).name : c.className;
+      // v1.8.6:4体目まではドラゴンナイト・重歩兵が出ない。6体目からは★2以上の武器がないキャラは出ない
+      if (stage <= EARLY_NO_CLASSES.until && EARLY_NO_CLASSES.classes.includes(DB.baseClassName(c.className))) return false;
+      if (usableWeapons(c).length === 0) return false;
       return !NORMAL_NO_CLASSES.includes(c.className) && !NORMAL_NO_CLASSES.includes(to);
     };
     let g = null;
@@ -364,7 +397,8 @@
       // v1.6.2:アイクモードの12体目からはラグズも出る
       const beorcOnly = (promoted && !strong) || stage < LAGUZ_FROM;
       const n = global.Generator.normalizeInputs(global.RandomChar.randomInputs(rand, beorcOnly ? { race: "ベオク" } : {}));
-      if (n.ok) g = global.Generator.generateCharacter(n.value);
+      // v1.8.6:アーケードのランダムの敵は、ちくわソードもまれに持つ(arcadeEnemy)
+      if (n.ok) g = global.Generator.generateCharacter(n.value, null, { arcadeEnemy: true });
       if (g && ike && !ikeOk(g)) g = null;
       if (g && !ike && !normalOk(g)) g = null;
     }
@@ -404,6 +438,8 @@
       e.stats.def = Math.min(e.stats.def, IKE_DEF_CAP_EARLY.def);
       if (e.statsHuman) e.statsHuman.def = Math.min(e.statsHuman.def, IKE_DEF_CAP_EARLY.def);
     }
+    // v1.8.6:ふつうのアーケードの3体目までは錬成武器を使わない(錬成を外す)
+    if (!ike && stage <= NO_FORGE_UNTIL) e.marks = {};
     // 武器:4体目までは一番★の少ない武器(はじめは手ごろな相手に)。5体目からはランダム
     const ws = usableWeapons(e);
     if (ike) e.weapons = e.weapons.filter((id) => !isTraining(id)); // v1.6.2:訓練用の武器は持たない
@@ -478,6 +514,8 @@
     const con = saved.stats.con;
     const c = { ...saved, className: state.className, level: state.level, arcadeLv: state.level, statsLv1: undefined };
     if (isIke(state)) { c.weapons = (state.weapons || [IKE_WEAPON]).slice(); c.marks = { ...(state.marks || {}) }; }
+    // v1.8.6:ふつうのアーケードで敵の武器と交換したあと(アーケードの中だけの持ち物)
+    else if (state.weapons) { c.weapons = state.weapons.slice(); c.marks = { ...(state.marks || {}) }; }
     if (isLaguz(saved)) {
       c.statsHuman = { ...state.stats, con };
       c.stats = { ...transformed(state.stats, saved.className), con };
@@ -488,10 +526,11 @@
   }
 
   // 勝った:レベルアップ(+クラスチェンジ)・★・スキルの追加/交換を pending に積み、次の敵へ
-  function levelUps(state, saved, n, rng) {
+  function levelUps(state, saved, n, rng, minGains = false) {
     for (let i = 0; i < n; i++) {
       const before = { ...state.stats };
       const gains = rollLevel(state.stats, saved.growth, capOf(state), rng);
+      if (minGains) ensureMinGains(state.stats, gains, saved.growth, capOf(state), rng); // v1.8.6
       state.level++;
       state.pending.push({ type: "levelup", className: state.className, from: state.level - 1, to: state.level, before, after: { ...state.stats }, gains });
     }
@@ -583,8 +622,11 @@
       const ups = isLaguz(saved) ? Math.max(0, playerLevelAfter(true, stage) - state.level) : 2;
       for (let i = 0; i < ups; i++) {
         if (!isLaguz(saved) && !state.promoted && state.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(state.baseClass)) classChange(state);
-        else levelUps(state, saved, 1, rng);
+        else levelUps(state, saved, 1, rng, true);
       }
+      // v1.8.6:倒した敵の武器が自分でも使えるなら、持っている武器と交換して手に入れられる
+      const tw = enemy && !Array.isArray(enemy) ? tradeWeaponOf(state, saved, enemy) : null;
+      if (tw) state.pending.push({ type: "trade", weapon: tw, mark: (enemy.marks && enemy.marks[tw]) || null, from: enemy.name });
     }
     if (state.skillMode === "carry") {
       const have = state.skills.slice();
@@ -604,7 +646,9 @@
         if (other) opts.push({ name: other, from: "random" });
       }
       // v1.6.1:9体目を倒すと2つ目を追加。10体目からは1つ目・2つ目のどちらかと交換(2つ目がないときは追加)
-      const mode = stage === ADD_SKILL_STAGE || (stage > ADD_SKILL_STAGE && have.length < 2) ? "add" : stage > ADD_SKILL_STAGE ? "swap2" : "swap";
+      // v1.8.6:ふつうのアーケードは7体目(addSkillStage)
+      const AS = addSkillStage(state);
+      const mode = stage === AS || (stage > AS && have.length < 2) ? "add" : stage > AS ? "swap2" : "swap";
       if (opts.length) state.pending.push({ type: "skill", mode, options: opts });
       // v1.6.3:21体目(アシュナード)に進めるときは、3つ目のスキルを選べる
       if (isIke(state) && stage === IKE.BOSS && state.bonus) {
@@ -759,7 +803,7 @@
       const ups = isLaguz(saved) ? Math.max(0, playerLevelAfter(true, stage) - m.level) : 2;
       for (let i = 0; i < ups; i++) {
         if (!isLaguz(saved) && !m.promoted && m.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(m.baseClass)) classChange(m);
-        else levelUps(m, saved, 1, rng);
+        else levelUps(m, saved, 1, rng, true); // v1.8.6:最低2つ上がる
       }
       delete m.pending;
       for (let j = n0; j < state.pending.length; j++) state.pending[j].who = k;
@@ -772,15 +816,16 @@
     if (foeSkills.length) opts.push({ name: rng.pick(foeSkills), from: "enemy" });
     const pool = DB.skills.filter((sk) => state.members.some((m, k) => usable(savedList[k], m.className, sk.name)));
     for (const name of drawSkills(pool, 2, opts.map((o) => o.name), rng)) opts.push({ name, from: "random" });
-    if (opts.length) state.pending.push({ type: "skill", mode: "team", add: stage === ADD_SKILL_STAGE, options: opts });
+    if (opts.length) state.pending.push({ type: "skill", mode: "team", add: stage === addSkillStage(state), options: opts });
     state.stage++;
     return state;
   }
   // 3人のうち k 人目にスキルを渡すときの形(add:2つ目として追加 / swap2:1つ目・2つ目のどちらかと交換 / swap:1つ目と交換)
   function teamSkillMode(state, k) {
     const m = state.members[k];
-    if (state.cleared >= ADD_SKILL_STAGE && m.skills.length < 2) return "add";
-    return state.cleared > ADD_SKILL_STAGE ? "swap2" : "swap";
+    const AS = addSkillStage(state); // v1.8.6:7体目
+    if (state.cleared >= AS && m.skills.length < 2) return "add";
+    return state.cleared > AS ? "swap2" : "swap";
   }
   const teamCanTake = (state, k, saved, name) => !!state.members[k] && !state.members[k].skills.includes(name) && usable(saved, state.members[k].className, name);
   // 最初のスキル(who は pending にある)/ 勝ったあとの交換・追加(who:3人の何番目か、slot:swap2 のとき 0 / 1)。name が null なら交換しない
@@ -808,6 +853,53 @@
     return true;
   }
 
+  // ================= v1.8.6:敵の武器との交換・敵の変更(ふつうのアーケードの1対1) =================
+  // 今の持ち物(交換したあとはアーケードの中だけの持ち物。はじめは保存されたキャラの武器)
+  const heldWeapons = (state, saved) => (state.weapons ? state.weapons.slice() : (saved.weapons || []).slice());
+  // 自分の職業(下級職)で使える武器か。ラグズは交換できない
+  function canWield(state, saved, id) {
+    const w = DB.weapons[id];
+    if (!w || w.exclusive || w.category === "laguz" || isLaguz(saved)) return false;
+    const cls = DB.classByName[state.baseClass];
+    if (!cls || !cls.weaponCategories.includes(w.category)) return false;
+    return !w.onlyClasses || w.onlyClasses.includes(DB.baseClassName(state.baseClass));
+  }
+  // 倒した敵の武器で、交換できるもの(持っていない・自分で使える)。なければ null
+  function tradeWeaponOf(state, saved, enemy) {
+    if (isIke(state) || isTeam(state) || !enemy || enemy.boss || enemy.race !== "ベオク") return null;
+    const id = enemy.weapon;
+    if (!canWield(state, saved, id) || heldWeapons(state, saved).includes(id)) return null;
+    return id;
+  }
+  // 交換する。give:手放す武器の id(null なら受け取らない)
+  function chooseTrade(state, saved, give) {
+    const p = state.pending[0];
+    if (!p || p.type !== "trade") return false;
+    if (give) {
+      const held = heldWeapons(state, saved);
+      const i = held.indexOf(give);
+      if (i < 0) return false;
+      const marks = { ...(state.marks || saved.marks || {}) };
+      held[i] = p.weapon;
+      delete marks[give];
+      if (p.mark) marks[p.weapon] = p.mark; else delete marks[p.weapon];
+      state.weapons = held;
+      state.marks = marks;
+      if (state.weapon === give) state.weapon = p.weapon;
+      p.taken = give;
+    }
+    state.pending.shift();
+    return true;
+  }
+  // 戦う敵を1度だけ変えられるか(イナ戦・アイクモード・3on3は変えられない)
+  const canReroll = (state) => !!state && !state.done && !isIke(state) && !isTeam(state) && state.stage !== EXTRA && !state.rerolled;
+  function rerollEnemy(state) {
+    if (!canReroll(state)) return false;
+    state.enemies[state.stage] = makeEnemy(state.stage, `${state.seed}|re${state.stage}`, state.mode);
+    state.rerolled = state.stage;
+    return true;
+  }
+
   // 保存された状態が使えるか(キャラが削除されていないか)
   function valid(state, exists) {
     if (isTeam(state)) {
@@ -826,6 +918,8 @@
     blackKnight, feral, ikeChar, savedChar, takeItem, THIRD_SKILLS, IKE_NO_ENEMY_SKILLS, NO_ENEMY_SKILLS, IKE_DEF_CAP_EARLY, ashLeft, DOPE_ITEMS, chooseDope, capOf,
     ashnard, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,
     TEAM_SIZE, isTeam, createTeam, makeTeamEnemies, winTeam, teamSkillMode, teamCanTake, chooseTeamSkill, usable,
+    ADD_SKILL_STAGE_NORMAL, addSkillStage, NO_FORGE_UNTIL, STRONG_WEAPON_FROM, EARLY_NO_CLASSES, MIN_LEVEL_GAINS, ensureMinGains,
+    heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
     makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName,
   };
 })(window);
