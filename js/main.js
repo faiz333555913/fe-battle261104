@@ -900,6 +900,13 @@
   function viewUnit(u, side) {
     const c = B.cloneUnit(u);
     if (c.laguz) c.laguz.transformed = prep[side].view === "transformed";
+    // v1.9.2:エリート・手加減のスイッチが ON なら、戦闘予測も発動したあと(エリートはクラスチェンジ後・手加減はHP+5)で出す(ガトー指示)
+    //   (技・速さ+5 は手加減を持っていればいつも予測に入っている)。戦闘そのものは変わらない
+    if (prep[side] && prep[side].boost) {
+      const names = boostSkillsOf(u);
+      if (names.includes("エリート") && !c.elited) B.promote(c);
+      if (names.includes("手加減") && !c.mercyHp && C.mercy.stats.includes("hp")) { c.maxHp += C.mercy.amount; c.hp += C.mercy.amount; }
+    }
     return c;
   }
 
@@ -939,7 +946,7 @@
     if (!names.length) return "";
     const on = !!prep[side].boost;
     const label = names.length > 1 ? "発動後" : names[0] === "エリート" ? "エリート後" : "手加減後";
-    return `<label class="form-switch boost-switch" title="『${names.join("』『")}』で上がったあとの能力値と見比べる">
+    return `<label class="form-switch boost-switch" title="『${names.join("』『")}』で上がったあとの能力値と戦闘予測を見る">
       <span class="fs-l">いま</span><input type="checkbox" class="boost-check" data-side="${side}" ${on ? "checked" : ""} aria-label="${label}の能力値を表示">
       <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">${label}</span></label>`;
   }
@@ -3457,7 +3464,7 @@
     box.className = "tour-next panel";
     // 勝ったあとのレベルアップ(1回ずつ)→ 手に入れたもの → スキルの選択 → 次の敵
     const head = st.pending[0];
-    if (head && !["skill", "item", "boost", "dope", "trade", "itempick", "star5"].includes(head.type)) {
+    if (head && arcIsLevelStep(head)) {
       box.innerHTML = `<p class="tn-head">レベルアップ<span>画面をタップすると次へ進みます</span></p>`;
       playArcPending();
       return;
@@ -3484,6 +3491,9 @@
     renderArcNext(st);
   }
   let arcAutoPrep = false;
+  // v1.9.1:レベルアップ・クラスチェンジの演出で見せるもの(それ以外の pending は画面で選ぶもの)。
+  //   前は「選ぶもの」の一覧が場所ごとに違い、交換(trade)・アイテム(itempick)・★5(star5)をレベルアップとして見せようとして止まっていた
+  const arcIsLevelStep = (p) => !!p && (p.type === "levelup" || p.type === "classchange");
   function renderLadder(st) {
     const n = A_.stagesOf(st), ike = A_.isIke(st);
     const ol = $("#arc-ladder");
@@ -3517,6 +3527,7 @@
   // 敵のステータス(名前・職業・能力値・武器・スキル)
   // v1.9.0:名前の右端のボタンで「敵 ⇔ 自分」を切り替えて見比べる(下の自分のキャラの表示はやめた)。スキルはボタンで開く
   let arcScoutView = "enemy", arcScoutSkills = false;
+  // v1.9.2:特効注意の札は出さない(敵と自分を切り替えたときに能力値の高さがそろい、見比べやすいように。ガトー指示)
   function arcScoutHtml(en, me) {
     const mine = arcScoutView === "me" && me;
     const c = mine ? me : en;
@@ -3532,7 +3543,7 @@
     const swap = me ? `<button type="button" class="scout-swap${mine ? " on" : ""}" id="btn-scout-swap" aria-pressed="${mine ? "true" : "false"}"><span class="${mine ? "" : "now"}">敵</span><i>⇄</i><span class="${mine ? "now" : ""}">自分</span></button>` : "";
     const weapons = mine ? `<div class="scout-weapons">${me.weapons.map((id) => { const x = UI.charWeapon(me, id); return x ? UI.weaponCard(x) : ""; }).join("")}</div>` : w ? UI.weaponCard(w) : "";
     const skillBtn = `<button type="button" class="btn scout-skill-btn" id="btn-scout-skills" aria-expanded="${arcScoutSkills ? "true" : "false"}">${arcScoutSkills ? "スキルを閉じる" : "スキルを見る"}</button>`;
-    return `<div class="arc-scout${mine ? " mine" : ""}"><div class="scout-main">${swap}${UI.fighterHeader(c, { element: true })}${UI.statGrid(c, { element: true, form })}${laguz ? `<p class="scout-note">${form === "human" ? "化身前の能力値" : "化身後の能力値"}</p>` : ""}</div>
+    return `<div class="arc-scout${mine ? " mine" : ""}"><div class="scout-main">${swap}${UI.fighterHeader(c, { element: true, hideWeak: true })}${UI.statGrid(c, { element: true, form })}${laguz ? `<p class="scout-note">${form === "human" ? "化身前の能力値" : "化身後の能力値"}</p>` : ""}</div>
       <div class="scout-side"><h4 class="sub">${mine ? "持っている武器" : "武器"}</h4>${weapons}<h4 class="sub">スキル${skillBtn}</h4>${arcScoutSkills ? skills + ws + csHtml : `<p class="muted scout-hidden">${list.length + (ws ? 1 : 0) + (cs ? 1 : 0)}つ(ボタンで表示)</p>`}</div></div>`;
   }
   let arcScoutForm = "transformed";
@@ -3962,17 +3973,22 @@
   async function playArcPending() {
     if (arcPlaying) return;
     arcPlaying = true;
+    try { await playArcPendingSteps(); } catch (err) { console.error(err); } // v1.9.1:途中で止まっても arcPlaying を戻す
+    arcPlaying = false;
+    if ($("#screen-arcade").classList.contains("active")) renderArcade();
+  }
+  async function playArcPendingSteps() {
     const saved = arcSaved();
     // v1.7.4:3on3は、3人分のレベルアップ・クラスチェンジをまとめて1回で見せる
     if (arcState && A_.isTeam(arcState)) {
-      const n = arcState.pending.findIndex((p) => ["skill", "item", "boost", "dope"].includes(p.type));
+      const n = arcState.pending.findIndex((p) => !arcIsLevelStep(p));
       const steps = arcState.pending.slice(0, n < 0 ? arcState.pending.length : n);
       if (steps.length) {
         await levelTeamStep(steps, arcTeamSaved(arcState));
         if (arcState) { arcState.pending.splice(0, steps.length); saveArc(); }
       }
     }
-    while (arcState && arcState.pending.length && !["skill", "item", "boost", "dope"].includes(arcState.pending[0].type)) {
+    while (arcState && arcIsLevelStep(arcState.pending[0])) {
       const step = arcState.pending[0];
       // v1.7.1:3on3は、だれのレベルアップか(who)
       await levelStep(step, A_.isTeam(arcState) && step.who != null ? arcTeamSaved(arcState)[step.who] : saved);
@@ -3980,8 +3996,6 @@
       arcState.pending.shift();
       saveArc();
     }
-    arcPlaying = false;
-    if ($("#screen-arcade").classList.contains("active")) renderArcade();
   }
   // v1.7.4:3on3のレベルアップ。3人分の上がった数値を1回で見せる(1人ずつのレベルアップを合わせた分。クラスチェンジもいっしょに)
   function levelTeamStep(steps, chars) {

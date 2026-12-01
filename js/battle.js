@@ -39,7 +39,7 @@
       rageOn: false,      // v1.3.4 怒り・勇将が発動中か
       broken: false,      // v1.3.4 武器破壊された
       equip: weapon,      // 元の武器(疾風の刃・武器破壊で weapon が入れ替わっても、名前の判定に使う)
-      cancelNext: false,
+      cancelNext: 0,
       laguz: null,
     };
     // ラグズ(v1.3.0):最初は化身前。化身ゲージの初期値は幸運(上限20)
@@ -663,9 +663,13 @@
     // 1発の攻撃
     function strike(att, def, opts = {}) {
       // v1.6.4:『キャンセル』は攻撃(流星・連続・天空などの1撃ずつ)のたびに、発動するかを決める
-      if (!def.cancelNext && hasSkill(att, def, "キャンセル") && sklRoll(att, def, "キャンセル")) {
-        def.cancelNext = true;
-        skillUp(att, "キャンセル", "相手の次の攻撃を無効にする");
+      // v1.9.1:発動は「攻撃した瞬間」(戦闘アニメでは、その1撃が届いたときに帯を出す。guardFor = 攻撃した側)。
+      //   連続攻撃(流星・天空・連続・勇者の武器・追撃など)は、1撃ごとに判定し、発動した回数だけ相手の攻撃を無効にする
+      //   (前は1度発動すると、相手が攻撃するまで次の判定をしなかった)。
+      // v1.9.2:連続で発動しても、無効にできるのは相手の次の攻撃1回だけ(重ならない。C.cancelMax = 1)。判定と発動の表示は1撃ごと
+      if (hasSkill(att, def, "キャンセル") && sklRoll(att, def, "キャンセル")) {
+        def.cancelNext = Math.min(C.cancelMax, (def.cancelNext || 0) + 1);
+        skillUp(att, "キャンセル", "相手の次の攻撃を無効にする", { guardFor: att.side, cancelSelf: true });
       }
       let c = calc(att, def);
       // v1.8.6:『疾風の刃』相手の守備ではなく魔防で計算し、飛行系(風の武器と同じ相手)に特効
@@ -882,8 +886,8 @@
         push({ type: "asleep", actor: att.side, text: `${att.name}は眠っていて動けない!` });
         return;
       }
-      if (att.cancelNext) {
-        att.cancelNext = false;
+      if (att.cancelNext > 0) {
+        att.cancelNext--; // v1.9.1:発動した回数だけ無効にする
         push({ type: "cancel", actor: att.side, text: `${att.name}の攻撃は無効にされた!` });
         return;
       }
@@ -941,7 +945,7 @@
       Object.assign(u, {
         char: p, name: nu.name, className: nu.className, weapon: nu.weapon, equip: nu.equip, stats: nu.stats,
         maxHp: nu.maxHp, hp: nu.hp, elem: nu.elem, status: null, sleep: null, debuff: {}, roarStacks: 0,
-        rageOn: false, broken: false, cancelNext: false, phase2: null,
+        rageOn: false, broken: false, cancelNext: 0, phase2: null,
       });
       u.skill = p.skill !== undefined ? p.skill : u.skill;
       u.extraSkills = (p.extraSkills || u.extraSkills || []).slice();
@@ -1044,7 +1048,7 @@
           Object.assign(u, {
             char: ally, name: au.name, className: au.className, weapon: au.weapon, equip: au.equip, stats: au.stats,
             maxHp: au.maxHp, hp: au.hp, elem: au.elem, bio: C.biorhythm[1], skill: null, extraSkills: [], status: null, sleep: null,
-            debuff: {}, roarStacks: 0, rageOn: false, broken: false, cancelNext: false, laguz: null, phase2: null,
+            debuff: {}, roarStacks: 0, rageOn: false, broken: false, cancelNext: 0, laguz: null, phase2: null,
             returnTo: owner, reinforced: true, lateBloom: false, mercyUsed: false, rumbleShown: false, goddessShown: false,
           });
           push({ type: "swap", actor: u.side, char: ally, weaponId: ally.weapon, forecast: fc(), text: `${name}の援軍:${ally.className}の${ally.name}(Lv${ally.level})が代わりに戦う!` });

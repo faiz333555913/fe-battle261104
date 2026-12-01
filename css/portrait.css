@@ -363,7 +363,7 @@
 /* v1.8.4:ラグズの化身前/化身後のスイッチ。スマホ縦は属性の右(ガトー指示)、PC・横向きは今までどおり「1P」の横 */
 .stat-element .form-switch { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {
-  .prep-side .side-top .form-switch { display: none; }
+  .prep-side .side-top .form-switch:not(.boost-switch) { display: none; } /* v1.9.2:エリート・手加減のスイッチはスマホ縦でも出す(前は化身のスイッチといっしょに消えていた) */
   .prep-side .stat-element .form-switch { display: inline-flex; margin-left: 6px; font-size: 11px; }
 }
 @media (orientation: portrait) and (max-width: 600px) {

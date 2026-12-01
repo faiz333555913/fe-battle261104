@@ -428,6 +428,12 @@ function txt(str, x, y, size, color, align = 'left', maxW) {
   ctx.fillText(str, x * S + S, y * S + S, mw);
   ctx.fillStyle = color; ctx.fillText(str, x * S, y * S, mw);
 }
+const HP_ROW = 40, HP_ROWS_MAX = 3; // v1.9.1:HPバー1本の目盛りの数・本数の上限
+// v1.9.1:HPバーの形。per = 1目盛りのHP、ticks = 目盛りの数、rows = 本数
+function hpLayout(max) {
+  const per = Math.max(1, Math.ceil(max / (HP_ROW * HP_ROWS_MAX))), ticks = Math.ceil(max / per);
+  return { per, ticks, rows: Math.ceil(ticks / HP_ROW) };
+}
 function panel(u, x0) {
   // v1.8.1:パネルを10ドット高くして、クラス/武器の下にスキルを出す(HPの行は下へ)
   const PB = H - 1;
@@ -444,16 +450,17 @@ function panel(u, x0) {
   txt(String(Math.max(0, u.disp)), x0 + 23, hy + Math.round(pop * 0.25), 9 + pop * 0.5, red > 0 ? mixHex('#ffffff', '#ff3a30', Math.min(1, red * 1.5)) : '#ffffff', 'center');
   const gx = x0 + 32, gy = hy - 7;
   // v1.8.0:HPが60より多いときは、1目盛りを2以上にして2段に収める
-  const per = Math.max(1, Math.ceil(u.max / 60)), ticks = Math.ceil(u.max / per);
+  // v1.9.1:原作どおり、バー1本 = HP40(1目盛り = HP1)。40を超える分は下に2本目・3本目(120まで)。それより多いときだけ1目盛りを2以上に
+  const ROW = HP_ROW, { per, ticks } = hpLayout(u.max);
   const dispT = Math.ceil(u.disp / per), hpT = Math.ceil(u.hp / per);
   for (let i = 0; i < ticks; i++) {
     const on = i < dispT, lost = i >= hpT && i < dispT;
     // 光沢のある淡い緑：上の1ドットは白に近いハイライト、まん中は淡い緑、下は少し濃い緑（減った分は赤、空は暗い色）
-    const bx = gx + (i % 30) * 2, by = gy + ((i / 30) | 0) * 4;
+    const bx = gx + (i % ROW) * 2, by = gy + ((i / ROW) | 0) * 4;
     const c3 = on ? (lost ? ['#ffb0a0', '#ff6050', '#c03a30'] : ['#f0fff4', '#a8f0c0', '#62c88a']) : ['#2e2826', '#3a2a28', '#3a2a28'];
     for (let k = 0; k < 3; k++) R(bx, by + k, 1, 1, c3[k]);
     // すき間も少し暗い同じ色でうめて、1本のつやのあるバーに見せる（目盛りの線は濃い緑で見えるように）
-    const nxt = i + 1 < ticks && (i % 30) < 29, on2 = i + 1 < dispT, lost2 = i + 1 >= hpT && i + 1 < dispT;
+    const nxt = i + 1 < ticks && (i % ROW) < ROW - 1, on2 = i + 1 < dispT, lost2 = i + 1 >= hpT && i + 1 < dispT;
     if (nxt) { const g3 = on && on2 ? (lost || lost2 ? ['#d87060', '#b83228', '#7a1a14'] : ['#a8d8b4', '#4ea870', '#2e7a4e']) : ['#241e1e', '#2e2424', '#2e2424'];
       for (let k = 0; k < 3; k++) R(bx + 1, by + k, 1, 1, g3[k]); }
   }
@@ -3633,6 +3640,6 @@ global.BattleAnim = {
   setSpeed: (s) => { speed = s || 1; },
   isFast: () => fast,
   // テスト用
-  _units: () => units, _turbo: (n) => { maxSteps = n || 6; }, _step: (n = 1) => { for (let i = 0; i < n; i++) step(); }, _sprites: () => Object.keys(SPR), _chars: CHARS, _ougi: OUGI_ORDER,
+  _units: () => units, _hpLayout: hpLayout, _turbo: (n) => { maxSteps = n || 6; }, _step: (n = 1) => { for (let i = 0; i < n; i++) step(); }, _sprites: () => Object.keys(SPR), _chars: CHARS, _ougi: OUGI_ORDER,
 };
 })(window);
