@@ -128,11 +128,13 @@
     const ex = C.goddessExempt;
     return ex.weapons.includes((att.equip || att.weapon).name) || ex.classes.includes(att.className);
   }
-  // v1.6.1:『エンブラの加護』(漆黒の騎士)は女神の加護と同じ効果
-  const goddessName = (u, enemy) => (hasSkill(u, enemy, "女神の加護") ? "女神の加護" : hasSkill(u, enemy, "エンブラの加護") ? "エンブラの加護" : null);
+  // v1.6.1:『エンブラの加護』(漆黒の騎士)は女神の加護と同じ効果 → v1.9.3:エンブラの加護は廃止(漆黒の騎士は女神の加護)
+  const goddessName = (u, enemy) => (hasSkill(u, enemy, "女神の加護") ? "女神の加護" : null);
   function goddessGuards(def, att) {
     return !!goddessName(def, att) && !goddessExempt(att);
   }
+  // v1.9.3:特効を受けない(『女神の加護』・『護り手』)。女神の加護は対象外の相手(ラグネルなど)にも、これは効く
+  const effGuard = (def, att) => !!goddessName(def, att) || hasSkill(def, att, "護り手");
 
   // 怒り・勇将の発動中か(HPが半分以下)。発動しているスキル名 or null
   function rageSkill(u, enemy) {
@@ -219,8 +221,9 @@
   }
 
   // 『護り手』『安定』(v1.4.3):相手のスキル・武器の効果で能力などが下がらない
+  // v1.9.3:護り手の「能力が下がらない」は廃止(ガトー指示)。安定だけ
   function resistsDown(u, enemy) {
-    return hasSkill(u, enemy, "護り手") || hasSkill(u, enemy, "安定");
+    return hasSkill(u, enemy, "安定");
   }
 
   // v1.5.0:属性の不利(炎<水<雷<風<炎、光⇔闇。天・地はなし)。不利な側は属性の補正が無効
@@ -299,7 +302,8 @@
     const tri = triangle(w, def.weapon);
     const triEff = triangleFor(att, def); // 実際に効く3すくみ(安定は不利を受けない)
     // v1.9.0:アーケードのアイテム『ベオクガード』を持つラグズは、ベオクの特効を受けない
-    const effective = DB.isEffective(w, def.className) && !(def.char && def.char.beorcGuard && att.char && att.char.race === "ベオク");
+    // v1.9.3:『女神の加護』『護り手』を持つ相手には特効が効かない
+    const effective = DB.isEffective(w, def.className) && !(def.char && def.char.beorcGuard && att.char && att.char.race === "ベオク") && !effGuard(def, att);
     const eA = elemOf(att, def), eD = elemOf(def, att);
 
     // ダメージ
@@ -339,9 +343,10 @@
 
     // 必殺
     let crit = 0;
+    const rageCrit = !w.noCrit && hasSkill(att, def, "怒り") && att.hp * 2 <= att.maxHp ? 50 : 0;
     if (!w.noCrit) {
       crit = w.crit + Math.floor(a.skl / 2) + w.critBonus + bioA.crit + classCrit(att);
-      if (hasSkill(att, def, "怒り") && att.hp * 2 <= att.maxHp) crit += 50;
+      if (rageCrit) crit += rageCrit;
       if (fear && !guarded) crit -= 10;
       if (hasSkill(def, att, "挑発")) crit += C.taunt.crit; // v1.6.5:『挑発』相手(挑発された側)の必殺+5
       if (hasSkill(def, att, "影") && !guarded) crit -= C.shadow.critDown; // v1.7.4:『影』相手の必殺-5
@@ -350,16 +355,18 @@
     // 『一発屋』(v1.4.3):当たれば必ず必殺(必殺が出ない武器は除く)
     const oneShot = hasSkill(att, def, "一発屋");
     if (oneShot && !w.noCrit) { crit = 100; critAvoid = 0; }
+    // v1.9.3:『女神の加護』相手の必殺を無効にする。ただし『怒り』の必殺+50は無効にできない(原作準拠)
+    if (goddessName(def, att)) { crit = rageCrit; critAvoid = d.lck; }
     // 『護り手』(v1.4.3):相手の必殺を無効にする
     if (hasSkill(def, att, "護り手")) crit = 0;
     // v1.6.3:ラグネル・エタルドを装備した相手には必殺が出ない(原作再現)
     if (def.weapon.critGuard) crit = 0;
-    // 『一発屋』(v1.3.4):回避を引いた後の命中率を半分に(v1.4.3:護り手を持っていれば半分にならない)
+    // 『一発屋』(v1.3.4):回避を引いた後の命中率を半分に(v1.4.3:護り手を持っていれば半分にならない → v1.9.3:廃止)
     let finalHit = clamp(hit - avoid);
     // v1.8.6:ライト・シャインを装備した相手には、最終命中率-5(護り手・安定は下がらない)
     if (def.weapon.foeHitDown && !guarded) finalHit = clamp(finalHit - def.weapon.foeHitDown);
     // v1.8.6:『一発屋』最終命中率が80%以下なら半分、それより上なら-50(100%を超えている分も数えてから引く)
-    if (oneShot && !hasSkill(att, def, "護り手")) {
+    if (oneShot) {
       const raw = hit - avoid - (def.weapon.foeHitDown && !guarded ? def.weapon.foeHitDown : 0);
       finalHit = raw <= C.oneShot.halfUpTo ? Math.floor(clamp(raw) * C.oneShot.hitRate) : clamp(raw - C.oneShot.minus);
     }
@@ -603,7 +610,7 @@
     const skillUp = (u, name, text, extra) => push({
       type: "skill", actor: u.side, skill: name,
       ougi: C.ougiSkills.includes(name),
-      rare: name === "女神の加護" || name === "エンブラの加護",
+      rare: name === "女神の加護",
       fromWeapon: u.skill !== name && DB.weaponSkillsOf(u.weapon).includes(name),
       text: `${u.name}の『${name}』発動!${text || ""}`,
       healFx: C.healSkills.includes(name) && !!(extra && extra.heal), // v1.4.5:回復の演出
@@ -667,13 +674,16 @@
       //   連続攻撃(流星・天空・連続・勇者の武器・追撃など)は、1撃ごとに判定し、発動した回数だけ相手の攻撃を無効にする
       //   (前は1度発動すると、相手が攻撃するまで次の判定をしなかった)。
       // v1.9.2:連続で発動しても、無効にできるのは相手の次の攻撃1回だけ(重ならない。C.cancelMax = 1)。判定と発動の表示は1撃ごと
-      if (hasSkill(att, def, "キャンセル") && sklRoll(att, def, "キャンセル")) {
-        def.cancelNext = Math.min(C.cancelMax, (def.cancelNext || 0) + 1);
-        skillUp(att, "キャンセル", "相手の次の攻撃を無効にする", { guardFor: att.side, cancelSelf: true });
-      }
+      // v1.9.3:攻撃が当たってダメージを与えたときだけ判定する(外れても発動していた。ガトー指示)。下の cancelRoll
+      const cancelRoll = () => {
+        if (hasSkill(att, def, "キャンセル") && sklRoll(att, def, "キャンセル")) {
+          def.cancelNext = Math.min(C.cancelMax, (def.cancelNext || 0) + 1);
+          skillUp(att, "キャンセル", "相手の次の攻撃を無効にする", { guardFor: att.side, cancelSelf: true });
+        }
+      };
       let c = calc(att, def);
       // v1.8.6:『疾風の刃』相手の守備ではなく魔防で計算し、飛行系(風の武器と同じ相手)に特効
-      if (opts.gale) c = { ...c, defense: curStats(def, att).res, effective: c.effective || DB.isEffective(DB.weapons["wind:ウインド"], def.className) };
+      if (opts.gale) c = { ...c, defense: curStats(def, att).res, effective: c.effective || (DB.isEffective(DB.weapons["wind:ウインド"], def.className) && !effGuard(def, att)) };
       const label = opts.label || "攻撃";
       const lead = `${att.name}の${label}!`;
       const fx = opts.fx || null; // v1.6.4:奥義の演出(流星・月光・太陽・天空)
@@ -765,6 +775,8 @@
       }
       damage = mercy(att, def, damage);
       const dealt = damageTo(def, damage);
+      // v1.9.3:『キャンセル』はダメージを与えたときだけ(発動の記録は当たりの記録の前。アニメではその1撃が届いた瞬間に帯)
+      if (dealt > 0 && def.hp > 0) cancelRoll();
       // v1.3.3:HPが0になる攻撃でも、表示は本来与えるダメージ(dealt は実際に減ったHP)
       const result = `${c.effective ? "特効!" : ""}${def.name}に${damage}ダメージ!`;
       push({
@@ -827,7 +839,8 @@
         push({ type: "sleep", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は眠ってしまった!` });
       }
       // v1.6.4:『衝撃』の追加効果。当たったとき、幸運÷2の確率で相手を麻痺させる(次のラウンドの終わりまで、スキルが働かない)
-      if (shock && def.hp > 0 && !def.paralysis && rng.percent(Math.floor(curStats(att, def).lck / 2)) && !earthWard(def, att)) {
+      // v1.9.3:幸運÷2 → 幸運の確率(ガトー指示)
+      if (shock && def.hp > 0 && !def.paralysis && rng.percent(curStats(att, def).lck) && !earthWard(def, att)) {
         def.paralysis = { turns: C.paralysis.turns, round };
         def.rageSet = {}; def.rageOn = false;
         push({ type: "paralyze", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は麻痺した!スキルが働かない` });

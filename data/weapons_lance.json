@@ -340,6 +340,28 @@
       "weaponSkill": "大器晩成",
       "note": "v1.6.3追加(ガトー指示・性能はお任せ)。祈り・回復の武器と同じく、てつの武器から命中+5・重さ-2(★★★) v1.6.4:ランクを★3→★2に(ガトー指示。出やすさは変えない)。錬成の対象",
       "stars": 2
+    },
+    {
+      "name": "月光の槍",
+      "weaponLv": null,
+      "price": null,
+      "might": 7,
+      "hit": 85,
+      "weight": 6,
+      "uses": null,
+      "crit": 0,
+      "range": [
+        1,
+        1
+      ],
+      "weaponExp": null,
+      "effect": "スキル『月光』が付く(武器スキル)",
+      "desc": "スキル『月光』付き",
+      "exclusive": false,
+      "custom": true,
+      "weaponSkill": "月光",
+      "note": "v1.9.3追加(ガトー指示)。数値はほかのスキル付きの武器(祈り・回復の槍)と同じ。錬成の対象",
+      "stars": 2
     }
   ]
 }

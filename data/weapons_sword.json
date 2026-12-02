@@ -472,6 +472,28 @@
       "stars": 2
     },
     {
+      "name": "見切りの剣",
+      "weaponLv": null,
+      "price": null,
+      "might": 5,
+      "hit": 95,
+      "weight": 5,
+      "uses": null,
+      "crit": 0,
+      "range": [
+        1,
+        1
+      ],
+      "weaponExp": null,
+      "effect": "スキル『見切り』が付く(武器スキル)",
+      "desc": "スキル『見切り』付き",
+      "exclusive": false,
+      "custom": true,
+      "weaponSkill": "見切り",
+      "note": "v1.9.3追加(ガトー指示)。数値はほかのスキル付きの武器(祈り・回復の剣)と同じ。錬成の対象",
+      "stars": 2
+    },
+    {
       "name": "ちくわソード",
       "weaponLv": null,
       "price": null,

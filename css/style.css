@@ -428,6 +428,8 @@ button, input, select { font: inherit; color: inherit; }
 
 .battle-result { text-align: center; margin-top: 16px; }
 .battle-result[hidden] { display: none; }
+/* v1.9.3:結果をたたんでログを見るボタン(結果がログに重なるスマホだけ出す) */
+.result-log-btn { display: none; }
 .result-text { font-size: 2rem; font-weight: bold; color: var(--gold); margin: 0 0 12px; letter-spacing: .1em; animation: pop .5s ease; }
 .result-buttons { display: flex; justify-content: center; gap: 10px; }
 
@@ -1154,6 +1156,10 @@ button, .btn, .choice, .link-btn { touch-action: manipulation; -webkit-tap-highl
   /* 結果はログの上に重ねて出す */
   .battle-result { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); margin: 0; padding: 6px 14px; z-index: 40;
     background: rgba(13, 18, 32, .94); border: 1px solid var(--gold); border-radius: 10px; box-shadow: 0 4px 24px rgba(0, 0, 0, .6); }
+  .result-log-btn { display: block; margin: 0 0 4px auto; padding: 2px 10px; font-size: 10px; color: var(--gold); background: rgba(9, 13, 28, .8); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+  .battle-result.log-peek { position: static; transform: none; margin: 4px auto 0; padding: 3px 10px; flex: none; }
+  .battle-result.log-peek > :not(.result-log-btn) { display: none !important; }
+  .battle-result.log-peek .result-log-btn { margin: 0 auto; }
   .result-text { font-size: 16px; margin: 0 0 4px; }
   .result-buttons { gap: 6px; flex-wrap: nowrap; }
   .result-buttons .btn { font-size: 10px; padding: 4px 8px; white-space: nowrap; }
@@ -1635,14 +1641,14 @@ table.stats thead th { white-space: nowrap; }
 .skill-pick label { display: flex; align-items: center; gap: 10px; }
 .skill-pick.carry { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sp-k { color: var(--gold); font-size: .85rem; letter-spacing: .1em; }
-.skill-select { flex: 1; background: #0f1528; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.skill-select, .skill-select2 { flex: 1; background: #0f1528; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
 .sp-desc { margin: 4px 0 0; font-size: .78rem; color: var(--muted); line-height: 1.4; }
 .skill-pick.carry .sp-desc { flex: 1 1 100%; margin: 0; }
 @media (orientation: landscape) and (max-height: 500px) {
   .skill-pick { margin-top: 3px; padding: 2px 6px; }
   .skill-pick label { gap: 6px; }
   .sp-k { font-size: 9px; }
-  .skill-select { padding: 0 4px; font-size: 10px; }
+  .skill-select, .skill-select2 { padding: 0 4px; font-size: 10px; }
   .sp-desc { display: none; }
 }
 
@@ -2657,6 +2663,10 @@ body:has(#screen-title.active) .topbar { background: none; }
 .arc-scout .scout-note { margin: 4px 0 0; font-size: .75rem; color: var(--muted); }
 .pick-sort { font-size: .82rem; }
 @media (max-width: 700px) { .arc-scout { grid-template-columns: 1fr; } }
+/* v1.9.3:敵のステータス確認の能力値のバーの長さをそろえる(属性の札を外したので、2列とも同じ幅) */
+.arc-scout .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.arc-scout .stat { grid-template-columns: 3em minmax(0, 1fr) 2em; }
+.arc-scout .scout-form-row { display: flex; justify-content: flex-end; margin-top: 6px; }
 /* v1.8.6:データ集の「アップデート」 */
 .upd-latest { background: rgba(9, 13, 28, .55); border: 1px solid var(--gold); border-radius: 10px; padding: 10px 14px; }
 .upd-ver { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
@@ -2750,3 +2760,20 @@ body:has(#screen-title.active) .topbar { background: none; }
 .ko-res { font-size: 1.2rem; font-weight: bold; text-align: center; }
 .ko-res.win { color: var(--gold); } .ko-res.lose { color: #f28b8b; }
 @media (max-width: 700px) { .ko-teams { grid-template-columns: 1fr; } .ko-teams > .tn-v { justify-self: center; } }
+
+/* v1.9.3:能力値 ⇔ 成長率 のスイッチ(アーケードの準備・スマホの能力値パネル) */
+.side-switches { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.growth-grid .stat-bar i { background: linear-gradient(90deg, #3aa86a, #8fe0a8); }
+.pk-growth .pk-bar i { background: linear-gradient(90deg, #3aa86a, #8fe0a8); }
+.pk-badges .growth-switch { margin-left: auto; }
+.skill-pick.two .sp-2 { margin-top: 6px; }
+/* v1.9.3:×2 を数字の左に置いたとき(戦闘予測の右側)。×4 は緑 */
+.x2.x2-l { margin-left: 0; margin-right: 6px; }
+.x2.x4, .mini-fc b.x2.x4 { color: #5fe08a; }
+.x2.x4 i { text-shadow: 0 0 6px rgba(95, 224, 138, .6); }
+.battle-result.log-peek { border: none; background: none; box-shadow: none; }
+/* v1.9.3:先攻・後攻の札は、アニメの絵の左半分・右半分のまん中に。字も札のまん中に(字の間隔の分を左にも) */
+.arena .ba-turn { text-indent: .3em; }
+.arena .ba-turn.centered { translate: -50% 0; }
+.side-switches .form-switch, .side-switches .form-switch span { white-space: nowrap; }
+.skill-pick .sp-2 { display: flex; align-items: center; gap: 8px; }

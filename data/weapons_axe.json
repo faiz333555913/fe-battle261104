@@ -351,6 +351,28 @@
       "stars": 2
     },
     {
+      "name": "ぶちかましの斧",
+      "weaponLv": null,
+      "price": null,
+      "might": 8,
+      "hit": 80,
+      "weight": 8,
+      "uses": null,
+      "crit": 0,
+      "range": [
+        1,
+        1
+      ],
+      "weaponExp": null,
+      "effect": "スキル『ぶちかまし』が付く(武器スキル)",
+      "desc": "スキル『ぶちかまし』付き",
+      "exclusive": false,
+      "custom": true,
+      "weaponSkill": "ぶちかまし",
+      "note": "v1.9.3追加(ガトー指示)。数値はほかのスキル付きの武器(祈り・回復の斧)と同じ。錬成の対象",
+      "stars": 2
+    },
+    {
       "name": "ウルヴァン",
       "weaponLv": "S",
       "price": null,

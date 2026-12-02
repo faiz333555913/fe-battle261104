@@ -369,7 +369,7 @@ function draw() {
     R(p.x, p.y, p.size, p.size, p.colors[k]);
   }
   camX = 0; camY = 0;
-  if (!cut) for (const u of Object.values(units)) drawBonus(u); // v1.8.3:補正の表示
+  if (!cut) for (const u of Object.values(units)) { drawAilments(u); drawBonus(u); } // v1.8.3:補正の表示 / v1.9.3:状態異常のマーク
   if (cut) drawCutIn();
   drawHUD();
   for (const t of texts) {
@@ -443,7 +443,7 @@ function panel(u, x0) {
   txt(u.name, x0 + 6, 132, 8, '#ffffff', 'left', 84);
   elemChips(u, x0, 132); // v1.8.4
   txt(`${u.cls}／${u.wpn}`, x0 + 6, 142, 6, '#b8c4ff', 'left', 84);
-  if (u.skills && u.skills.length) txt(u.skills.join('・'), x0 + 6, 151, 6, '#ffe08a', 'left', 116);
+  const two = skillRows(u, x0); // v1.9.3:スキルが多いときは ATK・HIT・CRT の列にはみ出さないように(小さく・2行に)
   const hy = 170;
   txt('HP', x0 + 6, hy, 7, '#f0d060');
   const pop = u.hpPop > 0 ? u.hpPop : 0, red = (u.hpRed || 0) / 16;
@@ -471,8 +471,31 @@ function panel(u, x0) {
     if (i === 0 && u.st.eff) effText(String(v), x0 + 123, 133, 6);
     else txt(String(v), x0 + 123, 133 + i * 11, 6, '#ffffff', 'right');
   });
-  if (u.st.times > 1) txt(`×${u.st.times}`, x0 + 93, 133, 6, '#ffd040', 'right');
-  gaugeBar(u, x0); // v1.8.3
+  if (u.st.times > 1) txt(`×${u.st.times}`, x0 + 93, 133, 6, u.st.times >= 4 ? '#60e890' : '#ffd040', 'right'); // v1.9.3:×4 は緑
+  gaugeBar(u, x0, two); // v1.8.3
+}
+// v1.9.3:パネルのスキルの行。左の欄(幅86ドット。右は ATK・HIT・CRT の列)に収める。
+//   1行に入るならそのまま → 字を小さくして1行 → 小さい字で2行(左右の長さがそろうように分ける)。2行なら true
+const SKILL_W = 86;
+function textW(str, size) {
+  ctx.font = `bold ${size * S}px "Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif`;
+  return ctx.measureText(str).width / S;
+}
+function skillRows(u, x0) {
+  const list = u.skills || [];
+  if (!list.length) return false;
+  const one = list.join('・'), col = '#ffe08a';
+  if (textW(one, 6) <= SKILL_W) { txt(one, x0 + 6, 151, 6, col); return false; }
+  if (textW(one, 5) <= SKILL_W) { txt(one, x0 + 6, 150, 5, col); return false; }
+  if (list.length === 1) { txt(one, x0 + 6, 150, 5, col, 'left', SKILL_W); return false; }
+  let best = 1, bestW = Infinity;
+  for (let k = 1; k < list.length; k++) {
+    const w = Math.max(textW(list.slice(0, k).join('・'), 5), textW(list.slice(k).join('・'), 5));
+    if (w < bestW) { bestW = w; best = k; }
+  }
+  txt(list.slice(0, best).join('・'), x0 + 6, 148, 5, col, 'left', SKILL_W);
+  txt(list.slice(best).join('・'), x0 + 6, 154, 5, col, 'left', SKILL_W);
+  return true;
 }
 // v1.8.4:特効の ATK の数字。上が白っぽく下が濃い緑のグラデーション(つや)+ 緑の光
 function effText(str, x, y, size) {
@@ -498,6 +521,11 @@ function elemChips(u, x0, y) {
     R(x + 1, y - 7, 7, 9, bg); R(x, y - 6, 9, 7, bg);
     // v1.8.5:字が札の下にずれていた(下ぞろえで書いていた)。札のまん中に字のまん中をそろえる
     elemTxt(e, x + 4.5, y - 2.5, fg);
+    // v1.9.3:属性の補正が無効のときは、札を暗くして赤い斜線
+    if (u.elemOff) {
+      ctx.save(); ctx.globalAlpha = 0.55; R(x, y - 7, 9, 9, '#05060f'); ctx.restore();
+      for (let k = 0; k < 9; k++) R(x + k, y + 1 - k, 1, 1, '#ff5a4a');
+    }
     x += 11;
   }
 }
@@ -516,10 +544,10 @@ function elemTxt(str, cx, cy, color) {
 function drawHUD() { panel(units.s, 0); panel(units.a, 128); }
 // v1.8.3:化身ゲージ(ラグズだけ)。スキルの行とHPの行のあいだに、20目盛りのバー。
 //   たまっていく間は橙、化身中は赤(化身中はだんだん減る)。いっぱいのときは少し光る
-function gaugeBar(u, x0) {
+function gaugeBar(u, x0, low = false) {
   const g = u.gauge;
   if (!g) return;
-  const y = 154, n = Math.max(1, g.max || 20), v = Math.max(0, Math.min(n, g.v));
+  const y = low ? 157 : 154, n = Math.max(1, g.max || 20), v = Math.max(0, Math.min(n, g.v)); // v1.9.3:スキルが2行のときは3ドット下へ
   txt(g.on ? '化身中' : '化身', x0 + 6, y + 4, 5, g.on ? '#ff9a80' : '#ffc870');
   const bx = x0 + (g.on ? 26 : 20), full = v >= n && !g.on && (T % 20) < 10;
   for (let i = 0; i < n; i++) {
@@ -527,6 +555,32 @@ function gaugeBar(u, x0) {
     const c3 = on ? (g.on ? ['#ffd0c0', '#ff6a48', '#b83020'] : full ? ['#ffffff', '#fff0a0', '#ffc040'] : ['#fff0b0', '#ffb030', '#c07010']) : ['#2e2826', '#3a2a28', '#3a2a28'];
     for (let k = 0; k < 3; k++) R(bx + i * 3, y + k, 2, 1, c3[k]);
   }
+}
+// v1.9.3:状態異常をマークで表示(ガトー指示)。かかっているあいだ、キャラの頭の上に色つきの小さな札を並べる
+//   毒(ポイズン)=紫、炎(燃焼)=橙、眠(睡眠)=青、麻(麻痺)=黄、混(混乱)=桃、沈(沈黙)=灰
+const AIL_MARK = {
+  ポイズン: ['毒', '#8a3cc8', '#e8c8ff'], 毒: ['毒', '#8a3cc8', '#e8c8ff'], 燃焼: ['炎', '#e0601c', '#ffe0b0'],
+  睡眠: ['眠', '#3a62d0', '#d0e0ff'], 麻痺: ['麻', '#c8a010', '#fff6b0'], 混乱: ['混', '#d04a90', '#ffd0ea'], 沈黙: ['沈', '#5a6070', '#e0e4ec'],
+};
+function ailmentMarks(list) {
+  return (list || []).map((n) => AIL_MARK[n] || [String(n).slice(0, 1), '#5a6070', '#ffffff']);
+}
+function drawAilments(u) {
+  const ms = ailmentMarks(u.ail);
+  if (!ms.length || u.alpha <= 0 || u.bonusTag) return;
+  const n = ms.length, w = 9, gap = 2, tw = n * w + (n - 1) * gap;
+  const bob = Math.round(Math.sin(T / 12));
+  const y = Math.max(2, FLOOR + u.dy - bodyBox(u).h - 12 + bob);
+  let x = Math.round(u.x - tw / 2);
+  ctx.save(); ctx.globalAlpha = Math.min(1, u.alpha);
+  for (const [k, bg, hi] of ms) {
+    R(x + 1, y - 1, w - 2, 1, '#0a0a18'); R(x + 1, y + w, w - 2, 1, '#0a0a18'); R(x - 1, y + 1, 1, w - 2, '#0a0a18'); R(x + w, y + 1, 1, w - 2, '#0a0a18');
+    R(x, y, 1, 1, '#0a0a18'); R(x + w - 1, y, 1, 1, '#0a0a18'); R(x, y + w - 1, 1, 1, '#0a0a18'); R(x + w - 1, y + w - 1, 1, 1, '#0a0a18');
+    R(x + 1, y, w - 2, w, bg); R(x, y + 1, w, w - 2, bg); R(x + 1, y, w - 2, 1, hi);
+    elemTxt(k, x + w / 2, y + w / 2 + 0.5, '#ffffff');
+    x += w + gap;
+  }
+  ctx.restore();
 }
 // v1.8.3:戦う前に、キャラの頭の上へ補正(攻撃+3 など)を約1.5秒。だんだん透明になって消える(時間で消える。アニメは止めない)
 // v1.8.4:1.5秒 → 3秒(1.5秒延長。ガトー指示)。消え始めるまでも長く
@@ -3620,20 +3674,26 @@ function setGauge(side, g) {
 }
 // v1.8.3:補正を頭の上に出す。list:[{ label:'攻撃', v:3 }, ...](0 は出さない)
 // v1.8.4:elems(属性)があれば、1行目に「炎属性」(属性の色)。補正がなくても属性は出す
-function bonusTag(side, list, elems) {
+// v1.9.3:off(属性の補正が無効のとき、その理由)があれば「炎属性 無効(相性)」を灰色で
+function bonusTag(side, list, elems, off) {
   if (!sideReady() || fast) return;
   const items = (list || []).filter((x) => x.v).map((x) => ({ text: `${x.label}${x.v > 0 ? '+' : ''}${x.v}`, v: x.v }));
   const el = (elems || []).filter((e) => ELEM_COL[e]);
   if (!items.length && !el.length) return;
-  const lines = el.length ? [[{ text: el.join('+') + '属性', v: 0, col: ELEM_COL[el[0]][0] === '#4b2a6e' ? '#c8a0ff' : ELEM_COL[el[0]][0] === '#f3edd0' ? '#fff6c8' : ELEM_COL[el[0]][0] }]] : [];
+  const elCol = el.length ? (ELEM_COL[el[0]][0] === '#4b2a6e' ? '#c8a0ff' : ELEM_COL[el[0]][0] === '#f3edd0' ? '#fff6c8' : ELEM_COL[el[0]][0]) : null;
+  const lines = el.length ? [off ? [{ text: el.join('+') + '属性', v: 0, col: '#8a90a8' }, { text: `無効(${off})`, v: 0, col: '#ff8a7a' }] : [{ text: el.join('+') + '属性', v: 0, col: elCol }]] : [];
   for (let i = 0; i < items.length; i += 2) lines.push(items.slice(i, i + 2));
   unitOf(side).bonusTag = { lines, at: Date.now() };
 }
 function glow(side, n = 40) { if (sideReady()) unitOf(side).glow = n; }
+// v1.9.3:属性の補正が無効(相性の不利・能力勝負)のとき、パネルの属性の札を暗くして斜線を引く
+function elemOff(side, on) { if (sideReady()) unitOf(side).elemOff = !!on; }
+// v1.9.3:状態異常のマーク(名前の並び。例:['ポイズン','睡眠'])。空ならマークを消す
+function setAilments(side, list) { if (sideReady()) unitOf(side).ail = (list || []).filter(Boolean); }
 
 global.BattleAnim = {
   mount, unmount, setup, setHp, setStats, setSkills, attack,
-  ougiSelf, transform, ko, hurt, heal, sleep, glow, popAt, setGauge, bonusTag,
+  ougiSelf, transform, ko, hurt, heal, sleep, glow, popAt, setGauge, bonusTag, elemOff, setAilments, ailmentMarks,
   flush, spriteFor, moveFor,
   onKo: (f) => { onKo = f || null; }, // v1.8.1:HPが0になった瞬間に呼ぶ(side)
   onGuard: (f) => { onGuard = f || null; }, // v1.8.5:大盾・翼の守護・影・キャンセルで防いだ瞬間に呼ぶ(rec)

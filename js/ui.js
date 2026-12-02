@@ -138,6 +138,16 @@
     const { stats, max: maxes } = formStats(char, opts.form || "transformed");
     // v1.8.6:opts.compare(元のキャラ)があれば、上がった能力値を緑にして上がった分を出す(エリート・手加減のあと)
     const base = opts.compare ? formStats(opts.compare, opts.form || "transformed").stats : null;
+    // v1.9.3:opts.growth = 成長率を出す(アーケードの準備・キャラ一覧のスイッチ)。バーは成長率(100%で端まで)
+    if (opts.growth && char.growth) {
+      const rowsG = DB.STAT_KEYS.map((k) => {
+        const g = char.growth[k] || 0;
+        return `<div class="stat stat-growth" data-k="${k}"><span class="stat-k">${DB.STAT_LABELS[k]}</span><span class="stat-bar"><i style="width:${Math.min(100, g)}%"></i></span><span class="stat-v">${g}%</span></div>`;
+      });
+      rowsG.push(`<div class="stat"><span class="stat-k">体格</span><span></span><span class="stat-v">―</span></div>`);
+      if (opts.element) rowsG.push(`<div class="stat stat-element"><span class="stat-k">属性</span>${elementChip(char.element, opts.foeElement)}${opts.afterElement || ""}</div>`);
+      return `<div class="stat-grid growth-grid">${rowsG.join("")}</div>`;
+    }
     const rows = DB.STAT_KEYS.map((k) => {
       const v = stats[k];
       const max = maxes ? maxes[k] : 40;
@@ -376,11 +386,22 @@
       <span class="fs-l">化身前</span><input type="checkbox" class="form-check ${cls}" ${form === "transformed" ? "checked" : ""} aria-label="化身後の能力値を表示">
       <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">化身後</span></label>`;
   }
+  // v1.9.3:能力値 ⇔ 成長率 のスイッチ
+  function growthSwitch(on, cls) {
+    return `<label class="form-switch growth-switch" data-view="${on ? "growth" : "stats"}" title="能力値と成長率を切り替える">
+      <span class="fs-l">能力値</span><input type="checkbox" class="growth-check ${cls || ""}" ${on ? "checked" : ""} aria-label="成長率を表示">
+      <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">成長率</span></label>`;
+  }
   function peekCard(char, opts = {}) {
     const laguz = char.race === "ラグズ" && !!char.statsHuman;
     const form = laguz ? opts.form || "human" : "transformed";
     const { stats, max } = formStats(char, form);
+    const growth = !!(opts.growth && char.growth); // v1.9.3
     const cell = (k, label) => {
+      if (growth) {
+        const g = k === "con" ? null : char.growth[k] || 0;
+        return `<div class="pk-stat pk-growth" data-k="${k}"><span class="pk-k">${label}</span><b class="pk-v">${g == null ? "―" : g + "%"}</b>${g == null ? '<span class="pk-bar pk-nobar"></span>' : `<span class="pk-bar"><i style="width:${Math.min(100, g)}%"></i></span>`}</div>`;
+      }
       const v = k === "con" ? char.stats.con : stats[k];
       const m = k === "con" ? 0 : max ? max[k] : 40;
       const capped = m && v >= m;
@@ -402,7 +423,7 @@
     return `<div class="pk-card" data-id="${esc(char.id || "")}">
       <div class="pk-head">${charIcon(char, "small")}
         <div class="pk-title"><div class="pk-name">${esc(char.name)}${genderMark(char)}<small class="pk-class">${esc(char.className)} ${lv}</small></div>
-          <div class="pk-badges">${moveBadge(moveTypeOf(char))}${raceChip(char)}${tribe}${elementChip(char.element)}${laguz ? formSwitch(form, opts.toggleClass || "pk-form") : ""}</div></div>
+          <div class="pk-badges">${moveBadge(moveTypeOf(char))}${raceChip(char)}${tribe}${elementChip(char.element)}${laguz && !growth ? formSwitch(form, opts.toggleClass || "pk-form") : ""}${char.growth && opts.growthToggle !== false ? growthSwitch(growth, "pk-growth-check") : ""}</div></div>
         ${opts.note ? `<span class="pk-note">${opts.note}</span>` : ""}</div>
       <div class="pk-stats">${cells}</div>
       <ul class="pk-weapons">${weapons}</ul>
@@ -410,7 +431,7 @@
   }
 
   global.UI = {
-    peekCard, formSwitch,
+    peekCard, formSwitch, growthSwitch,
     charWeapon, markBadge, classSkillChip, growthBonus,
     arcadeMark, esc, charIcon, weaponTypeLabel, formStats, weaponEffect, moveBadge, moveTypeOf, raceChip, fighterHeader, bonusText, bonusRow, elementBadge, elementText, elementChip, tagBadges, badges, genderMark,
     statGrid, statTable, triMark, weaponLine, weaponCard, weaponCards, charHeader, charCard,

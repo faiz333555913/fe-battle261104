@@ -5,6 +5,7 @@
 //     8体目からは上級職(Lv2 から)。5体目からスキルを持つ。11体目(EXTRA)は必ずイナ(赤竜)。
 //   ・ラグズは「Lv10 = ベオクの Lv20」の強さ(キャラ作成と同じ)なので、ラグズのレベル = ベオクのレベル − 10 で数える。
 //     ラグズの敵は6体目から(Lv2・Lv4)。ラグズの味方は Lv1 のまま進み、ベオクで Lv12 になるところ(6勝目)から2つずつ上がる。
+//   v1.9.3:ラグズの味方は1勝ごとに Lv+1(イナ戦までは Lv10 まで)。イナを倒すと Lv+2 と化身の石。アイテムはアーケードの開幕に選ぶ
 //   ・スキル:毎回ルーレット / 最初に2つから選んで持ち越し(勝つと、ランダムの2つか倒した敵のスキルと交換できる。
 //     10体目を倒したときだけ、交換ではなく2つ目のスキルとして追加)。
 //   ・負けてもコンティニューできる。イナ戦は3回まで。10体目を倒すと★、イナを倒すと★★。
@@ -178,6 +179,11 @@
   const LAGUZ_FROM = 6;       // ラグズの敵は6体目から
   const LAGUZ_LV_GAP = 10;    // ラグズのレベル = ベオクのレベル − 10
   const isLaguz = (c) => !!c && c.race === "ラグズ";
+  // v1.9.3:ラグズの味方のレベル(ガトー指示)。敵を倒すたびに Lv+1、イナ戦までは Lv10 で打ち止め。
+  //   イナを倒すと(EXTRA PLUS へ進むとき)Lv+2 と化身の石(ベオクの Lv+4 のかわり)
+  const LAGUZ_LV_CAP = 10;
+  const LAGUZ_INA_LV = 2;
+  const laguzUps = (level) => (level < LAGUZ_LV_CAP ? 1 : 0);
   // cleared 体倒したときの味方のレベル(ベオク:1,3,5…。ラグズ:ベオクのレベル − 10、最低1)
   const playerLevelAfter = (laguz, cleared) => (laguz ? Math.max(1, 2 * cleared + 1 - LAGUZ_LV_GAP) : 2 * cleared + 1);
 
@@ -289,7 +295,7 @@
     };
   }
 
-  // v1.6.1:漆黒の騎士(Lv20・属性 闇・エタルド)。スキル 回復・月光・エンブラの加護(女神の加護と同じ効果)
+  // v1.6.1:漆黒の騎士(Lv20・属性 闇・エタルド)。スキル 回復・月光・エンブラの加護(女神の加護と同じ効果)。v1.9.3:女神の加護に
   // 11体目はラウンド1だけ戦う(roundOne)。20体目はラスボス
   function blackKnight(stage) {
     const max = DB.classMaxOf ? DB.classMaxOf("ジェネラル(漆黒の騎士)") : null;
@@ -300,7 +306,7 @@
       name: "漆黒の騎士", gender: "男", race: "ベオク", level: MAX_LV, arcadeLv: MAX_LV, colorHex: "#3b3b4a",
       className: "ジェネラル", baseClass: "ジェネラル", moveType: "重装", element: "闇", kanjiType: "",
       growth: null, weapons: [ALONDITE], marks: {}, stats: { ...KNIGHT_STATS, con: KNIGHT_CON }, maxStats: max,
-      weapon: ALONDITE, skill: "回復", extraSkills: ["月光", "エンブラの加護"],
+      weapon: ALONDITE, skill: "回復", extraSkills: ["月光", "女神の加護"], // v1.9.3:エンブラの加護 → 女神の加護(ガトー指示)
     };
   }
   // v1.6.1:なりそこないの赤竜(19体目。v1.6.2 で名前を「なりそこない」に)。化身ゲージは20のまま(ずっと化身後)。スキルなし
@@ -525,6 +531,8 @@
       result: null,         // "clear"(イナを倒した)/"over"(イナに3回負けた)/"giveup"
       pending: [],          // これから見せるレベルアップ・スキルの選択
     };
+    // v1.9.3:ラグズ(ふつうのアーケード1対1)は、開幕にアイテムを1つ選ぶ(前は3体目を倒したとき)
+    if (mode === "normal" && isLaguz(char) && !opts.team) state.pending.push({ type: "itempick", options: ITEM_IDS.slice() });
     if (state.skillMode === "carry") {
       state.pending.push({ type: "skill", mode: "start", options: drawSkills(skillPoolFor(char), 2, [], rng).map((name) => ({ name, from: "random" })) });
     }
@@ -571,7 +579,7 @@
         // 半化身の腕輪:いつも化身。力・技・速さ・魔防-2、守備-1(化身前・化身後とも。0より下にはならない)
         for (const [k, d] of Object.entries(ITEMS.bracelet.penalty)) { c.stats[k] = Math.max(0, c.stats[k] + d); c.statsHuman[k] = Math.max(0, c.statsHuman[k] + d); }
         c.alwaysTransformed = true; c.gaugeStart = 20; c.bracelet = true;
-      } else if (state.item === "stone" && state.useStone && (state.stoneLeft || 0) > 0) {
+      } else if (state.useStone && (state.stoneLeft || 0) > 0) { // v1.9.3:イナのあとの化身の石も(アイテム欄とは別)
         c.gaugeStart = 20; c.stoneOn = true; // 化身の石:化身ゲージ20から
       }
       if (state.item === "guard") c.beorcGuard = true; // ベオクガード
@@ -585,7 +593,7 @@
     const p = state.pending[0];
     if (!p || p.type !== "itempick" || !p.options.includes(id)) return false;
     state.item = id;
-    if (id === "stone") { state.stoneLeft = ITEMS.stone.uses; state.useStone = false; }
+    if (id === "stone") { state.stoneLeft = (state.stoneLeft || 0) + ITEMS.stone.uses; state.useStone = false; }
     if (id === "bracelet") state.braceletOn = true;
     if (id === "statue") {
       const it = ITEMS.statue, before = state.stats[it.stat];
@@ -598,7 +606,7 @@
   }
   // v1.9.0:化身の石を使って試合を始めたら、残りの回数を減らす
   function consumeStone(state) {
-    if (state.item !== "stone" || !state.useStone || !(state.stoneLeft > 0)) return false;
+    if (!state.useStone || !(state.stoneLeft > 0)) return false; // v1.9.3:イナのあとの化身の石も
     state.stoneLeft--; state.useStone = false;
     return true;
   }
@@ -635,7 +643,15 @@
     // v1.9.0:イナを倒すと EXTRA PLUS へ(レベル+4・3つ目のスキル・★5の武器と交換)
     if (isPlusMode(state) && stage === EXTRA && !state.plus) {
       state.plus = true;
-      levelUps(state, saved, Math.max(0, Math.min(PLUS.LV_UP, MAX_LV - state.level)), rng, true);
+      // v1.9.3:ラグズは Lv+2 と化身の石(使える回数が増える。ほかのアイテムを持っていても別に使える)
+      const lagz = isLaguz(saved);
+      levelUps(state, saved, Math.max(0, Math.min(lagz ? LAGUZ_INA_LV : PLUS.LV_UP, MAX_LV - state.level)), rng, true);
+      if (lagz) {
+        const before = state.stoneLeft || 0;
+        state.stoneLeft = before + ITEMS.stone.uses;
+        state.useStone = false;
+        state.pending.push({ type: "boost", item: ITEMS.stone.name, stone: true, from: before, to: state.stoneLeft });
+      }
       const have = state.skills.slice();
       const third = skillPoolFor(saved, state.className).map((s) => s.name).filter((n) => !have.includes(n) && !PLUS.NO_THIRD.includes(n));
       if (state.skillMode === "carry" && third.length) state.pending.push({ type: "skill", mode: "add3", plus: true, options: third.map((name) => ({ name, from: "third" })) });
@@ -711,13 +727,13 @@
       }
     } else {
       // レベルアップの回数:ベオクは2回(Lv21 になるところはクラスチェンジ)、ラグズはベオクのレベル − 10 に追いつく分
-      const ups = isLaguz(saved) ? Math.max(0, playerLevelAfter(true, stage) - state.level) : 2;
+      // v1.9.3:ラグズは1勝ごとに1回(Lv10まで)
+      const ups = isLaguz(saved) ? laguzUps(state.level) : 2;
       for (let i = 0; i < ups; i++) {
         if (!isLaguz(saved) && !state.promoted && state.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(state.baseClass)) classChange(state);
         else levelUps(state, saved, 1, rng, true);
       }
-      // v1.9.0:ラグズは3体目を倒すと、アイテムを1つ選んで手に入れる
-      if (stage === ITEM_STAGE && isLaguz(saved) && !isTeam(state) && !state.item) state.pending.push({ type: "itempick", options: ITEM_IDS.slice() });
+      // v1.9.0:ラグズは3体目を倒すと、アイテムを1つ選んで手に入れる → v1.9.3:アーケードの開幕に(create)
       // v1.8.6:倒した敵の武器が自分でも使えるなら、持っている武器と交換して手に入れられる
       const tw = enemy && !Array.isArray(enemy) ? tradeWeaponOf(state, saved, enemy) : null;
       if (tw) state.pending.push({ type: "trade", weapon: tw, mark: (enemy.marks && enemy.marks[tw]) || null, from: enemy.name });
@@ -902,7 +918,7 @@
       const saved = savedList[k];
       const n0 = state.pending.length;
       m.pending = state.pending; // levelUps / classChange は pending に積む
-      const ups = isLaguz(saved) ? Math.max(0, playerLevelAfter(true, stage) - m.level) : 2;
+      const ups = isLaguz(saved) ? laguzUps(m.level) : 2; // v1.9.3:ラグズは1勝ごとに Lv+1(Lv10まで)
       for (let i = 0; i < ups; i++) {
         if (!isLaguz(saved) && !m.promoted && m.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(m.baseClass)) classChange(m);
         else levelUps(m, saved, 1, rng, true); // v1.8.6:最低2つ上がる
@@ -1040,7 +1056,7 @@
 
   global.Arcade = {
     STAGES, EXTRA, STAR_STAGE, PROMOTED_FROM, PROMO_BASE, SKILL_FROM, INA_TRIES, CLASS_CHANGE_LV, INA_STATS,
-    LAGUZ_FROM, LAGUZ_LV_GAP, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
+    LAGUZ_FROM, LAGUZ_LV_GAP, LAGUZ_LV_CAP, LAGUZ_INA_LV, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
     ADD_SKILL_STAGE, MAX_LV, IKE, IKE_LV1, IKE_CON, IKE_GROWTH, KNIGHT_STATS, FERAL_STATS, RAGNELL, REGAL, REGAL_STAGE, LAGUZ_SWORD, LAGUZ_SWORD_STAGE, BANDIT_STAGES, BANDIT_WEAPONS, ROBE_HP, FORGE_STAGE, FORGED_GIFTS, STAT_ITEM_STAGE, STAT_ITEMS, PRAYER_STAGE, PRAYER_SWORD, WEAPON_LIMIT, IKE_DEF_CAP, IKE_INA_DELTA, heldSwords, needsDiscard, ikeIna, bandit, ikeCanUse, isIke, stagesOf, isFinal,
     blackKnight, feral, ikeChar, savedChar, takeItem, THIRD_SKILLS, IKE_NO_ENEMY_SKILLS, NO_ENEMY_SKILLS, IKE_DEF_CAP_EARLY, ashLeft, DOPE_ITEMS, chooseDope, capOf,
     ashnard, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,

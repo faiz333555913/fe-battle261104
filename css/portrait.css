@@ -168,6 +168,7 @@
   #screen-battle .float.crit { font-size: 3.8rem; -webkit-text-stroke: 2px #b3122b; }
   /* 決着:主なボタンを金色で大きく、ほかは小さく横に並べる */
   .battle-result { left: 8px; right: 8px; transform: none; bottom: calc(8px + env(safe-area-inset-bottom)); padding: 10px 12px; }
+  .result-log-btn { font-size: 12px; padding: 4px 12px; }
   .result-text { font-size: 20px; }
   .result-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex-wrap: wrap; }
   .result-buttons .btn { font-size: 11.5px; padding: 6px 2px; white-space: nowrap; }
