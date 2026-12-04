@@ -196,7 +196,8 @@
       for (const k of DB.STAT_KEYS) if (k !== "hp") s[k] += C.lateBloomer.amount;
     }
     // v1.6.3:『手加減』。v1.6.4:技・速さ+5(HPも+5。戦いの始めに最大HPと今のHPに足す)。ほかの能力値は上がらない
-    if (hasSkill(u, enemy, "手加減")) {
+    // v1.9.4:mercyOff = バトル準備で「手加減後」のスイッチが OFF(戦闘予測も、上がる前の能力値で出す)
+    if (hasSkill(u, enemy, "手加減") && !u.mercyOff) {
       for (const k of C.mercy.stats) if (k !== "hp") s[k] += C.mercy.amount;
     }
     if (hasSkill(u, enemy, "勇将") && u.hp * 2 <= u.maxHp) {
@@ -241,9 +242,27 @@
   const ELEM_KEYS = ["attack", "hit", "avoid", "defense"];
 
   // 属性の補正(v1.4.3:『気分屋』でバイオリズムが好調なら倍)
+  // v1.9.4:オリジナルスキル『属性吸収』。開幕に発動し、相手の属性の補正を無効にして、その属性と補正を自分が得る
+  //   (属性の相性で無効になっていても吸収する)。お互いが持っているときは相殺(どちらも働かない)
+  const absorbOn = (u, enemy) => !!u && !!enemy && hasSkill(u, enemy, "属性吸収") && !hasSkill(enemy, u, "属性吸収") && elementsOf(enemy.char).length > 0;
+  // 相手に属性を吸収されている(自分の属性の補正が無効)
+  const elementDrained = (u, enemy) => absorbOn(enemy, u);
   function elemOf(u, enemy) {
-    if (elementWeak(u, enemy)) return NO_ELEM;
     if (statsDuel(u, enemy)) return NO_ELEM; // v1.6.4:『能力勝負』はお互いの属性も無効
+    if (elementDrained(u, enemy)) return NO_ELEM; // v1.9.4:属性吸収
+    const own = ownElem(u, enemy);
+    if (!absorbOn(u, enemy)) return own;
+    // 吸収した属性の補正(相性は見ない)を足す。気分屋の倍は own と同じく掛ける
+    const m = hasSkill(u, enemy, "気分屋") && u.bio && u.bio.name === "好調" ? 2 : 1;
+    const e = { ...own };
+    for (const x of elementsOf(enemy.char)) {
+      const b = DB.elementBonus[x] || NO_ELEM;
+      for (const k of ELEM_KEYS) e[k] += (b[k] || 0) * m;
+    }
+    return e;
+  }
+  function ownElem(u, enemy) {
+    if (elementWeak(u, enemy)) return NO_ELEM;
     let e = u.elem;
     // v1.7.2:属性が2つのときは、不利でないほうの属性の補正を足す
     if (u.char && u.char.element2 && enemy && enemy.char) {
@@ -294,6 +313,15 @@
 
   const clamp = (v) => Math.max(0, Math.min(100, v));
 
+  // v1.9.4:オリジナルスキル『守護方陣』。開幕に発動し、味方に地形効果(防御+1・回避+10・ラウンドの終わりにHP10%回復)。
+  //   全ての勝敗が付くまで残る(guardField)。発動前の戦闘予測にも入れる。『能力勝負』は地形効果も無効
+  const NO_FIELD = { defense: 0, avoid: 0 };
+  function fieldOf(u, enemy) {
+    if (!u || !(u.guardField || hasSkill(u, enemy, "守護方陣"))) return NO_FIELD;
+    if (statsDuel(u, enemy)) return NO_FIELD;
+    return { defense: C.guardField.defense, avoid: C.guardField.avoid };
+  }
+
   // ---- 1回の攻撃の数値(戦闘予測にも使う) ----
   function calc(att, def) {
     const a = curStats(att, def);
@@ -304,7 +332,9 @@
     // v1.9.0:アーケードのアイテム『ベオクガード』を持つラグズは、ベオクの特効を受けない
     // v1.9.3:『女神の加護』『護り手』を持つ相手には特効が効かない
     const effective = DB.isEffective(w, def.className) && !(def.char && def.char.beorcGuard && att.char && att.char.race === "ベオク") && !effGuard(def, att);
-    const eA = elemOf(att, def), eD = elemOf(def, att);
+    const eA = elemOf(att, def), eD0 = elemOf(def, att);
+    const fD = fieldOf(def, att); // v1.9.4:守護方陣(防御+1・回避+10)
+    const eD = fD.defense ? { ...eD0, defense: eD0.defense + fD.defense } : eD0;
 
     // ダメージ
     // ラグズの化身前は、爪・くちばし・ブレスの威力が0
@@ -334,7 +364,7 @@
     if (hasSkill(att, def, "狙撃")) hit *= 2;
 
     // 回避
-    let avoid = attackSpeed(def, att) * 2 + d.lck + bioD.avoid + eD.avoid + def.weapon.avoidBonus;
+    let avoid = attackSpeed(def, att) * 2 + d.lck + bioD.avoid + eD.avoid + def.weapon.avoidBonus + fD.avoid;
     if (hasSkill(def, att, "順風耳")) avoid += 20;
     avoid += classEffect(def).avoid || 0; // v1.4.5:俊足
     // v1.8.6:『恐怖』相手(恐怖をかけられた側)の回避-10。護り手・安定は下がらない
@@ -414,11 +444,12 @@
     const shadowCrit = hasSkill(enemy, u, "影") && !w.noCrit && !resistsDown(u, enemy) ? C.shadow.critDown : 0; // v1.7.4:相手の影で自分の必殺-5
     const feared = fearOn(enemy, u) && !resistsDown(u, enemy) ? 10 : 0; // v1.8.6:相手の恐怖で命中・回避・必殺-10
     const lightDown = ew.foeHitDown && !resistsDown(u, enemy) ? ew.foeHitDown : 0; // v1.8.6:相手のライト・シャインで命中-5
+    const fd = fieldOf(u, enemy); // v1.9.4:守護方陣
     return {
       attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble + (w.effBonus && DB.isEffective(w, enemy.className) ? w.effBonus : 0),
-      defense: el.defense + (ew.isMagic ? sb.res || 0 : sb.def || 0),
+      defense: el.defense + (ew.isMagic ? sb.res || 0 : sb.def || 0) + fd.defense,
       hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) - taunted - feared - lightDown,
-      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared,
+      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared + fd.avoid,
       crit: b.crit + (w.critBonus || 0) + classCrit(u) + Math.floor((sb.skl || 0) / 2) + (Math.floor(now.skl / 2) - Math.floor(form.skl / 2)) + (rageSkills(u, enemy).includes("怒り") && !w.noCrit ? 50 : 0) + tauntCrit - shadowCrit - (w.noCrit ? 0 : feared),
     };
   }
@@ -1003,6 +1034,24 @@
         const h = heal(u, Math.floor(u.maxHp * pct / 100));
         skillUp(u, name, `HPを${h}回復`, { heal: h });
       }
+      // v1.9.4:『守護方陣』の地形効果。ラウンドの終わりに最大HPの10%回復(援軍・3on3の味方も)
+      if (u.hp > 0 && u.hp < u.maxHp && fieldOf(u, other(u)).avoid) {
+        const h = heal(u, Math.floor(u.maxHp * C.guardField.healPercent / 100));
+        if (h > 0) push({ type: "skill", actor: u.side, skill: "守護方陣", field: true, heal: h, healFx: true, forecast: fc(), text: `守護方陣の地形効果!${u.name}のHPを${h}回復` });
+      }
+      // v1.9.4:『精神統一』ラウンドの終わりにHP3回復、体格以外のランダムな2つの能力値+1(戦闘中ずっと)
+      if (u.hp > 0 && hasSkill(u, other(u), "精神統一")) {
+        const keys = DB.STAT_KEYS.slice(), got = [];
+        while (got.length < C.focus.stats && keys.length) got.push(keys.splice(rng.int(0, keys.length - 1), 1)[0]);
+        u.buff = u.buff || {};
+        for (const k of got) {
+          if (k === "hp") { u.maxHp += C.focus.amount; u.hp += C.focus.amount; }
+          else u.buff[k] = (u.buff[k] || 0) + C.focus.amount;
+        }
+        const h = heal(u, C.focus.heal);
+        const up = got.map((k) => `${DB.STAT_LABELS[k]}+${C.focus.amount}`).join("・");
+        skillUp(u, "精神統一", `${h ? `HPを${h}回復、` : ""}${up}`, { heal: h, buffText: up, forecast: fc() });
+      }
     };
     // v1.7.5:状態異常(ポイズン・燃焼)のダメージ。ラウンドの終わりに受ける(前はラウンドの始め)
     const slipDamage = (u) => {
@@ -1049,6 +1098,21 @@
       // v1.6.3:『援軍』開幕にペガサスナイト(5%でファルコンナイト)が参戦し、代わりに戦う
       // v1.7.4:3on3(oneRound)は、はじめて出たラウンドに参戦し、倒れるまで次のラウンドも代わりに戦う
       if (opts.oneRound) for (const u of [first, second]) bringAlly(u);
+      // v1.9.4:開幕に発動するオリジナルスキル。優先度の高い順(守護方陣+2 → 属性吸収+1 → 援軍・エリートなど)
+      if (round === 1 || opts.oneRound || opts.newPair) {
+        for (const u of [first, second]) {
+          if (dead() || u.guardField || !hasSkill(u, other(u), "守護方陣")) continue;
+          u.guardField = true;
+          for (const o of bench[u.side] || []) o.guardField = true; // 3on3の味方にも(全ての勝敗が付くまで)
+          skillUp(u, "守護方陣", `味方に地形効果(防御+${C.guardField.defense}・回避+${C.guardField.avoid}・ラウンドの終わりにHP${C.guardField.healPercent}%回復)`, { forecast: fc() });
+        }
+        for (const u of [first, second]) {
+          const foe = other(u);
+          if (dead() || !absorbOn(u, foe) || u.absorbFoe === foe.char) continue;
+          u.absorbFoe = foe.char;
+          skillUp(u, "属性吸収", `${foe.name}の${elementsOf(foe.char).join("・")}属性を吸収!`, { target: foe.side, forecast: fc() });
+        }
+      }
       if (round === 1 || opts.oneRound) {
         for (const u of [first, second]) {
           if (u.returnTo || !hasSkill(u, other(u), "援軍") || u.reinforced) continue;
@@ -1348,5 +1412,5 @@
     return { events, winner };
   }
 
-  global.Battle = { chikuwaNext, weaponCategoriesOf, skillRateBonus, fearOn, foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
+  global.Battle = { fieldOf, elementDrained, absorbOn, chikuwaNext, weaponCategoriesOf, skillRateBonus, fearOn, foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
 })(window);

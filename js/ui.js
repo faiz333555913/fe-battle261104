@@ -313,7 +313,7 @@
           <div class="char-meta">属性 <b>${esc(char.element)}</b>(${esc(elementText(char.element))})/ 漢字「${esc(i.kanji)}」<b>${esc(char.kanjiType)}</b> / 色 <b>${esc(i.color)}</b> / ${esc(birthText(i.birthdate))}</div>
         </div>
       </div>
-      ${sw}${opts.lv1 && sw ? `<p class="lv1-note muted">レベル1のときの能力値(職業の基本値+個人差)。成長率はそのまま</p>` : ""}
+      ${sw}${/* v1.9.4:Lv1(基礎値)のときの説明文は削除(ガトー指示) */ ""}
       ${statTable(char, { lv1: !!(opts.lv1 && sw) })}
       ${weaponCards(char)}
       ${footer}
@@ -423,7 +423,9 @@
     return `<div class="pk-card" data-id="${esc(char.id || "")}">
       <div class="pk-head">${charIcon(char, "small")}
         <div class="pk-title"><div class="pk-name">${esc(char.name)}${genderMark(char)}<small class="pk-class">${esc(char.className)} ${lv}</small></div>
-          <div class="pk-badges">${moveBadge(moveTypeOf(char))}${raceChip(char)}${tribe}${elementChip(char.element)}${laguz && !growth ? formSwitch(form, opts.toggleClass || "pk-form") : ""}${char.growth && opts.growthToggle !== false ? growthSwitch(growth, "pk-growth-check") : ""}</div></div>
+          <div class="pk-badges">${moveBadge(moveTypeOf(char))}${raceChip(char)}${tribe}${elementChip(char.element)}</div>
+          ${/* v1.9.4:スイッチは札の下の行にいつも置く(札が折り返すかどうかで位置が変わらないように。ガトー指示) */ ""}
+          <div class="pk-switches">${laguz && !growth ? formSwitch(form, opts.toggleClass || "pk-form") : ""}${char.growth && opts.growthToggle !== false ? growthSwitch(growth, "pk-growth-check") : ""}</div></div>
         ${opts.note ? `<span class="pk-note">${opts.note}</span>` : ""}</div>
       <div class="pk-stats">${cells}</div>
       <ul class="pk-weapons">${weapons}</ul>

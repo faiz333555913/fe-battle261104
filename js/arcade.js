@@ -64,7 +64,8 @@
   // v1.9.0:アイテム欄(ふつうのアーケード1対1・ラグズ)。3体目を倒すと4つから1つ選んで手に入れる
   const ITEM_STAGE = 3;
   const ITEMS = {
-    stone: { name: "化身の石", desc: "使うと、その試合は化身ゲージ20(化身した状態)から始まる。アーケードを通して2回まで", uses: 2 },
+    // v1.9.4:使える回数 2 → 3(ガトー指示)
+    stone: { name: "化身の石", desc: "使うと、その試合は化身ゲージ20(化身した状態)から始まる。アーケードを通して3回まで", uses: 3 },
     bracelet: { name: "半化身の腕輪", desc: "装備すると、いつも化身した状態になる(着けたり外したりできる)。装備中は力・技・速さ・魔防-2、守備-1",
       penalty: { str: -2, skl: -2, spd: -2, res: -2, def: -1 } },
     guard: { name: "ベオクガード", desc: "ベオクから受ける、ラグズに特効の武器の特効が無効になる" },
@@ -183,6 +184,8 @@
   //   イナを倒すと(EXTRA PLUS へ進むとき)Lv+2 と化身の石(ベオクの Lv+4 のかわり)
   const LAGUZ_LV_CAP = 10;
   const LAGUZ_INA_LV = 2;
+  // v1.9.4:ラグズは9体目を倒すと、エナジーの雫(力+2)と化身の石(使える回数+3)を手に入れる(イナのあとの化身の石は廃止。ガトー指示)
+  const LAGUZ_GIFT_STAGE = 9;
   const laguzUps = (level) => (level < LAGUZ_LV_CAP ? 1 : 0);
   // cleared 体倒したときの味方のレベル(ベオク:1,3,5…。ラグズ:ベオクのレベル − 10、最低1)
   const playerLevelAfter = (laguz, cleared) => (laguz ? Math.max(1, 2 * cleared + 1 - LAGUZ_LV_GAP) : 2 * cleared + 1);
@@ -643,15 +646,9 @@
     // v1.9.0:イナを倒すと EXTRA PLUS へ(レベル+4・3つ目のスキル・★5の武器と交換)
     if (isPlusMode(state) && stage === EXTRA && !state.plus) {
       state.plus = true;
-      // v1.9.3:ラグズは Lv+2 と化身の石(使える回数が増える。ほかのアイテムを持っていても別に使える)
+      // v1.9.3:ラグズは Lv+2(v1.9.4:化身の石は9体目を倒したときに変更)
       const lagz = isLaguz(saved);
       levelUps(state, saved, Math.max(0, Math.min(lagz ? LAGUZ_INA_LV : PLUS.LV_UP, MAX_LV - state.level)), rng, true);
-      if (lagz) {
-        const before = state.stoneLeft || 0;
-        state.stoneLeft = before + ITEMS.stone.uses;
-        state.useStone = false;
-        state.pending.push({ type: "boost", item: ITEMS.stone.name, stone: true, from: before, to: state.stoneLeft });
-      }
       const have = state.skills.slice();
       const third = skillPoolFor(saved, state.className).map((s) => s.name).filter((n) => !have.includes(n) && !PLUS.NO_THIRD.includes(n));
       if (state.skillMode === "carry" && third.length) state.pending.push({ type: "skill", mode: "add3", plus: true, options: third.map((name) => ({ name, from: "third" })) });
@@ -735,6 +732,16 @@
       }
       // v1.9.0:ラグズは3体目を倒すと、アイテムを1つ選んで手に入れる → v1.9.3:アーケードの開幕に(create)
       // v1.8.6:倒した敵の武器が自分でも使えるなら、持っている武器と交換して手に入れられる
+      // v1.9.4:ラグズは9体目を倒すと、エナジーの雫(力+2)と化身の石(使える回数+3。ほかのアイテムを持っていても別に使える)
+      if (isLaguz(saved) && stage === LAGUZ_GIFT_STAGE && !isTeam(state)) {
+        const it = STAT_ITEMS[0], before = state.stats[it.stat];
+        state.stats[it.stat] = Math.min(before + it.n, (capOf(state) || {})[it.stat] || 99);
+        state.pending.push({ type: "boost", item: it.item, stat: it.stat, from: before, to: state.stats[it.stat] });
+        const s0 = state.stoneLeft || 0;
+        state.stoneLeft = s0 + ITEMS.stone.uses;
+        state.useStone = false;
+        state.pending.push({ type: "boost", item: ITEMS.stone.name, stone: true, from: s0, to: state.stoneLeft });
+      }
       const tw = enemy && !Array.isArray(enemy) ? tradeWeaponOf(state, saved, enemy) : null;
       if (tw) state.pending.push({ type: "trade", weapon: tw, mark: (enemy.marks && enemy.marks[tw]) || null, from: enemy.name });
     }
@@ -1056,7 +1063,7 @@
 
   global.Arcade = {
     STAGES, EXTRA, STAR_STAGE, PROMOTED_FROM, PROMO_BASE, SKILL_FROM, INA_TRIES, CLASS_CHANGE_LV, INA_STATS,
-    LAGUZ_FROM, LAGUZ_LV_GAP, LAGUZ_LV_CAP, LAGUZ_INA_LV, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
+    LAGUZ_FROM, LAGUZ_LV_GAP, LAGUZ_LV_CAP, LAGUZ_INA_LV, LAGUZ_GIFT_STAGE, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
     ADD_SKILL_STAGE, MAX_LV, IKE, IKE_LV1, IKE_CON, IKE_GROWTH, KNIGHT_STATS, FERAL_STATS, RAGNELL, REGAL, REGAL_STAGE, LAGUZ_SWORD, LAGUZ_SWORD_STAGE, BANDIT_STAGES, BANDIT_WEAPONS, ROBE_HP, FORGE_STAGE, FORGED_GIFTS, STAT_ITEM_STAGE, STAT_ITEMS, PRAYER_STAGE, PRAYER_SWORD, WEAPON_LIMIT, IKE_DEF_CAP, IKE_INA_DELTA, heldSwords, needsDiscard, ikeIna, bandit, ikeCanUse, isIke, stagesOf, isFinal,
     blackKnight, feral, ikeChar, savedChar, takeItem, THIRD_SKILLS, IKE_NO_ENEMY_SKILLS, NO_ENEMY_SKILLS, IKE_DEF_CAP_EARLY, ashLeft, DOPE_ITEMS, chooseDope, capOf,
     ashnard, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,

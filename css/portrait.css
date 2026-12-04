@@ -374,3 +374,21 @@
 .skill-pick:not(.carry):has(.skill-chip) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .skill-pick:not(.carry):has(.skill-chip) label { flex: 1 1 auto; min-width: 0; }
 .skill-pick:not(.carry):has(.skill-chip) .sp-desc { flex: 1 1 100%; margin: 0; }
+
+/* v1.9.4:スマホ縦の能力値パネル(キャラ一覧・アーケードの準備など)
+   ・名前の右の「選択中・始まりのLv1」で札の行がせまくならないように、札とスイッチは名前の下に横いっぱい(札が折り返してスイッチの位置が変わっていた)
+   ・成長率の「68%」がバーにはみ出していたので、数字の幅を広げる */
+@media (orientation: portrait) and (max-width: 600px) {
+  .pk-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; align-items: center; }
+  .pk-head > .char-icon { grid-column: 1; grid-row: 1 / span 3; align-self: center; }
+  .pk-title { display: contents; }
+  .pk-name { grid-column: 2; grid-row: 1; }
+  .pk-note { grid-column: 3; grid-row: 1; }
+  .pk-badges { grid-column: 2 / 4; grid-row: 2; flex-wrap: nowrap; margin-top: 0; min-width: 0; }
+  .pk-badges .element-chip { min-width: 0; white-space: nowrap; }
+  .pk-switches { grid-column: 2 / 4; grid-row: 3; display: flex; align-items: center; gap: 3px 8px; min-height: 0; }
+  .pk-switches:empty { display: none; }
+  .pk-switches .form-switch, .pk-switches .growth-switch { margin-left: 0; font-size: 10px; gap: 3px; }
+  .pk-stat.pk-growth { grid-template-columns: 2.6em 2.8em minmax(0, 1fr); }
+}
+

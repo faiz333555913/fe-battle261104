@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=1.9.3">
+<link rel="stylesheet" href="css/style.css?v=1.9.4">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.3">
-<link rel="stylesheet" href="css/portrait.css?v=1.9.3">
+<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.4">
+<link rel="stylesheet" href="css/portrait.css?v=1.9.4">
 </head>
 <body>
 
@@ -45,7 +45,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v1.9.3</p>
+          <p class="version">v1.9.4</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -267,7 +267,7 @@
           <h3>アーケード</h3>
           <ul class="howto-ul">
             <li>キャラを1人選んで、<b>11連戦</b>を勝ち抜くモードです。敵はランダムに生まれたキャラです(キャラ一覧には入りません)。</li>
-            <li>自分のキャラは<b>Lv1</b>から始まり、敵を倒すたびにレベルが2つ上がります(ラグズはもともと強いので、1勝ごとに1つずつ上がり、イナ戦まではLv10までです。イナを倒すとLv+2と化身の石。アイテムはアーケードの始まりに1つ選びます)。<b>Lv21</b>になるところで上級職にクラスチェンジします。</li>
+            <li>自分のキャラは<b>Lv1</b>から始まり、敵を倒すたびにレベルが2つ上がります(ラグズはもともと強いので、1勝ごとに1つずつ上がり、イナ戦まではLv10までです。9体目を倒すとエナジーの雫(力+2)と化身の石、イナを倒すとLv+2。アイテムはアーケードの始まりに1つ選びます)。<b>Lv21</b>になるところで上級職にクラスチェンジします。</li>
             <li>敵はLv2から2つずつ強くなり、5体目からスキルを使い、8体目からは上級職です。11体目(<b>EXTRA</b>)は赤竜の<b>イナ</b>(回復・祈り・地の祝福)。</li>
             <li>スキルは最初に2つから1つを選び、勝つたびに「ランダムの2つ」か「倒した敵のスキル」と交換できます(交換しなくてもよい)。<b>9体目</b>を倒すと<b>2つ目のスキル</b>を追加でき、10体目からは1つ目・2つ目の<b>どちらと交換するか</b>を選べます。</li>
             <li>アーケードでは、先攻・後攻を<b>選ぶ権利</b>をルーレットで決めます。権利をもらったら、先攻か後攻を自分で選べます。</li>
@@ -363,6 +363,8 @@
           <button type="button" class="data-tab" data-tab="class">職業</button>
           <button type="button" class="data-tab" data-tab="laguz">ラグズ</button>
           <button type="button" class="data-tab" data-tab="element">属性</button>
+          <!-- v1.9.4:計算式(ダメージ・命中・必殺・攻速など) -->
+          <button type="button" class="data-tab" data-tab="formula">計算式</button>
           <button type="button" class="data-tab" data-tab="update">アップデート</button>
         </nav>
         <div class="panel data-filter" id="data-filter"></div>
@@ -501,6 +503,8 @@
     <section id="screen-arcade" class="screen">
       <h2 class="screen-title">アーケード</h2>
       <p class="tour-rule muted" id="arc-rule"></p>
+      <!-- v1.9.4:敵の一覧(1〜20体目)は ↑ のボタンで閉じたり開いたりできる -->
+      <button type="button" class="arc-ladder-btn" id="arc-ladder-btn" aria-expanded="true" aria-controls="arc-ladder"><span>敵の一覧</span><small id="arc-ladder-now"></small><i aria-hidden="true">↑</i></button>
       <ol class="arc-ladder" id="arc-ladder"></ol>
       <div class="tour-next panel" id="arc-main"></div>
       <div class="panel arc-me" id="arc-me"></div>
@@ -683,23 +687,23 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=1.9.3"></script>
-  <script src="js/config.js?v=1.9.3"></script>
-  <script src="js/rng.js?v=1.9.3"></script>
-  <script src="js/gamedb.js?v=1.9.3"></script>
-  <script src="js/generator.js?v=1.9.3"></script>
-  <script src="js/randomchar.js?v=1.9.3"></script>
-  <script src="js/battle.js?v=1.9.3"></script>
-  <script src="js/tournament.js?v=1.9.3"></script>
-  <script src="js/arcade.js?v=1.9.3"></script>
-  <script src="js/teambattle.js?v=1.9.3"></script>
-  <script src="js/knockout.js?v=1.9.3"></script>
-  <script src="js/storage.js?v=1.9.3"></script>
-  <script src="js/ui.js?v=1.9.3"></script>
-  <script src="js/updates.js?v=1.9.3"></script>
+  <script src="js/gamedata.js?v=1.9.4"></script>
+  <script src="js/config.js?v=1.9.4"></script>
+  <script src="js/rng.js?v=1.9.4"></script>
+  <script src="js/gamedb.js?v=1.9.4"></script>
+  <script src="js/generator.js?v=1.9.4"></script>
+  <script src="js/randomchar.js?v=1.9.4"></script>
+  <script src="js/battle.js?v=1.9.4"></script>
+  <script src="js/tournament.js?v=1.9.4"></script>
+  <script src="js/arcade.js?v=1.9.4"></script>
+  <script src="js/teambattle.js?v=1.9.4"></script>
+  <script src="js/knockout.js?v=1.9.4"></script>
+  <script src="js/storage.js?v=1.9.4"></script>
+  <script src="js/ui.js?v=1.9.4"></script>
+  <script src="js/updates.js?v=1.9.4"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=1.9.3"></script>
-  <script src="js/battleanim.js?v=1.9.3"></script>
-  <script src="js/main.js?v=1.9.3"></script>
+  <script src="js/battleanim_sprites.js?v=1.9.4"></script>
+  <script src="js/battleanim.js?v=1.9.4"></script>
+  <script src="js/main.js?v=1.9.4"></script>
 </body>
 </html>

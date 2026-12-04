@@ -1135,7 +1135,7 @@ button, .btn, .choice, .link-btn { touch-action: manipulation; -webkit-tap-highl
   .gauge-bar { height: 6px; }
   #screen-battle .fighter-row { min-height: 0; }
   .fighter-row .skill-chip { font-size: 11px; padding: 1px 8px; }
-  .skill-chip.weapon-skill { padding-right: 24px; }
+  /* v1.9.4:武器スキルの札の右の余白(24px)は削除。縦向きにも写されて、文字が左に寄っていた(下の 10px にそろえる) */
   .skill-tag { font-size: 7px; top: -5px; }
   #screen-battle .skill-desc { min-height: 0; margin: -2px 0 0; font-size: 10px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #screen-battle .skill-desc br { display: none; }
@@ -1419,7 +1419,7 @@ body:has(#screen-title.active) .title-bg { opacity: 1; }
   .turn-tag { top: -9px; padding: 1px 12px; font-size: 10px; }
   .fx-match { font-size: 1.6rem; padding: 4px 0; }
   .w-mark { font-size: 8px; padding: 0 3px; margin-left: 3px; }
-  .skill-chip.class-skill { padding-right: 24px; }
+  /* v1.9.4:兵種スキルの札の右の余白(24px)は削除(縦向きで文字が左に寄っていた) */
 }
 /* 戦闘予測の「補正」:字間の分だけ左に寄って見えないように */
 .fc-section { text-indent: .1em; }
@@ -2777,3 +2777,25 @@ body:has(#screen-title.active) .topbar { background: none; }
 .arena .ba-turn.centered { translate: -50% 0; }
 .side-switches .form-switch, .side-switches .form-switch span { white-space: nowrap; }
 .skill-pick .sp-2 { display: flex; align-items: center; gap: 8px; }
+
+/* =================== v1.9.4 =================== */
+/* アーケード:敵の一覧(1〜20体目)を ↑ のボタンで閉じたり開いたり */
+.arc-ladder-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0 0 8px; padding: 5px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: rgba(15, 21, 40, .6); color: var(--gold); font: inherit; font-size: .85rem; font-weight: bold; line-height: 1.3; cursor: pointer; }
+.arc-ladder-btn small { color: var(--muted); font-weight: normal; }
+.arc-ladder-btn small:empty { display: none; }
+.arc-ladder-btn i { font-style: normal; font-size: .95rem; transition: transform .3s ease; }
+.arc-ladder-btn.closed i { transform: rotate(180deg); }
+.arc-ladder-btn:hover { border-color: var(--gold-soft); }
+.arc-ladder[hidden] { display: none; }
+/* 「本当にあきらめる?(もう一度押す)」はボタンからはみ出さないように2行に */
+#btn-arc-giveup small { display: block; font-size: .78em; font-weight: normal; line-height: 1.2; }
+#btn-arc-giveup { white-space: normal; line-height: 1.25; flex-direction: column; align-items: center; justify-content: center; }
+#btn-arc-giveup small { white-space: nowrap; }
+/* データ集「計算式」 */
+.fm-h { margin: 14px 0 6px; color: var(--gold); font-size: .95rem; }
+.fm-table th { white-space: nowrap; color: var(--gold-soft, var(--gold)); font-weight: bold; width: 1%; }
+.fm-table td { white-space: normal; }
+.fm-table .fm-v { display: block; color: #fff; }
+.fm-table .fm-n { display: block; margin-top: 2px; color: var(--muted); font-size: .85em; line-height: 1.45; }
+
