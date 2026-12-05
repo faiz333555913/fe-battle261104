@@ -2799,3 +2799,47 @@ body:has(#screen-title.active) .topbar { background: none; }
 .fm-table .fm-v { display: block; color: #fff; }
 .fm-table .fm-n { display: block; margin-top: 2px; color: var(--muted); font-size: .85em; line-height: 1.45; }
 
+
+/* =========================================================
+   v1.9.5
+   ========================================================= */
+/* 勝ち抜き戦の準備:チーム戦(3on3)の準備と同じ形(武器の欄・先鋒/中堅/大将の札) */
+.ko-weapon { width: 100%; min-width: 0; background: #0f1528; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font-size: .82rem; }
+.ts-no.ko-no { padding: 0 6px; font-size: .74rem; font-weight: bold; }
+/* アーケードの準備:2行目を クラス ⇄ ★の数 で切りかえるスイッチ */
+.as-subview { font-size: .78rem; }
+.li-sub .arc-mark.as-sub-star { margin-left: 0; }
+/* キャラ一覧のくわしく:能力値/戦績の切りかえと、戦績のページ */
+.detail-tabs { justify-content: flex-start; gap: 6px; margin-bottom: 8px; }
+.detail-tabs .bo-btn { flex: 0 0 auto; min-width: 7em; padding: 5px 12px; }
+.detail-tabs .bo-btn.on { border-color: var(--gold); color: var(--gold); background: #1d2544; font-weight: bold; }
+.rec-card { display: flex; flex-direction: column; gap: 10px; }
+.rec-page { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+.rec-wl { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; font-size: 1rem; }
+.rec-wl b { font-size: 1.8rem; margin-right: 2px; }
+.rec-win b { color: #8fb0ff; }
+.rec-lose b { color: #ff9aa8; }
+.rec-draw b { color: var(--muted); }
+.rec-wl small { color: var(--muted); font-size: .8rem; }
+.rec-list { display: grid; grid-template-columns: 11.5em 1fr; gap: 4px 10px; margin: 0; font-size: .9rem; }
+.rec-list dt { color: var(--muted); }
+.rec-list dd { margin: 0; }
+.rec-list dd b { font-size: 1.05rem; margin-right: 2px; }
+.rec-list dd small { margin-left: 6px; color: var(--muted); font-size: .78rem; }
+.rec-h { margin: 6px 0 0; }
+.rec-skills { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; counter-reset: rec; }
+.rec-skills li { display: grid; grid-template-columns: 1.6em 7.5em 1fr 3em 4em; align-items: center; gap: 6px; font-size: .85rem; counter-increment: rec; }
+.rec-skills li::before { content: counter(rec); color: var(--gold); font-weight: bold; text-align: right; }
+.rec-skills .skill-chip { justify-self: start; }
+.rec-bar { height: 6px; background: #0f1528; border-radius: 3px; overflow: hidden; }
+.rec-bar i { display: block; height: 100%; background: linear-gradient(90deg, #5b7fff, #8fb0ff); }
+.rec-skills b { text-align: right; }
+.rec-skills small { color: var(--muted); font-size: .75rem; }
+.rec-note { font-size: .75rem; margin: 4px 0 0; }
+/* データ集:状態異常 */
+.ail-table td { vertical-align: top; }
+.ail-name { white-space: nowrap; }
+.ail-mark { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 4px; margin-right: 6px; font-size: .8rem; font-weight: bold; border: 1px solid #0a0a18; }
+.ail-table td.l, .ail-table th.l { white-space: normal; }
+.ail-table td:not(.ail-name) { min-width: 8em; }
+.ail-table td.l.ail-name { white-space: nowrap; }

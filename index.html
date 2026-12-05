@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=1.9.4">
+<link rel="stylesheet" href="css/style.css?v=1.9.5">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.4">
-<link rel="stylesheet" href="css/portrait.css?v=1.9.4">
+<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.5">
+<link rel="stylesheet" href="css/portrait.css?v=1.9.5">
 </head>
 <body>
 
@@ -45,7 +45,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v1.9.4</p>
+          <p class="version">v1.9.5</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -187,8 +187,8 @@
               <label class="fx-toggle"><input type="checkbox" id="opt-skills" checked><span class="fx-switch" aria-hidden="true"></span><span>スキル抽選</span></label>
               <label class="fx-toggle"><input type="checkbox" id="opt-roulette" checked><span class="fx-switch" aria-hidden="true"></span><span title="スキル抽選・先攻後攻のルーレットの演出">抽選の演出</span></label>
               <label class="fx-toggle" title="好きなスキルを1つ選んで戦う(ONのときはスキル抽選・抽選の演出はなし)"><input type="checkbox" id="opt-skillpick"><span class="fx-switch" aria-hidden="true"></span><span>スキル選択</span></label>
-              <!-- v1.9.3:スキル選択で2つまで選べる(ONにするとスキル選択もON) -->
-              <label class="fx-toggle" title="スキル選択で、スキルを2つまで選んで戦う(ONにするとスキル選択もON)"><input type="checkbox" id="opt-skillpick2"><span class="fx-switch" aria-hidden="true"></span><span>スキル2つ</span></label>
+              <!-- v1.9.3:スキル選択で2つまで選べる。v1.9.5:スキル選択と別のスイッチ(OFFなら抽選で2つ) -->
+              <label class="fx-toggle" title="スキルを2つ持って戦う(スキル選択ONなら2つまで選ぶ・OFFなら2つ抽選)"><input type="checkbox" id="opt-skillpick2"><span class="fx-switch" aria-hidden="true"></span><span>スキル2つ</span></label>
               <!-- v1.8.0:戦闘アニメ(ドット絵のキャラが動いて戦う。バトル画面の「戦闘アニメ」ボタンでも切りかえられる) -->
               <label class="fx-toggle" title="ドット絵のキャラが動いて戦う(どのモードでも。バトル画面のボタンでも切りかえられる)"><input type="checkbox" id="opt-anim"><span class="fx-switch" aria-hidden="true"></span><span>戦闘アニメ</span></label>
             </div>
@@ -236,6 +236,7 @@
             <li>キャラはこのブラウザに保存されます。<b>書き出し(JSON)</b>でファイルにしておくと、別のPC・スマホに持っていけます。</li>
             <li><b>読み込み(JSON)</b>では、ファイルの中のキャラが「新しいキャラ」「登録済み」に分かれて表示され、新しいキャラだけを読み込めます。キャラには入力から決まるIDがあり、同じキャラが2体になることはありません。</li>
             <li>並び順は「新着」「クラス順」、またはクラスを指定して絞り込めます。</li>
+            <li>くわしくの<b>戦績</b>のページでは、○勝○敗・最大ダメージ・奥義の発動回数・スキル採用率ベスト5・アーケードの実績が見られます(v1.9.5 から記録。1対1の試合を1試合ずつ数えます)。</li>
           </ul>
         </article>
 
@@ -248,7 +249,7 @@
             <li>真ん中の<b>戦闘予測</b>で、威力・命中・必殺・攻速を確かめられます。「×2」は1ラウンドに2回攻撃するという意味です。戦闘予測の<b>武器の名前(▾)を押す</b>と、その場で武器を変えられます。</li>
             <li>ラグズは「化身前/化身後」のスイッチで、それぞれの能力値と予測を見られます。</li>
             <li>オプション:<b>1〜3本先取</b>、<b>スキル抽選</b>のON/OFF、抽選の演出のON/OFF(演出はタップで飛ばせます)。</li>
-            <li><b>スキル選択</b>をONにすると、好きなスキルを1つ選んで戦えます(このときスキル抽選と抽選の演出はありません)。<b>スキル2つ</b>をONにすると、2つまで選べます(2つ目は「なし」でもかまいません)。</li>
+            <li><b>スキル選択</b>をONにすると、好きなスキルを1つ選んで戦えます(このときスキル抽選と抽選の演出はありません)。<b>スキル2つ</b>をONにすると、2つまで選べます(2つ目は「なし」でもかまいません)。スキル選択がOFFなら、スキル抽選で2つずつ決まります。スキル選択ONでも、戦闘のあとの「もう一度(スキル引き直し)」はスキルを抽選します。</li>
           </ul>
         </article>
 
@@ -279,7 +280,7 @@
         <article class="panel howto-sec" id="ht-3on3">
           <h3>勝ち抜き戦・チーム戦(3on3)</h3>
           <ul class="howto-ul">
-            <li><b>勝ち抜き戦</b>(v1.9.3 までの名前は「3対3」):バトル → 闘技場 → 勝ち抜き戦。キャラ一覧から3人(選んだ順に先鋒・中堅・大将)を選び、相手の3人と順番に1対1で戦います。勝ったキャラは残りのHPのまま次の相手と戦い、どちらかが0人になったら終わり。スキルは最初に6人とも決まり、最後まで同じです。(下の説明は、3人が同時に戦うチーム戦(3on3)です)</li>
+            <li><b>勝ち抜き戦</b>(v1.9.3 までの名前は「3対3」):バトル → 闘技場 → 勝ち抜き戦。キャラ一覧から3人(選んだ順に先鋒・中堅・大将)を選び、相手の3人と順番に1対1で戦います。勝ったキャラは残りのHPのまま次の相手と戦い、どちらかが0人になったら終わり。スキルは最初に6人とも決まり、最後まで同じです。準備の「形式」で<b>対抗戦</b>を選ぶと、先鋒どうし・中堅どうし・大将どうしの3試合(HPは試合ごとに満タン)で、勝ちの多いチームの勝ちになります。(下の説明は、3人が同時に戦うチーム戦(3on3)です)</li>
             <li><b>チーム戦(3on3)</b>:バトル → 闘技場 → チーム戦(3on3)。キャラ一覧から<b>3人</b>と、それぞれの武器を選んでチームを作り(選んだキャラの能力値と武器が右に出ます)、コンピューターのチーム(3人)と戦います。相手は「キャラ一覧から」(自分のチーム以外)・「新しく生まれたキャラ」・<b>2P対戦</b>(1台のスマホ・iPadを交代で使う。選ぶときは「1Pの番」「2Pの番」の幕が出ます)から選べます。</li>
             <li><b>勝ち方</b>:3人のうち1人がランダムで「<b>王</b>」(少し強い)。<b>相手の王を倒したら勝ち</b>、自分の王が倒れたら負け。相手の王がだれかは、終わるまで分かりません。</li>
             <li><b>出し方</b>:ラウンドごとに1人を選んで「決定」。相手も同時に選び、その2人で1ラウンド戦います。一度戦ったキャラは、全員が戦い終わるまで出せません(<b>フェイズ</b>)。出せるのが1人なら、選ばずにそのまま戦います。</li>
@@ -363,6 +364,8 @@
           <button type="button" class="data-tab" data-tab="class">職業</button>
           <button type="button" class="data-tab" data-tab="laguz">ラグズ</button>
           <button type="button" class="data-tab" data-tab="element">属性</button>
+          <!-- v1.9.5:状態異常(ポイズン・燃焼・睡眠・麻痺・混乱・沈黙と、能力ダウン) -->
+          <button type="button" class="data-tab" data-tab="ailment">状態異常</button>
           <!-- v1.9.4:計算式(ダメージ・命中・必殺・攻速など) -->
           <button type="button" class="data-tab" data-tab="formula">計算式</button>
           <button type="button" class="data-tab" data-tab="update">アップデート</button>
@@ -439,6 +442,8 @@
             <!-- v1.8.6:並び順 -->
             <select id="as-sort" class="list-sort pick-sort" aria-label="並び順"></select>
             <button type="button" class="btn btn-small sort-dir" id="as-dir">昇順 ▲</button>
+            <!-- v1.9.5:2行目を クラス ⇄ ★の数 で切りかえる(名前が長いと★が入りきらないため) -->
+            <label class="form-switch as-subview" title="キャラの2行目に出すもの(クラス/アーケードの★の数)"><span class="fs-l">クラス</span><input type="checkbox" id="as-subview" aria-label="★の数を表示"><span class="fx-switch" aria-hidden="true"></span><span class="fs-r">★の数</span></label>
             <!-- v1.7.5:アーケードの3on3は、残りをランダムで選べる(3on3の準備と同じ) -->
             <div class="spacer as-team-only"></div>
             <button type="button" class="btn btn-small as-team-only" id="as-random">残りをランダムで選ぶ</button>
@@ -687,23 +692,23 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=1.9.4"></script>
-  <script src="js/config.js?v=1.9.4"></script>
-  <script src="js/rng.js?v=1.9.4"></script>
-  <script src="js/gamedb.js?v=1.9.4"></script>
-  <script src="js/generator.js?v=1.9.4"></script>
-  <script src="js/randomchar.js?v=1.9.4"></script>
-  <script src="js/battle.js?v=1.9.4"></script>
-  <script src="js/tournament.js?v=1.9.4"></script>
-  <script src="js/arcade.js?v=1.9.4"></script>
-  <script src="js/teambattle.js?v=1.9.4"></script>
-  <script src="js/knockout.js?v=1.9.4"></script>
-  <script src="js/storage.js?v=1.9.4"></script>
-  <script src="js/ui.js?v=1.9.4"></script>
-  <script src="js/updates.js?v=1.9.4"></script>
+  <script src="js/gamedata.js?v=1.9.5"></script>
+  <script src="js/config.js?v=1.9.5"></script>
+  <script src="js/rng.js?v=1.9.5"></script>
+  <script src="js/gamedb.js?v=1.9.5"></script>
+  <script src="js/generator.js?v=1.9.5"></script>
+  <script src="js/randomchar.js?v=1.9.5"></script>
+  <script src="js/battle.js?v=1.9.5"></script>
+  <script src="js/tournament.js?v=1.9.5"></script>
+  <script src="js/arcade.js?v=1.9.5"></script>
+  <script src="js/teambattle.js?v=1.9.5"></script>
+  <script src="js/knockout.js?v=1.9.5"></script>
+  <script src="js/storage.js?v=1.9.5"></script>
+  <script src="js/ui.js?v=1.9.5"></script>
+  <script src="js/updates.js?v=1.9.5"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=1.9.4"></script>
-  <script src="js/battleanim.js?v=1.9.4"></script>
-  <script src="js/main.js?v=1.9.4"></script>
+  <script src="js/battleanim_sprites.js?v=1.9.5"></script>
+  <script src="js/battleanim.js?v=1.9.5"></script>
+  <script src="js/main.js?v=1.9.5"></script>
 </body>
 </html>

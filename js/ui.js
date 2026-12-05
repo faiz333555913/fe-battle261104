@@ -114,6 +114,8 @@
   function genderMark(char) {
     return (GENDER_MARK[char.gender] || "") + arcadeMark(char);
   }
+  // v1.9.5:性別の印だけ(アーケードの★なし)。アーケードの準備で、★をクラスの段に出すとき
+  function genderOnly(char) { return GENDER_MARK[char.gender] || ""; }
   function arcadeMark(char) {
     const n = char && char.arcade;
     if (!n) return "";
@@ -435,7 +437,7 @@
   global.UI = {
     peekCard, formSwitch, growthSwitch,
     charWeapon, markBadge, classSkillChip, growthBonus,
-    arcadeMark, esc, charIcon, weaponTypeLabel, formStats, weaponEffect, moveBadge, moveTypeOf, raceChip, fighterHeader, bonusText, bonusRow, elementBadge, elementText, elementChip, tagBadges, badges, genderMark,
+    arcadeMark, esc, charIcon, weaponTypeLabel, formStats, weaponEffect, moveBadge, moveTypeOf, raceChip, fighterHeader, bonusText, bonusRow, elementBadge, elementText, elementChip, tagBadges, badges, genderMark, genderOnly,
     statGrid, statTable, triMark, weaponLine, weaponCard, weaponCards, charHeader, charCard,
     bioWave, bioText, bioArrow, elementBadges, skillInfo, skillChip,
   };

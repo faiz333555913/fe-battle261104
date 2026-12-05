@@ -16,6 +16,10 @@ function decodeSprites(src) {
   return out;
 }
 const SPR = decodeSprites(global.BATTLE_ANIM_SPRITES || {});
+// v1.9.5:竜鱗族(赤竜)の女の化身は、薄い赤(ガトー指示「龍の色を薄い赤に(原作と同じ)」)。
+//   形は男と同じ二足の赤竜(rdragon_b)のコマを使い、色(パレット)だけ変える。腹・目・ブレスの色はそのまま
+const DRAGON_F_PAL = { '1': '#ffc0b4', '2': '#f08880', '3': '#c85462', '&': '#842c3c', '4': '#4c1824' };
+if (SPR.rdragon_b) SPR.rdragon_fb = Object.assign({}, SPR.rdragon_b, { pal: Object.assign({}, SPR.rdragon_b.pal, DRAGON_F_PAL) });
 
 /* ===== 基本設定 ===== */
 const W = 256, H = 178, S = 3, FLOOR = 106;
@@ -111,7 +115,7 @@ const CHARS = {
   crow_m:  { name: 'ヨル', cls: 'カラス', wpn: 'くちばし', hp: 24, st: { hit: 84, dmg: 3, crt: 0 }, range: 24, accent: '#6a3a8a', tint: '#b0a8d8', skill: '黒羽の嵐', style: 'laguz', kin: 'crow',
              beast: 'crow_b', bst: { hit: 90, dmg: 10, crt: 12 }, brange: 28 },
   rdragon_f: { name: 'カリナ', cls: '赤竜', wpn: 'ブレス', hp: 38, st: { hit: 78, dmg: 4, crt: 0 }, range: 24, accent: '#c0302a', tint: '#ffb0b8', skill: '紅蓮の咆哮', style: 'laguz', kin: 'rdragon',
-             beast: 'rdragon_b', bst: { hit: 82, dmg: 15, crt: 3 }, brange: 80 },
+             beast: 'rdragon_fb', bst: { hit: 82, dmg: 15, crt: 3 }, brange: 80 }, // v1.9.5:化身は薄い赤
   // v1.9.0:ロード(アイク)・ワルキューレ・漆黒の騎士・アシュナード
   lord:    { name: 'アイク', cls: 'ロード', wpn: 'リガルソード', hp: 30, st: { hit: 88, dmg: 12, crt: 10 }, range: 30, accent: '#2a4a8a', tint: '#a8c0ff', skill: '蒼天斬', style: 'hero' },
   valkyrie: { name: 'ワルキューレ', cls: 'ワルキューレ', wpn: 'ソニックソード', hp: 26, st: { hit: 86, dmg: 10, crt: 8 }, range: 34, accent: '#3a6ab0', tint: '#fff2a8', skill: '疾風の騎馬斬り', style: 'cav_sword' },
@@ -369,7 +373,7 @@ function draw() {
     R(p.x, p.y, p.size, p.size, p.colors[k]);
   }
   camX = 0; camY = 0;
-  if (!cut) for (const u of Object.values(units)) { drawAilments(u); drawBonus(u); } // v1.8.3:補正の表示 / v1.9.3:状態異常のマーク
+  if (!cut) for (const u of Object.values(units)) { drawBonus(u); } // v1.8.3:補正の表示(v1.9.5:状態異常は頭の上ではなく、パネルのすぐ上 drawAilBar)
   if (cut) drawCutIn();
   drawHUD();
   for (const t of texts) {
@@ -541,7 +545,39 @@ function elemTxt(str, cx, cy, color) {
   ctx.fillStyle = color; ctx.fillText(str, cx * S, by);
   ctx.restore();
 }
-function drawHUD() { panel(units.s, 0); panel(units.a, 128); }
+function drawHUD() { panel(units.s, 0); panel(units.a, 128); drawAilBar(units.s, 0); drawAilBar(units.a, 128); }
+// v1.9.5:状態異常は、情報の窓(パネル)のすぐ上に、状態異常の色の札と名前で出す(ガトー指示)。
+//   前の頭の上のマーク(v1.9.3)の代わり。名前が入りきらないときは1文字(毒・炎・眠など)にする
+const AIL_FULL = { 毒: 'ポイズン' };
+function drawAilBar(u, x0) {
+  if (!u || !u.ail || !u.ail.length) return;
+  const names = u.ail.map((n) => AIL_FULL[n] || n);
+  const ms = ailmentMarks(u.ail);
+  const gap = 2, padX = 3, size = 6, maxW = 124;
+  let short = names.reduce((a, n) => a + textW(n, size) + padX * 2 + gap, 0) > maxW;
+  let x = x0 + 2;
+  const y = 111;
+  names.forEach((n, i) => {
+    const [k, bg, hi] = ms[i];
+    const label = short ? k : n;
+    const w = Math.ceil(textW(label, size)) + padX * 2;
+    if (x + w > x0 + 126) return;
+    R(x + 1, y - 1, w - 2, 1, '#0a0a18'); R(x + 1, y + 8, w - 2, 1, '#0a0a18'); R(x - 1, y + 1, 1, 6, '#0a0a18'); R(x + w, y + 1, 1, 6, '#0a0a18');
+    R(x + 1, y, w - 2, 8, bg); R(x, y + 1, w, 6, bg); R(x + 1, y, w - 2, 1, hi);
+    elemTxtSize(label, x + w / 2, y + 4.5, '#ffffff', size);
+    x += w + gap;
+  });
+}
+function elemTxtSize(str, cx, cy, color, size) {
+  ctx.save();
+  ctx.font = `bold ${size * S}px "Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif`;
+  ctx.textAlign = 'center';
+  const m = ctx.measureText(str);
+  const dy = (m.actualBoundingBoxAscent != null && m.actualBoundingBoxDescent != null) ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 : 0;
+  ctx.fillStyle = '#05060f'; ctx.fillText(str, cx * S + S * 0.6, cy * S + (dy || 3 * S * 0.8) + S * 0.6);
+  ctx.fillStyle = color; ctx.fillText(str, cx * S, cy * S + (dy || 3 * S * 0.8));
+  ctx.restore();
+}
 // v1.8.3:化身ゲージ(ラグズだけ)。スキルの行とHPの行のあいだに、20目盛りのバー。
 //   たまっていく間は橙、化身中は赤(化身中はだんだん減る)。いっぱいのときは少し光る
 function gaugeBar(u, x0, low = false) {

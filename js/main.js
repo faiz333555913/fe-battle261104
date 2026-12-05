@@ -133,6 +133,8 @@
         ${list.map((c) => `<tr><td class="l"><b>${UI.esc(c.name)}</b></td><td>${UI.esc(c.tribe || "")}</td><td>${UI.esc(c.moveType)}</td><td>幸運${c.gaugeBonus ? "+" + c.gaugeBonus : ""}</td>
           <td class="l">${UI.esc((DB.weapons[c.fixedWeapon] || {}).name || "")}</td>${keys.map((k) => `<td>${val(c, k)}</td>`).join("")}</tr>`).join("")}
         </tbody></table></div>`;
+    } else if (tab === "ailment") {
+      html = ailmentHtml(); // v1.9.5
     } else if (tab === "formula") {
       html = formulaHtml(); // v1.9.4
     } else if (tab === "update") {
@@ -172,7 +174,7 @@
       ${table("ダメージ", [
         row("攻撃力", "力 + 武器の威力 + 3すくみ", `魔法の武器は力のかわりに魔力。3すくみは有利+${C.triangleMight}・不利-${C.triangleMight}。ラグズの化身前は武器の威力0`),
         row("防御力", "守備", "魔法の武器で攻撃されたときは魔防"),
-        row("ダメージ", "(攻撃力 − 防御力) + 属性の攻撃 − 相手の属性の防御", "0より小さくならない。特効は(攻撃力 − 防御力)を2倍"),
+        row("ダメージ", "(攻撃力 − 防御力) + 属性の攻撃 − 相手の属性の防御", "0より小さくならない。特効は(攻撃力 − 防御力)を2倍。〇〇に特効の物理武器(ハンマー・長柄刀など)は、特効のとき(攻撃力 − 防御力)が3より小さくても3として2倍(最低6)"),
         row("必殺のダメージ", "ダメージ × 3", ""),
       ])}
       ${table("命中・回避", [
@@ -545,6 +547,122 @@
     $("#save-message").textContent = r === "saved" ? "保存しました。キャラ一覧・バトルで使えます。" : "このキャラはすでに保存されています。";
   });
 
+  // ================= v1.9.5:データ集「状態異常」 =================
+  // ガトー指示「データ集に状態異常の項目を追加」。かかる原因・効果・続く長さ・防ぎ方。数値は config.js から、かける武器は武器のデータから
+  function ailmentHtml() {
+    const pct = C.statusEffect.percent, turns = C.statusEffect.turns, teamTurns = (C.team && C.team.statusTurns) || turns;
+    const ws = (name) => Object.values(DB.weapons).filter((w) => w.status === name && !w.hidden && !w.exclusive).map((w) => w.name);
+    const mark = (n, k, bg, fg) => `<span class="ail-mark" style="background:${bg};color:${fg}">${k}</span><b>${UI.esc(n)}</b>`;
+    const rows = [
+      [mark("ポイズン", "毒", "#8a3cc8", "#e8c8ff"), `武器:${ws("ポイズン").join("・")}`, `ラウンドの終わりに最大HPの${pct.ポイズン}%のダメージ`, `${turns}ラウンド(チーム戦は${teamTurns})。かかっているときに当てられると延びる`],
+      [mark("燃焼", "炎", "#e0601c", "#ffe0b0"), `武器:${ws("燃焼").join("・")}`, `ラウンドの終わりに最大HPの${pct.燃焼}%のダメージ`, `${turns}ラウンド(チーム戦は${teamTurns})。かかっているときに当てられると延びる`],
+      [mark("睡眠", "眠", "#3a62d0", "#d0e0ff"), `スキル『狙撃』(技÷${C.sleep.chanceDiv}%)・兵種スキル『杖』`, "攻撃できない・回避0", `${C.sleep.turns}ラウンド`],
+      [mark("麻痺", "麻", "#c8a010", "#fff6b0"), "スキル『衝撃』(幸運%)・兵種スキル『杖』", "スキル(武器スキルも)が働かない。兵種スキルは働く", "次のラウンドの終わりまで(かかったラウンドは数えない)"],
+      [mark("混乱", "混", "#d04a90", "#ffd0ea"), "兵種スキル『杖』", `攻撃のたびに${C.staff.confusePercent}%で、相手に与えるはずのダメージを自分が受ける`, `${C.staff.confuseTurns}ラウンド(かかったラウンドは数えない)`],
+      [mark("沈黙", "沈", "#5a6070", "#e0e4ec"), "兵種スキル『杖』(魔法の武器を持つ相手だけ)", "魔法の武器で攻撃できない", `${C.staff.silenceTurns}ラウンド(かかったラウンドは数えない)`],
+    ];
+    const downs = [
+      ["速さダウン", "手斧・手槍など(ダメージを与えると)", "速さ-1。重なる"],
+      ["能力ダウン", "長弓・蛇毒のナイフ・バルフレチェ(当てると)", "HP・体格以外の能力がランダムに下がる。重なる"],
+      ["命中ダウン", "ライト・シャイン(当てると)", "命中-5。重なる"],
+      ["咆哮", "スキル『咆哮』(ラウンドの始めに技%)", `相手の力・魔力・速さ-${C.roar.amount}(${C.roar.maxStacks}回まで重なる)`],
+    ];
+    return `<h3>状態異常<small>${rows.length}種類</small></h3>
+      <p class="data-note">状態異常は、戦闘アニメでは情報の窓のすぐ上の札(状態異常ごとの色)で分かります。『地の祝福』を持つキャラはポイズン・燃焼・睡眠・麻痺を受けず、下がった能力もラウンドの始めに戻ります。兵種スキル『杖』は状態異常を治すこともあります。</p>
+      <div class="data-scroll"><table class="data-table ail-table"><thead><tr><th class="l">状態異常</th><th class="l">かかる原因</th><th class="l">効果</th><th class="l">続く長さ</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td class="l ail-name">${r[0]}</td><td class="l">${UI.esc(r[1])}</td><td class="l">${UI.esc(r[2])}</td><td class="l">${UI.esc(r[3])}</td></tr>`).join("")}
+      </tbody></table></div>
+      <h4 class="sub">能力ダウン(戦闘のあいだずっと。『安定』を持つキャラは受けない)</h4>
+      <div class="data-scroll"><table class="data-table ail-table"><thead><tr><th class="l">種類</th><th class="l">原因</th><th class="l">効果</th></tr></thead><tbody>
+      ${downs.map((r) => `<tr><td class="l"><b>${UI.esc(r[0])}</b></td><td class="l">${UI.esc(r[1])}</td><td class="l">${UI.esc(r[2])}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  }
+
+  // ================= v1.9.5:戦績(キャラ一覧の「くわしく」の戦績ページ) =================
+  // ガトー指示:「くわしくの欄に戦績ページを追加。X勝、Y敗(FE恒例の勝敗)、最大ダメージ、奥義発動回数、スキル採用率ベスト10(2回目の指示でベスト5)、アーケードの実績」
+  //   記録するのは、キャラ一覧に保存したキャラが戦った1対1の試合(闘技場の1対1・勝ち抜き戦・トーナメント・アーケードの1対1。おまかせも)。
+  //   チーム戦(3on3)は1ラウンドずつの戦いで勝ち負けがないので入れない。N本先取は1試合ずつ数える。
+  //   最大ダメージ = 1撃で出したダメージ(相手の残りHPより多くても、計算のダメージ)。奥義 = 奥義の札(黄色)のスキルが発動した回数。
+  //   スキル採用率 = 試合で持っていたスキル(抽選・選択・持ち越し・2つ目。武器スキル・兵種スキルは入れない)÷試合数。
+  //   アーケード:挑戦回数・最高で何体目まで倒したか・10体目クリア・EXTRA(イナ)・EXTRA PLUS(アイク)を倒した回数と★。
+  //   保存は localStorage(arenaBattle.records)。この版から記録を始める(前の対戦は入らない)
+  const REC_KEY = "arenaBattle.records";
+  let recCache = null;
+  function recAll() {
+    if (recCache) return recCache;
+    try { recCache = JSON.parse(global.localStorage.getItem(REC_KEY) || "{}") || {}; } catch (e) { recCache = {}; }
+    return recCache;
+  }
+  function recSave() { try { global.localStorage.setItem(REC_KEY, JSON.stringify(recAll())); } catch (e) { /* 保存できなくても動く */ } }
+  function recOf(id, make) {
+    const all = recAll();
+    if (!all[id] && make) all[id] = { win: 0, lose: 0, draw: 0, maxDmg: 0, ougi: 0, ougiBy: {}, skills: {}, arc: { plays: 0, best: 0, clear: 0, extra: 0, plus: 0 } };
+    return all[id] || null;
+  }
+  // 1試合ぶん。winner は "left"/"right"/"draw"
+  function recMatch(L, R, sim, winner) {
+    if (!sim || !sim.events) return;
+    let changed = false;
+    for (const [u, side] of [[L, "left"], [R, "right"]]) {
+      const id = u.char && u.char.id;
+      if (!id || u.char.generated || u.char.enemy || u.char.ike || !S.find(id)) continue;
+      const r = recOf(id, true);
+      if (winner === "draw") r.draw++; else if (winner === side) r.win++; else r.lose++;
+      for (const e of sim.events) {
+        if (e.type === "hit" && e.actor === side && e.damage > r.maxDmg) { r.maxDmg = e.damage; }
+        if (e.type === "skill" && e.actor === side && e.ougi) { r.ougi++; r.ougiBy[e.skill] = (r.ougiBy[e.skill] || 0) + 1; }
+      }
+      for (const n of new Set([u.skill, ...(u.extraSkills || [])].filter(Boolean))) r.skills[n] = (r.skills[n] || 0) + 1;
+      changed = true;
+    }
+    if (changed) recSave();
+  }
+  function recArcStart(ids, team) {
+    for (const id of ids) { const r = recOf(id, true); r.arc.plays++; if (team) r.arc.team = (r.arc.team || 0) + 1; }
+    recSave();
+  }
+  function recArcWin(ids, stage) {
+    for (const id of ids) {
+      if (!S.find(id)) continue;
+      const r = recOf(id, true);
+      r.arc.best = Math.max(r.arc.best, stage);
+      if (stage === A_.STAR_STAGE) r.arc.clear++;
+      if (stage === A_.EXTRA) r.arc.extra++;
+      if (A_.PLUS && stage === A_.PLUS.STAGE) r.arc.plus++;
+    }
+    recSave();
+  }
+  // 戦績ページの中身
+  function recordHtml(c) {
+    const r = recOf(c.id, false) || { win: 0, lose: 0, draw: 0, maxDmg: 0, ougi: 0, ougiBy: {}, skills: {}, arc: { plays: 0, best: 0, clear: 0, extra: 0, plus: 0 } };
+    const games = r.win + r.lose + r.draw;
+    const pct = (n) => (games ? Math.round((n / games) * 100) : 0);
+    const skills = Object.entries(r.skills).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ja")).slice(0, 5);
+    const ougiBy = Object.entries(r.ougiBy || {}).sort((a, b) => b[1] - a[1]).map(([n, k]) => `${UI.esc(n)} ${k}回`).join("・");
+    const stars = c.arcade ? UI.arcadeMark(c) : '<span class="muted">なし</span>';
+    const a = r.arc;
+    const bestText = !a.best ? "―" : a.best >= A_.PLUS.STAGE ? "EXTRA PLUS(アイク)まで" : a.best >= A_.EXTRA ? "EXTRA(イナ)まで" : `${a.best}体目まで`;
+    return `<div class="rec-page">
+      <div class="rec-wl"><span class="rec-win"><b>${r.win}</b>勝</span><span class="rec-lose"><b>${r.lose}</b>敗</span>${r.draw ? `<span class="rec-draw"><b>${r.draw}</b>分</span>` : ""}<small>${games ? `勝率 ${pct(r.win)}%(${games}試合)` : "まだ試合がありません"}</small></div>
+      <dl class="rec-list">
+        <dt>最大ダメージ</dt><dd><b>${r.maxDmg}</b></dd>
+        <dt>奥義発動回数</dt><dd><b>${r.ougi}</b>回${ougiBy ? `<small>(${ougiBy})</small>` : ""}</dd>
+      </dl>
+      <h4 class="sub rec-h">スキル採用率ベスト5</h4>
+      ${skills.length ? `<ol class="rec-skills">${skills.map(([n, k]) => `<li>${UI.skillChip(n, false)}<span class="rec-bar"><i style="width:${pct(k)}%"></i></span><b>${pct(k)}%</b><small>${k}試合</small></li>`).join("")}</ol>` : '<p class="muted rec-none">まだ試合がありません</p>'}
+      <h4 class="sub rec-h">アーケードの実績</h4>
+      <dl class="rec-list">
+        <dt>★</dt><dd>${stars}</dd>
+        <dt>挑戦</dt><dd><b>${a.plays}</b>回${a.team ? `<small>(うちチーム戦 ${a.team}回)</small>` : ""}</dd>
+        <dt>最高記録</dt><dd>${bestText}</dd>
+        <dt>10体目クリア</dt><dd><b>${a.clear}</b>回</dd>
+        <dt>EXTRA(イナ)</dt><dd><b>${a.extra}</b>回</dd>
+        <dt>EXTRA PLUS(アイク)</dt><dd><b>${a.plus}</b>回</dd>
+      </dl>
+      <p class="muted rec-note">記録は v1.9.5 から。1対1の試合(闘技場・勝ち抜き戦・トーナメント・アーケード)を1試合ずつ数えます(チーム戦(3on3)は入りません)。</p></div>`;
+  }
+  let listTab = "status"; // くわしくのページ:"status"(能力値)/"record"(戦績)
+
   // ================= キャラ一覧(左:リスト / 右:詳細) =================
   let selectedId = null;
   // v1.4.3:並び順。"new"=新着(保存した順・これまでと同じ)/"class"=クラス順/"c:職業名"=そのクラスだけ
@@ -617,9 +735,14 @@
     // v1.8.4:そのキャラで闘技場(1対1)・アーケード(1対1)へ行けるボタン。スマホ縦では、下の能力値パネルの「くわしく」でこの詳細が開く(閉じるボタンつき)
     const go = sel && !isBanned(sel) ? `<button type="button" class="btn btn-main" data-golist="arena">このキャラで闘技場(1対1)</button><button type="button" class="btn btn-main" data-golist="arcade">このキャラでアーケード(1対1)</button>` : "";
     $("#char-detail").innerHTML = sel
-      ? `<button type="button" class="btn pk-detail-close">✕ 閉じる</button>${UI.charCard(sel, "", { lv1Toggle: true, lv1: listLv1 })}<div class="card-actions list-go">${go}</div><div class="card-actions"><button type="button" class="btn btn-danger" id="btn-delete" data-id="${UI.esc(sel.id)}">このキャラを削除</button></div>`
+      ? `<button type="button" class="btn pk-detail-close">✕ 閉じる</button>${detailTabs()}${listTab === "record" ? `<div class="card rec-card">${UI.fighterHeader(sel, {})}${recordHtml(sel)}</div>` : UI.charCard(sel, "", { lv1Toggle: true, lv1: listLv1 })}<div class="card-actions list-go">${go}</div><div class="card-actions"><button type="button" class="btn btn-danger" id="btn-delete" data-id="${UI.esc(sel.id)}">このキャラを削除</button></div>`
       : "";
     pkRefresh();
+  }
+  // v1.9.5:くわしくのページの切りかえ(能力値/戦績)
+  function detailTabs() {
+    const b = (k, t) => `<button type="button" class="bo-btn${listTab === k ? " on" : ""}" data-listtab="${k}" aria-pressed="${listTab === k}">${t}</button>`;
+    return `<div class="bo-row detail-tabs" role="group" aria-label="くわしくのページ">${b("status", "能力値")}${b("record", "戦績")}</div>`;
   }
   // v1.8.4:キャラ作成の画面にも書き出し・読み込みがあるので、メッセージは両方の画面に出す
   function listMessage(text) {
@@ -644,6 +767,8 @@
     if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); selectedId = li.dataset.id; renderList(); }
   });
   $("#char-detail").addEventListener("click", (e) => {
+    const tb = e.target.closest("[data-listtab]"); // v1.9.5
+    if (tb) { listTab = tb.dataset.listtab; renderList(); return; }
     const go = e.target.closest("[data-golist]");
     if (go) { goFromList(go.dataset.golist, selectedId); return; }
     const btn = e.target.closest("#btn-delete");
@@ -670,7 +795,9 @@
     const a = document.createElement("a");
     const d = new Date();
     a.href = URL.createObjectURL(blob);
-    a.download = `arena-characters-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.json`;
+    // v1.9.5:ファイル名に日付と時刻(時・分・秒)を数字で入れる(ガトー指示)。例:arena-characters-20261205-235812.json
+    const p2 = (n) => String(n).padStart(2, "0");
+    a.download = `arena-characters-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
@@ -841,10 +968,23 @@
     return null;
   }
   function randomFoeOptions(side, char) {
-    if (side !== "right" || tourMatch || arcMatch || koMatch) return "";
+    if (tourMatch || arcMatch || koMatch) return "";
+    const pick = `<option value="${PICK_RANDOM}">🎲 キャラ一覧からランダムに選ぶ</option>`; // v1.9.5
+    if (side !== "right") return pick;
     const g = prep.right.gen;
-    return `<option value="${RANDOM_FOE}">${g ? "🎲 別のキャラをランダムで生み出す" : "🎲 ランダムに生まれたキャラ"}</option>`
+    return pick + `<option value="${RANDOM_FOE}">${g ? "🎲 別のキャラをランダムで生み出す" : "🎲 ランダムに生まれたキャラ"}</option>`
       + (g ? `<option value="${GEN_FOE}" selected>${UI.esc(char.name)}(${UI.esc(char.className)})※ランダム</option>` : "");
+  }
+  // v1.9.5:闘技場の1対1で、戦うキャラをキャラ一覧からランダムに選ぶ(1P・2Pどちらも。ガトー指示)。
+  //   出禁のキャラは選ばない。できれば、今のキャラと相手のキャラ以外から選ぶ(選ぶたびに変わる)
+  const PICK_RANDOM = "__pick";
+  function pickRandomChar(side) {
+    const other = side === "left" ? "right" : "left";
+    const ok = S.list().filter((c) => !isBanned(c));
+    const avoid = [prep[side] && prep[side].charId, prep[other] && !prep[other].gen && prep[other].charId];
+    const pool = ok.filter((c) => !avoid.includes(c.id));
+    const from = pool.length ? pool : ok;
+    return from.length ? from[Math.floor(Math.random() * from.length)] : null;
   }
   function prepUnits() {
     const l = charFor("left"), r = charFor("right");
@@ -1062,8 +1202,14 @@
     const portrait = global.matchMedia && global.matchMedia("(orientation: portrait) and (max-width: 600px)").matches;
     for (const sel of PREP_ROWS) {
       const els = sides.map((x) => $(sel, x));
-      els.forEach((e) => { if (e) e.style.minHeight = ""; });
+      els.forEach((e) => { if (e) { e.style.minHeight = ""; e.style.display = ""; } });
       if (portrait || els.some((e) => !e)) continue;
+      // v1.9.5:スマホ横向きなどでは、スイッチ(化身前/後・エリート・手加減)がない側の段は隠れている。
+      //   片方だけスイッチがあると、名前(クラス)の欄の高さが左右でずれていた(ガトー指示)。片方に段があれば、もう片方も空の段を出す
+      if (sel === ".side-top") {
+        const shown = els.map((e) => global.getComputedStyle(e).display !== "none");
+        if (shown.some(Boolean)) els.forEach((e, i) => { if (!shown[i]) e.style.display = "flex"; });
+      }
       const h = Math.max(...els.map((e) => e.getBoundingClientRect().height));
       els.forEach((e) => { e.style.minHeight = Math.ceil(h) + "px"; });
     }
@@ -1123,7 +1269,7 @@
       const side = e.target.dataset.side;
       if (e.target.value === GEN_FOE) return;
       const gen = e.target.value === RANDOM_FOE ? randomFoeChar() : null;
-      const c = gen || S.find(e.target.value);
+      const c = gen || (e.target.value === PICK_RANDOM ? pickRandomChar(side) : S.find(e.target.value));
       if (!c) { renderPrepSides(); return; }
       prep[side] = { charId: c.id, weaponId: c.weapons[0], bio: rollBio(), view: "human", skill: null, gen };
       renderPrepSides();
@@ -1301,8 +1447,13 @@
   function renderPtMini(L, R, f) {
     const cell = (v) => `<b>${v}</b>`;
     $("#pt-mini").innerHTML = `<span></span><span>HP</span><span>威力</span><span>命中</span><span>必殺</span><span>攻速</span>
-      <span class="pm-name l">${UI.esc(L.name)}</span>${cell(L.hp)}${cell(dmgText(f.left))}${cell(f.left.hit)}${cell(f.left.crit)}${cell(f.left.as)}
-      <span class="pm-name r">${UI.esc(R.name)}</span>${cell(R.hp)}${cell(dmgText(f.right))}${cell(f.right.hit)}${cell(f.right.crit)}${cell(f.right.as)}`;
+      <span class="pm-name l">${UI.esc(L.name)}</span>${cell(L.hp)}${cell(pmDmg(f.left))}${cell(f.left.hit)}${cell(f.left.crit)}${cell(f.left.as)}
+      <span class="pm-name r">${UI.esc(R.name)}</span>${cell(R.hp)}${cell(pmDmg(f.right))}${cell(f.right.hit)}${cell(f.right.crit)}${cell(f.right.as)}`;
+  }
+  // v1.9.5:小さな戦闘予測の威力は、数字をほかの欄と同じ中央に置き、×2・×4 は数字の右に添える
+  //   (前は「18 ×2」をまとめて中央にしていたので、×2 があると数字が左にずれていた。ガトー指示)
+  function pmDmg(c) {
+    return `<span class="pm-dmg">${c.damage}${timesMark(c)}</span>`;
   }
   // v1.6.7:武器は縦向きでも最初から全部見せる(「変更」ボタンは削除)。スキルの効果は ⓘ で開く
   // v1.8.6:スマホでは ⓘ ではなく、スキルの札(ボタン)を押すと効果が開く(ガトー指示)。ⓘ はスキルを選ぶ欄(札がない)のときだけ
@@ -1391,7 +1542,8 @@
         slots[side].classList.add("done");
       }
       // v1.3.4:回っている間も本番と同じ抽選(陽光は魔法系だけ・女神の加護はめったに出ない)
-      await spin(C.rouletteMs, () => { for (const side of spinning) $(".r-skill", slots[side]).textContent = B.drawSkill(units[side], battleRng); });
+      // v1.9.5:スキル2つ(抽選)のときは、回っている間も2つ
+      await spin(C.rouletteMs, () => { for (const side of spinning) { const u = units[side], a = B.drawSkill(u, battleRng); $(".r-skill", slots[side]).textContent = u.extraSkills && u.extraSkills.length && !spinSides ? `${a}・${B.drawSkill(u, battleRng, [a])}` : a; } });
       for (const side of ["left", "right"]) {
         $(".r-skill", slots[side]).textContent = skillLabel(units[side]);
         slots[side].classList.add("done");
@@ -1579,14 +1731,14 @@
   $("#opt-roulette").addEventListener("change", (e) => { battleOpts.rouletteFx = e.target.checked; saveOpts(); });
   $("#opt-skillpick").addEventListener("change", (e) => {
     battleOpts.skillPick = e.target.checked;
-    if (!battleOpts.skillPick) battleOpts.skillPick2 = false; // v1.9.3:スキル2つはスキル選択といっしょ
+    // v1.9.5:スキル2つはスキル選択と別のスイッチに(OFF にしてもスキル2つはそのまま。スキル2つ+抽選ができる)
     saveOpts(); renderOpts();
     if ($("#screen-prep").classList.contains("active") && prep.left) renderPrepSides();
   });
   // v1.9.3:スキル2つ(スキル選択で2つまで選べる)。ONにするとスキル選択もONになる
   $("#opt-skillpick2").addEventListener("change", (e) => {
     battleOpts.skillPick2 = e.target.checked;
-    if (battleOpts.skillPick2) battleOpts.skillPick = true;
+    // v1.9.5:前は ON にするとスキル選択も ON になっていた。今はスキル抽選のままでも2つ(ガトー指示)
     saveOpts(); renderOpts();
     if ($("#screen-prep").classList.contains("active") && prep.left) renderPrepSides();
   });
@@ -1927,14 +2079,20 @@
   async function startBattle(opts = {}) {
     const { L, R } = prepUnits();
     // v1.5.0:スキル選択ON(闘技場)・トーナメントの持ち越しは、決まったスキルで戦う
-    const fixed = fixedSkills(L, R);
+    // v1.9.5:スキル選択ONでも、「もう一度(スキル引き直し)」はスキルを抽選する(前は選んだスキルのまま戦っていた。ガトー指示)。
+    //   そのあとの「スキルそのままでもう一度」は、抽選したスキルのまま
+    const plain = !arcMatch && !tourMatch && !koMatch;
+    const redraw = plain && battleOpts.skillPick && !!opts.redraw;
+    const keepLast = plain && battleOpts.skillPick && !!(opts.keepSkills && battle.lastSkills && battle.lastSkills.drawn);
+    const fixed = redraw || keepLast ? null : fixedSkills(L, R);
     const arc = !!arcMatch; // v1.6.0:アーケード(1本先取。スキルは arcSkills で決める)
     const tourRandom = !!tourMatch && !fixed && !koMatch;
-    const noSkills = !arc && !fixed && !tourRandom && !battleOpts.skills;
+    const noSkills = !arc && !fixed && !tourRandom && !redraw && !keepLast && !battleOpts.skills;
     const keepSkills = !arc && !fixed && !tourRandom && !noSkills && !!(opts.keepSkills && battle.lastSkills);
+    const two = plain && !!battleOpts.skillPick2; // v1.9.5:スキル2つは抽選でも2つ
     const bestOf = arc || koMatch ? 1 : tourMatch ? tourState.bestOf : battleOpts.bestOf;
-    // スキル選択ON:抽選と演出はなし。トーナメントの持ち越し:スキルは「そのまま」で見せる
-    const fx = battleOpts.rouletteFx && !(battleOpts.skillPick && !tourMatch && !arc);
+    // スキル選択ON:抽選と演出はなし(引き直しは抽選の演出あり)。トーナメントの持ち越し:スキルは「そのまま」で見せる
+    const fx = battleOpts.rouletteFx && (redraw || keepLast || !(battleOpts.skillPick && !tourMatch && !arc));
     if (arc) {
       arcSkills(L, R, true);
     } else if (fixed) {
@@ -1947,10 +2105,13 @@
     } else if (keepSkills) {
       L.skill = battle.lastSkills.left;
       R.skill = battle.lastSkills.right;
+      if (two) { L.extraSkills = [...(battle.lastSkills.left2 || [])]; R.extraSkills = [...(battle.lastSkills.right2 || [])]; } // v1.9.5
     } else {
       // スキルを先に決めてから先攻を決める(『待ち伏せ』の判定のため)。画面ではルーレットで見せる
       L.skill = B.drawSkill(L, battleRng);
       R.skill = B.drawSkill(R, battleRng);
+      // v1.9.5:「スキル2つ」がONなら、抽選でも1人2つ(2つ目は1つ目と違うスキル)
+      if (two) { L.extraSkills = [drawSecond(L)]; R.extraSkills = [drawSecond(R)]; }
     }
     $("#btn-start").disabled = true;
     $$(".btn-rematch").forEach((b) => (b.disabled = true));
@@ -1969,7 +2130,7 @@
     const token = battle.token;
     battle.L = L;
     battle.R = R;
-    if (!noSkills) battle.lastSkills = { left: L.skill, right: R.skill };
+    if (!noSkills) battle.lastSkills = { left: L.skill, right: R.skill, left2: [...(L.extraSkills || [])], right2: [...(R.extraSkills || [])], drawn: !fixed }; // v1.9.5:2つ目と、抽選したかどうかも
     battle.skip = false;
     $("#battle-log").innerHTML = "";
     $("#battle-result").hidden = true;
@@ -1993,6 +2154,12 @@
       if (token !== battle.token) return;
     }
     runSet(token, first, bestOf);
+  }
+  // v1.9.5:2つ目のスキルの抽選(1つ目と違うスキル。アーケードのイナ戦と同じ作り方)
+  function drawSecond(u) {
+    let s2 = null;
+    for (let i = 0; i < 40 && (!s2 || s2 === u.skill); i++) s2 = B.drawSkill(u, battleRng, [u.skill]);
+    return s2 && s2 !== u.skill ? s2 : null;
   }
   // バトル画面に2人を出す(試合の前の会話・イベントのため)
   function showBattleScreen(L, R) {
@@ -2039,6 +2206,7 @@
       setScore(need, wins, match, final);
       last = await play(token, need > 1 ? match : 0, final);
       if (!last) return; // 中断(画面移動など)
+      recMatch(L, R, sim, last.winner); // v1.9.5:戦績
       if (last.winner !== "draw") wins[last.winner]++;
       setScore(need, wins, match);
       if (wins.left >= need || wins.right >= need) break;
@@ -2844,7 +3012,7 @@
   // ================= v1.9.0:3対3(勝ち抜き戦) =================
   // 計算は js/knockout.js。1試合ずつ、ふつうの1対1のバトル準備・バトル画面で戦う(1本先取。引き分けは判定勝ち)
 
-  const kosetup = { picks: [], foe: "list" };
+  const kosetup = { picks: [], foe: "list", format: "knockout", weapons: {} }; // v1.9.5:format(勝ち抜き/対抗戦)・weapons(自分の武器)
   function loadKo() {
     if (koState) return koState;
     let st = null;
@@ -2870,8 +3038,9 @@
   }
   function koPrepInfo() {
     const cur = KO.current(koState);
-    $("#tour-info").innerHTML = `<p class="ti-round">勝ち抜き戦 ・ ${KO.ORDER_NAMES[cur.i]} vs 相手の${KO.ORDER_NAMES[cur.j]}</p>
-      <p class="ti-rule">1本先取 ・ 勝ったキャラは残りのHPのまま次の相手へ ・ 引き分けは判定</p>
+    const pair = KO.isPair(koState); // v1.9.5:対抗戦
+    $("#tour-info").innerHTML = `<p class="ti-round">${pair ? `勝ち抜き戦(対抗戦) ・ ${cur.i + 1}試合目 ${KO.ORDER_NAMES[cur.i]}どうし` : `勝ち抜き戦 ・ ${KO.ORDER_NAMES[cur.i]} vs 相手の${KO.ORDER_NAMES[cur.j]}`}</p>
+      <p class="ti-rule">${pair ? "1本先取 ・ 3試合して勝ちの多いチームの勝ち ・ 引き分けは判定" : "1本先取 ・ 勝ったキャラは残りのHPのまま次の相手へ ・ 引き分けは判定"}</p>
       <button type="button" class="link-btn" data-goto="ko">勝ち抜き戦の画面へ戻る</button>`;
   }
   function koHpOf(team, i) {
@@ -2886,21 +3055,24 @@
       const out = KO.isOut(koState, team, i);
       const now = cur && (team === "mine" ? cur.i : cur.j) === i;
       const { hp, max } = out ? { hp: 0, max: 1 } : koHpOf(team, i);
+      const pairWon = KO.isPair(koState) && koState.log[i] && koState.log[i].winner === team; // v1.9.5:対抗戦で勝った
       const sk = koState.skills[c.id];
       return `<li class="ko-m${out ? " out" : ""}${now ? " now" : ""}"><span class="ko-ord">${KO.ORDER_NAMES[i]}</span>${UI.charIcon(c, "small")}
         <div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}${sk ? ` ・ ${UI.esc(sk)}` : ""}</div>
-        <div class="ko-hp"><i style="width:${Math.round((hp / max) * 100)}%"></i></div><small class="ko-hpn">${out ? "倒れた" : `HP ${hp}/${max}`}</small></div></li>`;
+        <div class="ko-hp"><i style="width:${Math.round((hp / max) * 100)}%"></i></div><small class="ko-hpn">${out ? (KO.isPair(koState) ? "負け" : "倒れた") : pairWon ? "勝ち" : `HP ${hp}/${max}`}</small></div></li>`;
     }).join("");
     return `<div class="panel ko-team ${team}"><h3 class="sub">${team === "mine" ? "自分のチーム" : "相手のチーム"}</h3><ol class="ko-list">${rows}</ol></div>`;
   }
   function renderKo() {
     const st = loadKo();
     if (!st) { renderKoSetup(); return; }
-    $("#ko-rule").textContent = "3人ずつ順番に1対1で戦う勝ち抜き戦。勝ったキャラは残りのHPのまま次の相手と戦い、相手を0人にしたチームの勝ち";
+    const pair = KO.isPair(st); // v1.9.5
+    $("#ko-rule").textContent = pair ? "対抗戦:先鋒どうし・中堅どうし・大将どうしの3試合。HPは試合ごとに満タン。勝ちの多いチームの勝ち"
+      : "3人ずつ順番に1対1で戦う勝ち抜き戦。勝ったキャラは残りのHPのまま次の相手と戦い、相手を0人にしたチームの勝ち";
     const cur = KO.current(st);
     let main;
     if (st.done) {
-      main = `<div class="panel tour-next done"><p class="tn-head">勝ち抜き戦 終了</p><p class="ko-res ${st.result}">${st.result === "win" ? "勝利!相手のチームを全員倒した" : "敗北…自分のチームが全員倒れた"}</p>
+      main = `<div class="panel tour-next done"><p class="tn-head">勝ち抜き戦 終了</p><p class="ko-res ${st.result}">${pair ? koPairResult(st) : st.result === "win" ? "勝利!相手のチームを全員倒した" : "敗北…自分のチームが全員倒れた"}</p>
         <p class="arc-note">${st.log.map((x, k) => `${k + 1}試合目:${UI.esc(koName(x.a))} vs ${UI.esc(koName(x.b))} → ${UI.esc(koName(x.winner === "mine" ? x.a : x.b))}の${x.judge ? "判定" : ""}勝ち`).join("<br>")}</p>
         <div class="card-actions"><button type="button" class="btn btn-main" id="btn-ko-new">新しい勝ち抜き戦</button></div></div>`;
     } else {
@@ -2912,26 +3084,48 @@
     $("#ko-body").innerHTML = `${main}<div class="ko-teams">${koTeamHtml("mine")}<b class="tn-v">VS</b>${koTeamHtml("foe")}</div>
       <div class="card-actions"><button type="button" class="btn" id="btn-ko-quit">${st.done ? "結果を消して最初から" : "勝ち抜き戦をやめる"}</button></div>`;
   }
+  // v1.9.5:対抗戦の結果の文
+  function koPairResult(st) {
+    const w = KO.wins(st);
+    return `${st.result === "win" ? "勝利!" : "敗北…"}${w.mine}勝${w.foe}敗`;
+  }
   let koMsg = "";
   const koName = (key) => { const m = koState.mine.indexOf(key); if (m >= 0) return koSaved("mine", m).name; const j = koState.foes.findIndex((f) => (typeof f === "string" ? f : f.id) === key); return j >= 0 ? koSaved("foe", j).name : "?"; };
+  // v1.9.5:キャラ選択の画面を、チーム戦(3on3)の準備と同じ形に(ガトー指示「他のモードで採用されているUIを流用」)。
+  //   左:相手・形式(勝ち抜き/対抗戦)とルール、まん中:キャラ一覧、右:自分のチーム(先鋒・中堅・大将。武器と能力値)。スマホ縦は下に能力値パネル
   function renderKoSetup() {
     const chars = S.list().filter((c) => !isBanned(c));
     kosetup.picks = kosetup.picks.filter((id) => chars.some((c) => c.id === id));
-    $("#ko-rule").textContent = "自分のキャラを3人、戦う順番に選んでください(1人目=先鋒・2人目=中堅・3人目=大将)。相手も3人。勝ち抜き戦で、相手を0人にしたら勝ち";
+    const pair = kosetup.format === "pair";
+    $("#ko-rule").textContent = pair ? "自分のキャラを3人、順番に選んでください(1人目=先鋒・2人目=中堅・3人目=大将)。先鋒どうし・中堅どうし・大将どうしで戦い、勝ちの多いチームの勝ち"
+      : "自分のキャラを3人、戦う順番に選んでください(1人目=先鋒・2人目=中堅・3人目=大将)。相手も3人。勝ち抜き戦で、相手を0人にしたら勝ち";
     const list = chars.map((c) => {
       const n = kosetup.picks.indexOf(c.id);
-      return `<li data-koid="${UI.esc(c.id)}" class="${n >= 0 ? "picked" : ""}" tabindex="0" role="checkbox" aria-checked="${n >= 0}">${UI.charIcon(c, "small")}
-        <div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div>${n >= 0 ? `<b class="ts-no">${KO.ORDER_NAMES[n]}</b>` : ""}</li>`;
+      return `<li data-id="${UI.esc(c.id)}" class="${n >= 0 ? "picked" : ""}" tabindex="0" role="checkbox" aria-checked="${n >= 0}">${UI.charIcon(c, "small")}
+        <div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div>${n >= 0 ? `<b class="ts-no ko-no">${KO.ORDER_NAMES[n]}</b>` : ""}</li>`;
     }).join("");
     const left = KO.SIZE - kosetup.picks.length;
-    $("#ko-body").innerHTML = `<div class="tsetup"><div class="panel tsetup-rules">
+    const slots = Array.from({ length: KO.SIZE }, (_, i) => {
+      const c = kosetup.picks[i] && S.find(kosetup.picks[i]);
+      if (!c) return `<div class="tt-slot empty"><b class="ts-no ko-no">${KO.ORDER_NAMES[i]}</b><span class="muted">キャラを選んでください</span></div>`;
+      const w = c.weapons.includes(kosetup.weapons[c.id]) ? kosetup.weapons[c.id] : c.weapons[0];
+      const opts = c.weapons.map((id) => { const x = UI.charWeapon(c, id); return x ? `<option value="${UI.esc(id)}" ${id === w ? "selected" : ""}>${UI.esc(x.name)}(威力${x.might}・命中${x.hit}・必殺${x.crit}・重さ${x.weight})</option>` : ""; }).join("");
+      return `<div class="tt-slot"><b class="ts-no ko-no">${KO.ORDER_NAMES[i]}</b>${UI.charIcon(c, "small")}<div class="tt-slot-body"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}<small>${UI.esc(c.className)}</small>${UI.elementBadge ? UI.elementBadge(c.element) : ""}</div>
+        <select class="ko-weapon" data-id="${UI.esc(c.id)}" ${c.weapons.length < 2 ? "disabled" : ""} aria-label="${UI.esc(c.name)}の武器">${opts}</select>${ttStatsHtml(c, null, [w])}</div></div>`;
+    }).join("");
+    $("#ko-body").innerHTML = `<div class="tsetup ttsetup kosetup"><div class="panel tsetup-rules">
         <div class="ts-row"><span class="ts-k">相手</span><div class="ts-v bo-row" id="ko-foe">
           <button type="button" class="bo-btn${kosetup.foe === "list" ? " on" : ""}" data-kofoe="list">キャラ一覧から</button><button type="button" class="bo-btn${kosetup.foe === "new" ? " on" : ""}" data-kofoe="new">新しく生まれたキャラ</button></div></div>
-        <p class="ts-note">${kosetup.foe === "list" ? "相手はキャラ一覧から、自分のチーム以外の3人をランダムに選びます(足りなければ新しく生まれたキャラ)。" : "相手は、ランダムに生まれた、だれも知らないキャラ3人です(キャラ一覧には入りません)。"}スキルは開始のときに6人とも抽選し、最後まで同じです。</p></div>
+        <div class="ts-row"><span class="ts-k">形式</span><div class="ts-v bo-row" id="ko-format">
+          <button type="button" class="bo-btn${pair ? "" : " on"}" data-koformat="knockout" title="勝ったキャラが残りのHPのまま次の相手と戦う">勝ち抜き</button><button type="button" class="bo-btn${pair ? " on" : ""}" data-koformat="pair" title="先鋒どうし・中堅どうし・大将どうしの3試合">対抗戦</button></div></div>
+        <p class="ts-note">${kosetup.foe === "list" ? "相手はキャラ一覧から、自分のチーム以外の3人をランダムに選びます(足りなければ新しく生まれたキャラ)。" : "相手は、ランダムに生まれた、だれも知らないキャラ3人です(キャラ一覧には入りません)。"}スキルは開始のときに6人とも抽選し、最後まで同じです。</p>
+        <p class="ts-note">${pair ? "対抗戦:1試合目は先鋒どうし、2試合目は中堅どうし、3試合目は大将どうし。HPは試合ごとに満タン。3試合して勝ちの多いチームの勝ち。" : "勝ち抜き:勝ったキャラは残りのHPのまま次の相手と戦います。相手を0人にしたチームの勝ち。"}</p></div>
       <div class="panel tsetup-pick"><div class="ts-pick-head"><span class="ts-picked">選んだキャラ <b>${kosetup.picks.length}</b> / ${KO.SIZE}人</span><div class="spacer"></div>
         <button type="button" class="btn btn-small" id="ko-random"${left > 0 ? "" : " disabled"}>残りをランダムで選ぶ</button><button type="button" class="btn btn-small" id="ko-clear">選び直す</button></div>
         <ul class="ts-chars" id="ko-chars">${list}</ul></div>
+      <div class="panel tt-team"><p class="side-label">自分のチーム<small>武器を選べます</small></p>${slots}</div>
       <div class="ts-start"><button type="button" class="btn btn-main" id="ko-start"${left === 0 ? "" : " disabled"}>勝ち抜き戦 開始</button><p class="muted">${left > 0 ? `あと${left}人選んでください` : "相手は開始のときに決まります"}</p></div></div>`;
+    pkRefresh();
   }
   function koStart() {
     const mine = kosetup.picks.map((id) => S.find(id));
@@ -2943,7 +3137,7 @@
     }
     let k = 0;
     while (foes.length < KO.SIZE && k++ < 50) { const g = randomFoeChar(); if (g) { g.id = `ko-foe-${foes.length}-${Math.floor(battleRng.next() * 1e9)}`; foes.push(g); } }
-    koState = KO.create(mine, foes, { foeType: kosetup.foe === "list" && foes.every((f) => !f.generated) ? "list" : "new", rng: battleRng });
+    koState = KO.create(mine, foes, { foeType: kosetup.foe === "list" && foes.every((f) => !f.generated) ? "list" : "new", rng: battleRng, format: kosetup.format, weapons: kosetup.weapons });
     // キャラ一覧の相手と新しく生まれた相手がまざったら、中身ごと持つ
     koState.foes = foes.map((f) => (f.generated ? { ...f } : f.id));
     saveKo();
@@ -2959,6 +3153,7 @@
     L.skill = koState.skills[a.id] || null; R.skill = koState.skills[b.id] || null;
     const first = B.decideFirst(L, R, battleRng);
     const sim = B.simulate(L, R, battleRng, { firstSide: first.side, firstReason: first.reason });
+    recMatch(L, R, sim, sim.winner); // v1.9.5:戦績(おまかせも)
     const end = sim.events[sim.events.length - 1];
     let w = sim.winner, judge = false;
     if (w === "draw") { w = judgeWinner(end, battleRng); judge = true; }
@@ -2974,6 +3169,11 @@
     const a = koChar("mine"), b = koChar("foe");
     KO.report(st, e.winner === "left" ? "mine" : "foe", end, e.judge);
     saveKo();
+    // v1.9.5:対抗戦は「N試合目」と勝ち数
+    if (KO.isPair(st)) {
+      const w = KO.wins(st);
+      $("#ko-result-text").textContent = st.done ? `対抗戦 ${koPairResult(st)}` : `${e.winner === "left" ? a.name : b.name}の勝ち(${w.mine}勝${w.foe}敗)。次は${KO.ORDER_NAMES[st.log.length]}どうしです`;
+    } else
     $("#ko-result-text").textContent = st.done ? (st.result === "win" ? "相手のチームを全員倒した!勝ち抜き戦の勝利" : "自分のチームが全員倒れた…勝ち抜き戦の敗北")
       : `${e.winner === "left" ? a.name : b.name}の勝ち。${e.winner === "left" ? `${a.name}は残りのHPのまま次の相手と戦います` : `次は${KO.ORDER_NAMES[st.at.mine]}の出番です`}`;
     battle.ko = null;
@@ -2981,14 +3181,16 @@
   $("#btn-ko-next").addEventListener("click", () => goto("ko"));
   $("#screen-ko").addEventListener("click", (e) => {
     const t = e.target;
-    const li = t.closest("[data-koid]");
+    const li = t.closest("#ko-chars li[data-id]");
     if (li) {
-      const id = li.dataset.koid, i = kosetup.picks.indexOf(id);
+      const id = li.dataset.id, i = kosetup.picks.indexOf(id);
       if (i >= 0) kosetup.picks.splice(i, 1); else if (kosetup.picks.length < KO.SIZE) kosetup.picks.push(id);
       renderKoSetup(); return;
     }
     const fb = t.closest("[data-kofoe]");
     if (fb) { kosetup.foe = fb.dataset.kofoe; renderKoSetup(); return; }
+    const ff = t.closest("[data-koformat]"); // v1.9.5:形式(勝ち抜き/対抗戦)
+    if (ff) { kosetup.format = ff.dataset.koformat; renderKoSetup(); return; }
     if (t.id === "ko-random") {
       const rest = S.list().filter((c) => !isBanned(c) && !kosetup.picks.includes(c.id)).map((c) => c.id);
       T_.shuffle(rest, () => battleRng.next());
@@ -3004,6 +3206,17 @@
       if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "本当にやめる?(もう一度押す)"; return; }
       clearKo(); renderKo();
     }
+  });
+
+  // v1.9.5:自分のチームの武器(準備の画面で選ぶ。試合のバトル準備でも変えられる)
+  $("#screen-ko").addEventListener("change", (e) => {
+    if (!e.target.matches(".ko-weapon")) return;
+    kosetup.weapons[e.target.dataset.id] = e.target.value;
+    renderKoSetup();
+  });
+  $("#screen-ko").addEventListener("keydown", (e) => {
+    const li = e.target.closest && e.target.closest("#ko-chars li[data-id]");
+    if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); li.click(); }
   });
 
   // ================= トーナメント(v1.5.0) =================
@@ -3238,6 +3451,7 @@
         first = lp !== rp ? (lp ? "left" : "right") : first === "left" ? "right" : "left";
       }
       const sim = B.simulate(B.cloneUnit(L), B.cloneUnit(R), battleRng, { firstSide: first });
+      recMatch(L, R, sim, sim.winner); // v1.9.5:戦績(おまかせも)
       last = sim.events[sim.events.length - 1];
       if (sim.winner !== "draw") wins[sim.winner]++;
       if (wins.left >= need || wins.right >= need) break;
@@ -3421,7 +3635,26 @@
       "負けてもコンティニューできる(EXTRAは3回まで)",
     ],
   };
+  // v1.9.5:アーケードの準備のキャラの並び。名前が長いと★が入りきらないので、2行目を「クラス」と「★の数」で切りかえる(ガトー指示)。
+  //   名前の行には★を出さない。★の数のときは、まだ★がないキャラは「―」
+  const ARC_SUB_KEY = "arenaBattle.arcSubView";
+  let arcSubStar = false;
+  try { arcSubStar = global.localStorage.getItem(ARC_SUB_KEY) === "star"; } catch (e) { /* クラスのまま */ }
+  function arcLiText(c) {
+    const sub = arcSubStar ? (c.arcade ? UI.arcadeMark(c).replace('class="arc-mark', 'class="arc-mark as-sub-star') : '<span class="muted">―</span>') : UI.esc(c.className);
+    return `<div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderOnly(c)}</div><div class="li-sub">${sub}</div></div>`;
+  }
+  function arcSubSync() {
+    const ck = $("#as-subview");
+    if (ck) { ck.checked = arcSubStar; ck.closest(".form-switch").dataset.view = arcSubStar ? "star" : "class"; }
+  }
+  $("#as-subview").addEventListener("change", (e) => {
+    arcSubStar = e.target.checked;
+    try { global.localStorage.setItem(ARC_SUB_KEY, arcSubStar ? "star" : "class"); } catch (err) { /* 保存できなくても動く */ }
+    renderArcSetup();
+  });
   function renderArcSetup() {
+    arcSubSync();
     if (asetup.mode === "team") { renderArcTeamSetup(); return; } // v1.7.1
     $("#asetup").classList.remove("team");
     const ike = asetup.mode === "ike";
@@ -3434,7 +3667,7 @@
     $("#as-rules").innerHTML = AS_RULES[asetup.mode].map((t) => `<li>${UI.esc(t)}</li>`).join("");
     asetup.sort = pickSort("#as-sort", chars, asetup.sort || "new");
     $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort, asetup.dir).map((c) => `<li data-id="${UI.esc(c.id)}" class="${c.id === asetup.pick ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${c.id === asetup.pick}">
-        ${UI.charIcon(c, "small")}<div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div></li>`).join("")
+        ${UI.charIcon(c, "small")}${arcLiText(c)}</li>`).join("")
       : `<li class="empty">バトルに出せるキャラがいません。<button type="button" class="link-btn" data-goto="create">キャラ作成</button>から作ってください。</li>`;
     const c = ike ? A_.ikeChar(null) : asetup.pick ? S.find(asetup.pick) : null;
     $("#as-picked").innerHTML = c && !ike ? `選んだキャラ <b>${UI.esc(c.name)}</b>(${UI.esc(c.className)})` : "キャラを1人選んでください";
@@ -3476,7 +3709,7 @@
     $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort, asetup.dir).map((c) => {
       const n = asetup.picks.indexOf(c.id);
       return `<li data-id="${UI.esc(c.id)}" class="${n >= 0 ? "picked" : ""}" tabindex="0" role="checkbox" aria-checked="${n >= 0}">
-        ${UI.charIcon(c, "small")}<div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}</div></div>${n >= 0 ? `<b class="ts-no">${n + 1}</b>` : ""}</li>`;
+        ${UI.charIcon(c, "small")}${arcLiText(c)}${n >= 0 ? `<b class="ts-no">${n + 1}</b>` : ""}</li>`;
     }).join("") : `<li class="empty">バトルに出せるキャラがいません。<button type="button" class="link-btn" data-goto="create">キャラ作成</button>から作ってください。</li>`;
     $("#as-picked").innerHTML = `選んだキャラ <b>${asetup.picks.length}</b> / ${A_.TEAM_SIZE}人`;
     $("#as-random").disabled = asetup.picks.length >= A_.TEAM_SIZE || chars.length < A_.TEAM_SIZE;
@@ -3555,6 +3788,7 @@
       const chars = asetup.picks.map((id) => S.find(id)).filter(Boolean);
       if (chars.length !== A_.TEAM_SIZE) return;
       arcState = A_.createTeam(chars, { rng: battleRng });
+      recArcStart(chars.map((x) => x.id), true); // v1.9.5:戦績
       A_.ensureEnemy(arcState);
       saveArc();
       arcMsg = "";
@@ -3565,6 +3799,7 @@
     const c = ike ? A_.ikeChar(null) : asetup.pick && S.find(asetup.pick);
     if (!c) return;
     arcState = A_.create(c, { mode: asetup.mode, skillMode: "carry", rng: battleRng });
+    if (!ike) recArcStart([c.id], false); // v1.9.5:戦績(アーケードの挑戦回数)
     A_.ensureEnemy(arcState);
     saveArc();
     arcMsg = "";
@@ -4433,6 +4668,7 @@
       else A_.win(st, saved, battleRng);
       if (team && st.stars) st.members.forEach((m) => S.markArcade(m.charId, st.stars));
       else if (!ike && st.stars) S.markArcade(st.charId, st.stars);
+      if (!ike) recArcWin(team ? st.members.map((m) => m.charId) : [st.charId], stage, team); // v1.9.5:戦績(アーケードの実績)
       const ups = st.pending.filter((p) => p.type === "levelup").length;
       const cc = st.pending.some((p) => p.type === "classchange");
       const upText = team ? (cc ? "クラスチェンジ・レベルアップします" : ups ? "3人ともレベルが上がります" : "") : cc ? `${st.className}にクラスチェンジします` : ups ? `レベルが${ups}つ上がります` : "";
@@ -5434,7 +5670,7 @@
   function rematch(keepSkills) {
     prep.left.bio = rollBio();
     prep.right.bio = rollBio();
-    startBattle({ keepSkills });
+    startBattle({ keepSkills, redraw: !keepSkills }); // v1.9.5:redraw = スキル選択ONでも引き直す
   }
   $("#btn-rematch").addEventListener("click", () => rematch(false));
   $("#btn-rematch-keep").addEventListener("click", () => rematch(true));
@@ -5445,9 +5681,9 @@
   //   画面の下に能力値パネル(#pk-dock)を固定し、押したキャラの能力値と武器をその場で出す(別のページに移らない)。
   //   キャラの並びはスマホ縦では2列にして、多くのキャラが1画面に入るように。PC・横向きは今までどおり(パネルは出さない)
   //   出すキャラ:キャラ一覧=選んだキャラ / トーナメント・3on3の準備=最後に押したキャラ / アーケード=選んだキャラ(Lv1の能力値)
-  var pkFocus = { tsetup: null, asetup: null, ttsetup: null };
+  var pkFocus = { tsetup: null, asetup: null, ttsetup: null, ko: null };
   var pkView = "human"; // ラグズの表示(化身前/化身後)。属性の右のスイッチで切りかえる
-  var PK_SCREENS = { list: "#char-list", tsetup: "#ts-chars", asetup: "#as-chars", ttsetup: "#tt-chars" };
+  var PK_SCREENS = { list: "#char-list", tsetup: "#ts-chars", asetup: "#as-chars", ttsetup: "#tt-chars", ko: "#ko-body" }; // v1.9.5:勝ち抜き戦の準備も
   function pkScreen() {
     const a = $(".screen.active");
     const name = a ? a.id.replace("screen-", "") : "";
@@ -5477,6 +5713,13 @@
       if (!c) return null;
       const n = tsetup.picked.indexOf(c.id);
       return { char: c, note: n >= 0 ? `<b>${n + 1}番目</b>に選択中` : "選んでいない" };
+    }
+    if (name === "ko") {
+      if (loadKo()) return null; // v1.9.5:勝ち抜き戦の準備(キャラを選ぶ画面)だけ
+      const c = pickOrFirst(pkFocus.ko, kosetup.picks);
+      if (!c) return null;
+      const n = kosetup.picks.indexOf(c.id);
+      return { char: c, note: n >= 0 ? `<b>${KO.ORDER_NAMES[n]}</b>に選択中` : "選んでいない" };
     }
     if (name === "ttsetup") {
       const c = pickOrFirst(pkFocus.ttsetup, ttsetup.picks);

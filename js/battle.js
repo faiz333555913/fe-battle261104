@@ -307,7 +307,8 @@
   // 攻撃力 = 力(魔法は魔力)+ 武器の威力 + 3すくみ(有利+1・不利-1)、防御力 = 守備(魔法は魔防)
   function finalDamage(atk, defense, c, crit) {
     if (c.goddess) return 0;
-    const core = Math.max(0, atk - defense) * (c.effective ? 2 : 1);
+    // v1.9.5:最低基礎保証ダメージ(c.minDamage。〇〇に特効の物理武器は3、特効なら2倍の6)。ガトー指示で特効のときだけ
+    const core = c.effective ? Math.max(c.minDamage || 0, atk - defense) * 2 : atk - defense;
     return Math.max(0, core + c.elemAtk - c.elemDef) * (crit ? 3 : 1);
   }
 
@@ -392,12 +393,14 @@
     // v1.6.3:ラグネル・エタルドを装備した相手には必殺が出ない(原作再現)
     if (def.weapon.critGuard) crit = 0;
     // 『一発屋』(v1.3.4):回避を引いた後の命中率を半分に(v1.4.3:護り手を持っていれば半分にならない → v1.9.3:廃止)
-    let finalHit = clamp(hit - avoid);
+    // v1.9.5:相手のライト・シャインを受けて下がった命中(att.hitDown。安定は受けない)
+    const lightHit = !guarded && att.hitDown ? att.hitDown : 0;
+    let finalHit = clamp(hit - avoid - lightHit);
     // v1.8.6:ライト・シャインを装備した相手には、最終命中率-5(護り手・安定は下がらない)
     if (def.weapon.foeHitDown && !guarded) finalHit = clamp(finalHit - def.weapon.foeHitDown);
     // v1.8.6:『一発屋』最終命中率が80%以下なら半分、それより上なら-50(100%を超えている分も数えてから引く)
     if (oneShot) {
-      const raw = hit - avoid - (def.weapon.foeHitDown && !guarded ? def.weapon.foeHitDown : 0);
+      const raw = hit - avoid - lightHit - (def.weapon.foeHitDown && !guarded ? def.weapon.foeHitDown : 0);
       finalHit = raw <= C.oneShot.halfUpTo ? Math.floor(clamp(raw) * C.oneShot.hitRate) : clamp(raw - C.oneShot.minus);
     }
     // 『女神の加護』:ダメージ0・必殺なし
@@ -411,8 +414,8 @@
     const hits = w.brave ? 2 : 1;
     return {
       atk, defense, might, tri, effective, rumble,
-      elemAtk: eA.attack, elemDef: eD.defense,
-      damage: goddess ? 0 : finalDamage(atk, defense, { effective, elemAtk: eA.attack, elemDef: eD.defense }, false),
+      elemAtk: eA.attack, elemDef: eD.defense, minDamage: w.minDamage || 0, // v1.9.5
+      damage: goddess ? 0 : finalDamage(atk, defense, { effective, minDamage: w.minDamage || 0, elemAtk: eA.attack, elemDef: eD.defense }, false),
       hit: finalHit,
       crit: goddess ? 0 : clamp(crit - critAvoid),
       goddess,
@@ -443,7 +446,7 @@
     const tauntCrit = hasSkill(enemy, u, "挑発") && !w.noCrit ? C.taunt.crit : 0; // v1.6.5:相手の挑発で自分の必殺+5
     const shadowCrit = hasSkill(enemy, u, "影") && !w.noCrit && !resistsDown(u, enemy) ? C.shadow.critDown : 0; // v1.7.4:相手の影で自分の必殺-5
     const feared = fearOn(enemy, u) && !resistsDown(u, enemy) ? 10 : 0; // v1.8.6:相手の恐怖で命中・回避・必殺-10
-    const lightDown = ew.foeHitDown && !resistsDown(u, enemy) ? ew.foeHitDown : 0; // v1.8.6:相手のライト・シャインで命中-5
+    const lightDown = (ew.foeHitDown || 0) + (u.hitDown || 0) > 0 && !resistsDown(u, enemy) ? (ew.foeHitDown || 0) + (u.hitDown || 0) : 0; // v1.8.6:相手のライト・シャインで命中-5(v1.9.5:当てられたあと)
     const fd = fieldOf(u, enemy); // v1.9.4:守護方陣
     return {
       attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble + (w.effBonus && DB.isEffective(w, enemy.className) ? w.effBonus : 0),
@@ -496,7 +499,7 @@
     u.weapon = {
       // v1.6.3:威力0 → 威力半分(切り捨て)
       ...w, might: Math.floor(w.might / 2), broken: true, effectiveTargets: [], brave: false, drain: false, status: null,
-      alwaysFirst: false, critBonus: 0, avoidBonus: 0, statBonus: {}, selfDamage: false, weaponSkill: null, weaponSkills: [], spdDownOnHit: 0, critGuard: false, statDown: null, foeHitDown: 0,
+      alwaysFirst: false, critBonus: 0, avoidBonus: 0, statBonus: {}, selfDamage: false, weaponSkill: null, weaponSkills: [], spdDownOnHit: 0, critGuard: false, statDown: null, foeHitDown: 0, hitDownOnHit: 0, minDamage: 0,
     };
     u.broken = true;
   }
@@ -831,6 +834,13 @@
       if (spdDown && dealt > 0 && def.hp > 0 && !resistsDown(def, att) && curStats(def, att).spd > 0) {
         def.debuff.spd = (def.debuff.spd || 0) - spdDown;
         push({ type: "spd-down", actor: att.side, target: def.side, amount: spdDown, forecast: fc(), text: `${def.name}の速さ-${spdDown}` });
+      }
+
+      // v1.9.5:ライト・シャイン。当てると、その戦闘のあいだ相手の命中-5(ガトー指示で重なる。安定は受けない。地の祝福はラウンドの始めに戻す)
+      const hd = att.weapon.hitDownOnHit;
+      if (hd && def.hp > 0 && !resistsDown(def, att)) {
+        def.hitDown = (def.hitDown || 0) + hd;
+        push({ type: "spd-down", actor: att.side, target: def.side, amount: hd, label: `命中-${hd}`, forecast: fc(), text: `${att.weapon.name}の効果!${def.name}の命中-${hd}(合計-${def.hitDown})` });
       }
 
       // v1.6.5:長弓・蛇毒のナイフ・バルフレチェ。当てると、相手のHP・体格以外の能力をランダムに下げる
@@ -1180,10 +1190,10 @@
         const foe = other(u);
         // v1.5.0:状態異常に加えて、戦闘中に下がった能力(咆哮・手斧手槍の速さ-1)も0に戻す
         // v1.6.4:状態異常はそもそも受けない(strike)。ラウンドの始めに、戦闘中に下がった能力を元に戻す
-        const minus = Object.values(u.debuff || {}).some((v) => v < 0);
+        const minus = Object.values(u.debuff || {}).some((v) => v < 0) || !!u.hitDown; // v1.9.5:ライト・シャインの命中ダウンも
         if (hasSkill(u, foe, "地の祝福") && (u.status || u.sleep || u.paralysis || u.confusion || u.silence || minus)) {
           u.status = null; u.sleep = null; u.paralysis = null; u.confusion = null; u.silence = null;
-          u.debuff = {}; u.roarStacks = 0;
+          u.debuff = {}; u.roarStacks = 0; u.hitDown = 0;
           skillUp(u, "地の祝福", "下がった能力を元に戻した", { forecast: fc() });
         }
         // v1.4.5:『大器晩成』4ラウンド目の開始時に発動(体格以外+3。HPは最大HPと今のHPに+3)

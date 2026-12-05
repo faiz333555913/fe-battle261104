@@ -93,6 +93,9 @@
   .pt-mini { display: grid; grid-template-columns: 4.8em repeat(5, minmax(0, 1fr)); gap: 0 2px; text-align: center; font-size: 10.5px; color: var(--muted); }
   .pt-mini b { font-size: 15px; color: var(--text, #fff); line-height: 1.3; }
   .pt-mini .x2 { font-size: 9px; }
+  /* v1.9.5:威力の ×2・×4 は数字の右に添える(数字はほかの欄と同じ中央) */
+  .pt-mini .pm-dmg { position: relative; display: inline-block; }
+  .pt-mini .pm-dmg .x2 { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 2px; white-space: nowrap; }
   .pt-mini .pm-name { text-align: left; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: center; }
   .pt-mini .pm-name.l { color: #8fb0ff; }
   .pt-mini .pm-name.r { color: #ff9aa8; }
@@ -365,6 +368,9 @@
 .stat-element .form-switch { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {
   .prep-side .side-top .form-switch:not(.boost-switch) { display: none; } /* v1.9.2:エリート・手加減のスイッチはスマホ縦でも出す(前は化身のスイッチといっしょに消えていた) */
+  /* v1.9.5:ラグズは化身のスイッチが隠れても空の段が残り、名前(クラス)の欄から下がラグズでないキャラより下にずれていた(ガトー指示)。
+     エリート・手加減のスイッチがないときは、段ごと出さない */
+  .prep-side .side-top:not(:has(.boost-switch)) { display: none; }
   .prep-side .stat-element .form-switch { display: inline-flex; margin-left: 6px; font-size: 11px; }
 }
 @media (orientation: portrait) and (max-width: 600px) {
@@ -392,3 +398,9 @@
   .pk-stat.pk-growth { grid-template-columns: 2.6em 2.8em minmax(0, 1fr); }
 }
 
+
+/* v1.9.5:スマホ縦のバトル準備・バトル。名前の下の札の段の高さをそろえる
+   (部族の札(鳥翼族など)は枠の分だけ高く、札があるキャラだけ名前・クラスが1px上にずれていた。ガトー指示) */
+@media (orientation: portrait) and (max-width: 600px) {
+  #screen-prep .fighter-head .badges, #screen-battle .fighter-head .badges { min-height: 12px; align-items: center; }
+}

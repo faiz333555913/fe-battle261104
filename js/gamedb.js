@@ -68,7 +68,11 @@
       // v1.8.6:武器スキルが2つ以上ある武器(暗殺者のダガー:待ち伏せ・影)。weaponSkill は1つ目
       weaponSkills: raw.weaponSkills ? raw.weaponSkills.slice() : raw.weaponSkill ? [raw.weaponSkill] : [],
       // v1.8.6:ライト・シャイン。装備していると、相手の最終命中率 -N(護り手・安定の相手には効かない)
-      foeHitDown: num(/相手の命中-(\d+)/),
+      foeHitDown: effect.includes("命中時") ? 0 : num(/相手の命中-(\d+)/),
+      // v1.9.5:ライト・シャイン。当てると、その戦闘のあいだ相手の命中-N(重ならない。安定の相手には効かない)
+      hitDownOnHit: num(/命中時、相手の命中-(\d+)/),
+      // v1.9.5:ラグズ・魔法以外の〇〇に特効の物理武器。最低基礎保証ダメージ(攻撃−防御がこれより小さくてもこの値。特効ならその2倍)
+      minDamage: raw.minDamage || 0,
       // v1.8.6:ちくわソード。データ集に出さない(hidden)・キャラ作成では名前に nameOnly の文字があるときだけ
       hidden: !!raw.hidden,
       nameOnly: raw.nameOnly || null,
@@ -130,6 +134,7 @@
   // v1.6.4:スキル付きの武器(祈りの剣など)も対象(weaponMark.skillWeapons)
   function isMarkable(w) {
     const m = C.weaponMark;
+    if (w && (m.exclude || []).includes(w.name)) return false; // v1.9.5:暗殺者のダガーは錬成の対象から外す
     return !!w && (m.prefixes.some((p) => w.name.startsWith(p)) || m.names.includes(w.name) || (!!m.skillWeapons && !!w.weaponSkill));
   }
   // 印のついた武器(印がなければそのまま)。重さは0未満にならない
