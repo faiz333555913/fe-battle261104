@@ -1,45 +1,102 @@
 # 2人の剣士の手描きパーツ（頭・胴・髪）と色。1文字＝1ドット、右向き
 from fighter import build_frames
 
-# ---------------- 男剣士アレン（サンプル2の剣士と同じ顔・服） ----------------
+# ---------------- 男剣士アレン ----------------
+# v1.9.7:ガトー指示で作り直し(前は短髪と鉢巻で、額が広く中年に見えた)。
+#   若々しい長髪(前髪で額をかくし、後ろ髪は背中まで)・赤いロングコート(金の縁どり・白いタイ)のクールな剣士。オリジナルのデザイン
 MALE = {
     'name': 'male',
     'pal': {
-        'K': '#4a2414', 'H': '#7a3e1c', 'h': '#b0642c',
-        'S': '#f4c89c', 's': '#d08e64', 'E': '#1e1a2a', 'e': '#ffffff',
-        'B': '#3a64c8', 'b': '#26428e', 'L': '#7aa0f0',
-        'P': '#4a4468', 'p': '#2c2842', 'Q': '#1e1a2e', 'W': '#8a5632', 'w': '#4a2a18', 'V': '#3a2414',
-        'Y': '#e0b040', 'y': '#9a6e20', 'R': '#d03440', 'r': '#80202c',
-        'M': '#f4f8ff', 'm': '#b0bcd4', 'n': '#6a7690', 'G': '#f0c850', 'g': '#a07820', 'U': '#5a3018',
+        'K': '#0e1220', 'H': '#262c48', 'h': '#4e5c8c',          # 長い黒髪(青いつや)。好きな色で差し替わる
+        'S': '#f6cfa6', 's': '#d49870', 'E': '#1a1428', 'e': '#ffffff',
+        'B': '#c42a36', 'b': '#7a1622', 'L': '#f06a6a',          # 赤いコート
+        'T': '#f0c850', 't': '#a07820',                          # 金の縁どり
+        'D': '#f6f2ec', 'd': '#b8b0b4',                          # 白いタイ
+        'P': '#2e2a3c', 'p': '#1a1626', 'Q': '#110e1a',          # 黒いズボン
+        'W': '#3e2c2c', 'w': '#241618', 'V': '#120a0c',          # 黒茶のブーツ
+        'Y': '#2a1a22', 'y': '#140c12',                          # 黒い帯
+        'R': '#d03440', 'r': '#80202c',
+        'M': '#f4f8ff', 'm': '#b0bcd4', 'n': '#6a7690', 'G': '#f0c850', 'g': '#a07820', 'U': '#3a1a18',
     },
     'blade': 14, 'thin': False,
     'head': [
-        ".....KKKKK...",
-        "...KKHHHhhK..",
-        "..KHHHHHHhhK.",
-        "..KHHHHHHHhhK",
-        "rRRRRRRRRRRRK",
-        "r.RKHHSSSSSS.",
-        "...KHSSSSSES.",
-        "...KHSSSSSEs.",
-        "...KHsSSSSSSS",
-        "....KssSSSSs.",
-        ".....sssSss..",
-        ".......ss....",
+        "....KKKKK....",
+        "..KKHHHHHKK..",
+        ".KHHHHHHHhhK.",
+        "KHHHHHHHHHhhK",
+        "KHHHHHHHHhHhK",
+        "KHHHHHHHhShHh",
+        "KHHHHHhSSKKS.",
+        "KHHHHhSSSeES.",
+        "KHHHHhSSSSESS",
+        ".KHHHhsSSSSS.",
+        ".KHHHhssSSs..",
+        "..KHH..ss....",
     ],
     'torso': [
-        "..rRbBBBBLLB",
-        ".rRbbBBBBBLB",
-        ".rRbbBBBBBBB",
-        "rRRbbBBBBBBB",
-        "rR.bbBBBBBBB",
-        "r..bbBBBBBBb",
-        "r..yYYYYYYYy",
-        "...bbBBBBBbb",
-        "...bbBBBBBb.",
-        "...pbbBBbbb.",
-        "...ppPPPPpp.",
+        "...TtBBBDT..",
+        "...bbBBBDDLB",
+        "...bbBBBBDBB",
+        "..bbbBBBBTBB",
+        "..bbbBBBBTBB",
+        "..bbbBBBBTBb",
+        "..yYYYYYYTYy",
+        "..bbBBBBBTbb",
+        "..bbBBBBBTb.",
+        "..bbbBBBTbb.",
+        "..tbbbbbTbb.",
     ],
+    # 長い後ろ髪(結ばずに下ろした髪。頭の後ろ全体から背中まで)
+    'tail': {
+        'hang': ([
+            "...KH",
+            "..KHH",
+            ".KHHH",
+            ".KHHh",
+            "KHHHh",
+            "KHHHh",
+            "KHHHh",
+            "KHHHh",
+            "KHHh.",
+            "KHHh.",
+            "KHHhh",
+            "KHhKh",
+            "KhKh.",
+            "K.K..",
+        ], -9, -32),
+        'flow': ([
+            "......KKHH",
+            "....KKHHHH",
+            "..KKHHHHHH",
+            ".KHHHHhHHH",
+            "KHHHHhHHHH",
+            "KHHHhHHHHH",
+            ".KHHHHHHHH",
+            "KHHhHHHHH.",
+            "KHHHHHHh..",
+            ".KHhKHHh..",
+            "KHh.KHh...",
+            "Kh..Kh....",
+            "K...K.....",
+        ], -14, -34),
+    },
+    # コートのすそ(体の後ろ)
+    'cape': {
+        'hang': ([
+            ".bB",
+            "bbB",
+            "bbB",
+            "bbB",
+            "bbb",
+            "Tt.",
+        ], -7, -13),
+        'flow': ([
+            "....bB",
+            "..bbbB",
+            ".bbbB.",
+            "Ttt...",
+        ], -9, -13),
+    },
 }
 
 # ---------------- 女剣士 ----------------
@@ -115,7 +172,33 @@ FEMALE = {
 }
 
 FRAMES_M = build_frames(MALE)
+
+
+# v1.9.7:通常攻撃「円を描くようにジャンプ→振り下ろす」の回転のコマ(ひざを抱えた姿を90度ずつ回す)
+def _rolls(fr, ch=None):
+    import fighter
+    fighter.LEGS.setdefault('tuck', (((10, -12), (4, -6)), ((8, -11), (2, -5)), 0))
+    g = fighter.frame(ch or MALE, 'tuck', (8, -22), 20, lean=3, hy=0, back=(6, -19), hair='flow')
+    pts = [(x, y) for y, r in enumerate(g) for x, c in enumerate(r) if c != '.']
+    cx = round((min(p[0] for p in pts) + max(p[0] for p in pts)) / 2)
+    cy = round((min(p[1] for p in pts) + max(p[1] for p in pts)) / 2)
+    fr['tuck'] = g
+    for n in range(4):
+        out = [['.'] * fighter.W for _ in range(fighter.H)]
+        for x, y in pts:
+            dx, dy = x - cx, y - cy
+            for _ in range(n):
+                dx, dy = -dy, dx          # 右向きで前へ回る(画面で時計回り)
+            X, Y = cx + dx, cy + dy
+            if not (0 < X < fighter.W - 1 and 0 < Y < fighter.H):
+                raise fighter.Clip(('roll', n))
+            out[Y][X] = g[y][x]
+        fr['roll%d' % (n + 1)] = out
+
+
+_rolls(FRAMES_M)
 FRAMES_F = build_frames(FEMALE)
+_rolls(FRAMES_F, FEMALE)   # v1.9.7:必殺の最後の回転ジャンプ
 
 if __name__ == '__main__':
     import sys

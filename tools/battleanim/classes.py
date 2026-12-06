@@ -6,8 +6,24 @@ BASE_ROW = {'o': '#16121e'}
 
 # ---------------- ソルジャー（男・槍）トマス ----------------
 SOLDIER = {
-    'name': 'soldier', 'weapon': 'lance', 'shaft': 20, 'butt': 10, 'head_len': 7,
+    'name': 'soldier', 'weapon': 'lance', 'shaft': 20, 'butt': 10, 'head_len': 9, 'thick': True, 'tassel': True,
+    # v1.9.7:ガトー指示で 肩当て・羽根飾りのかぶと・太い槍(葉っぱ形の穂先と赤い房)
+    'pauldron': [
+        "..iii..",
+        ".iIIIi.",
+        "iIIeIIi",
+        "iIIIIIi",
+        ".iiiii.",
+    ],
+    'tail': {k: ([
+        ".......XX.",
+        "....XXXXXX",
+        "..XXXxxXX.",
+        ".XXxx.....",
+        "Xxx.......",
+    ], -9, -40) for k in ('hang', 'flow')},
     'pal': {
+        'X': '#d83030', 'x': '#8a1a1e',                            # 羽根飾り・槍の房
         'I': '#b4bccc', 'i': '#5e6680', 'e': '#ffffff',            # 鉄のかぶと
         'K': '#3a2414', 'H': '#6a4020',                            # 茶色の髪
         'S': '#f2c49a', 's': '#cc8a60', 'E': '#1e1a2a',
@@ -137,8 +153,17 @@ MAGE = {
 
 def frames_lance(ch):
     rh, ra = (7, -16), -27
+    if ch.get('name') != 'soldier':
+        idle = {'idle': frame(ch, 'stand', (6, -16), -63, back=(-3, -14))}
+    else:
+        idle = {
+            # v1.9.7:ソルジャー男の待機は腰を落として槍を水平に構える(穂先を相手へ。女の斜め上の構えや剣士と被らないように)
+            'idle': frame(ch, 'low', (8, -15), 0, lean=1, back=(-1, -15)),
+            # 通常攻撃の前に槍を手の中で回す(槍は JS で回して描く。手だけのコマ)
+            'spin': frame(ch, 'stand', (8, -22), 0, lean=1, back=(-3, -14), bare=True),
+        }
     return {
-        'idle':  frame(ch, 'stand', (6, -16), -63, back=(-3, -14)),
+        **idle,
         'run1':  frame(ch, 'run1', rh, ra, lean=2, hy=1, back=(-6, -15)),
         'run2':  frame(ch, 'run2', rh, ra, lean=2, hy=1, back=(-3, -14)),
         'run3':  frame(ch, 'run3', rh, ra, lean=2, hy=1, back=(2, -15)),
@@ -148,7 +173,7 @@ def frames_lance(ch):
         'hurt':  frame(ch, 'back', (5, -15), 27, lean=-3, back=(-6, -13)),
         'dodge': frame(ch, 'back', (3, -17), -63, lean=-5, back=(-7, -15)),
         'crouch': frame(ch, 'crouch', (6, -15), -27, lean=2, back=(-4, -12)),
-        'plunge': frame(ch, 'crouch', (7, -27), 63, lean=1, back=(-4, -24)),
+        'plunge': frame(ch, 'crouch', (7, -29), 63, lean=1, back=(-4, -24)),
         # 追撃：突いた槍を頭上へ振り上げ → 踏み込んで穂先を叩きつける（打ち下ろし）
         'lift':  frame(ch, 'stand', (3, -37), 0, lean=-1, arm_behind=True),
         'smash': frame(ch, 'lunge', (13, -17), 27, lean=4, back=(-5, -16)),
@@ -171,6 +196,9 @@ def frames_axe(ch):
         'crouch': frame(ch, 'crouch', (8, -14), -27, lean=2, back=(-4, -12)),
         # 追撃：振り抜いた斧を返し、踏み込みながら下から斜めに斬り上げる
         'upswing': frame(ch, 'lunge', (9, -27), -45, lean=2, hy=-1, back=(-5, -17)),
+        # v1.9.7:追撃(ガトー指示で変更):その場で斧を肩の上に斜めに構える → 袈裟斬り(斜め上から斜め下へ)
+        'kesa_up': frame(ch, 'stand', (7, -33), -117, lean=-1, back=(-4, -16)),
+        'kesa':    frame(ch, 'lunge', (11, -17), 63, lean=4, back=(-4, -15)),
     }
 
 
@@ -339,7 +367,7 @@ CLERIC = {
 
 def frames_bow(ch):
     rh = (10, -15)
-    return {
+    fr = {
         'idle':  frame(ch, 'stand', (10, -14), 0, back=(-3, -14)),
         'run1':  frame(ch, 'run1', rh, 0, lean=2, hy=1, back=(-6, -15)),
         'run2':  frame(ch, 'run2', rh, 0, lean=2, hy=1, back=(-3, -14)),
@@ -351,7 +379,49 @@ def frames_bow(ch):
         'hurt':  frame(ch, 'back', (8, -14), 0, lean=-3, back=(-6, -13)),
         'dodge': frame(ch, 'back', (8, -16), 0, lean=-5, back=(-7, -15)),
         'crouch': frame(ch, 'crouch', (10, -15), 0, lean=2, back=(-4, -13)),
+        # v1.9.7:通常攻撃(ガトー採用 案B)  矢筒から矢を抜く → つがえる → ほおまで引き絞る → 放す(弦がふるえる)
+        'draw':  frame(ch, 'stand', (11, -17), 0, lean=-1, back=(-7, -30), post=_arrow_from_quiver(-7, -30)),
+        'nock':  frame(ch, 'stand', (13, -22), 1, lean=0, pull=(8, -22)),
+        'full':  frame(ch, 'low', (14, -25), 1, lean=-1, hy=1, pull=(-1, -25)),
+        'shotv': frame(ch, 'low', (14, -25), 5, lean=-2, hy=1, back=(-7, -24)),
+        'shot2': frame(ch, 'low', (14, -25), 2, lean=-2, hy=1, back=(-7, -24)),
+        # v1.9.7:追撃(男) かがんだまま抜く・引き絞る・放す
+        'kdraw': frame(ch, 'kneel2', (11, -14), 0, lean=1, back=(-6, -27), post=_arrow_from_quiver(-6, -27)),
+        'kfull': frame(ch, 'kneel2', (14, -22), 1, lean=0, pull=(-1, -22)),
+        'kshotv': frame(ch, 'kneel2', (14, -22), 5, lean=-1, back=(-7, -21)),
+        'kshot': frame(ch, 'kneel2', (14, -22), 2, lean=-1, back=(-7, -21)),
+        # v1.9.7:追撃(女) 後ろへ跳んで、空中で引き絞って射る
+        'airfull': frame(ch, 'run2', (14, -24), 1, lean=1, pull=(0, -24), hair='flow', flutter=1),
+        'airshot': frame(ch, 'run2', (14, -24), 2, lean=0, back=(-6, -23), hair='flow', flutter=1),
     }
+    if ch.get('skirt'):
+        # v1.9.7:跳んでいるコマ(スカートがふわっと):波の向きちがい(_b)と、跳び上がりのコマ(airup)。必殺は弓を斜め右下へ傾ける
+        T = 27                      # 2:1 の傾き
+        ux, uy = 0.89, 0.45
+        fr.update({
+            'airfull_b': frame(ch, 'run2', (14, -24), 1, lean=1, pull=(0, -24), hair='flow', flutter=2),
+            'airshot_b': frame(ch, 'run2', (14, -24), 2, lean=0, back=(-6, -23), hair='flow', flutter=2),
+            'airup':   frame(ch, 'back', (8, -16), 0, lean=-3, back=(-7, -15), hair='flow', flutter=1),
+            'airup_b': frame(ch, 'back', (8, -16), 0, lean=-3, back=(-7, -15), hair='flow', flutter=2),
+            'tfull':   frame(ch, 'run2', (14, -18), 1, lean=2, pull=(2, -24), hair='flow', flutter=1, tilt=T),
+            'tfull_b': frame(ch, 'run2', (14, -18), 1, lean=2, pull=(2, -24), hair='flow', flutter=2, tilt=T),
+            'tshot':   frame(ch, 'run2', (14, -18), 2, lean=1, back=(-6, -22), hair='flow', flutter=1, tilt=T),
+            'tshot_b': frame(ch, 'run2', (14, -18), 5, lean=1, back=(-6, -22), hair='flow', flutter=2, tilt=T),
+        })
+    return fr
+
+
+def _arrow_from_quiver(hx, hy):
+    """矢筒(背中)から引き抜いている途中の矢：手から斜め下の矢筒へ向かう軸、手の上に赤い羽根"""
+    def f(cv, lean, hy2):
+        x0, y0 = hx + lean, hy + hy2
+        for k in range(2, 9):
+            cv.put(x0 - k, y0 + k, 'U')
+        cv.put(x0 + 1, y0 - 2, 'R'); cv.put(x0 + 2, y0 - 2, 'R'); cv.put(x0 + 2, y0 - 1, 'r')
+        cv.put(x0 + 1, y0 - 1, 'U')
+        for ox, oy in ((0, 0), (1, 0), (-1, 0), (0, 1), (1, 1), (-1, 1)):   # 矢をつまむ手
+            cv.put(x0 + ox, y0 + oy, 's' if oy == 1 else 'S')
+    return f
 
 
 def frames_knife(ch):
@@ -480,9 +550,10 @@ BANDIT = {
 
 # ---------------- ソルジャー（女・槍を両手で）ミラ ----------------
 SOLDIER_F = {
-    'name': 'soldier_f', 'weapon': 'lance', 'shaft': 20, 'butt': 10, 'head_len': 7, 'two_hand': 7,
+    'name': 'soldier_f', 'weapon': 'lance', 'shaft': 20, 'butt': 10, 'head_len': 9, 'two_hand': 7, 'thick': True, 'tassel': True,
     'fist_outline_on': 'BbLT',
     'pal': {
+        'X': '#d83030', 'x': '#8a1a1e',                                  # 槍の房 (v1.9.7)
         'K': '#4a2a14', 'H': '#9a5a2a', 'h': '#c8884a',                  # 栗色の髪
         'I': '#b4bccc', 'i': '#5e6680',                                  # 鉄の額当て
         'S': '#f6d0aa', 's': '#d49a72', 'E': '#2a3a6a', 'R': '#d84a6a',
@@ -604,6 +675,11 @@ def frames_lance2(ch):
         # 追撃：槍を体の後ろへ大きく引き → 腰をひねって横に薙ぎ払う
         'wind':  frame(ch, 'crouch', (2, -20), -153, lean=-1),
         'sweep': frame(ch, 'lunge', (14, -20), -27, lean=5, hair='flow'),
+        # v1.9.7:通常攻撃(男と差別化):身を低くして滑り込み → 下から斜め上へ突き上げる
+        'slide': frame(ch, 'low', (10, -11), -10, lean=4, hy=3, hair='flow'),
+        'upthrust': frame(ch, 'lunge', (13, -24), -45, lean=3, hair='flow'),
+        # v1.9.7:追撃(男と差別化):後ろへ跳び退く → 跳び込みながら斜め下へ突き下ろす
+        'downthrust': frame(ch, 'lunge', (13, -21), 27, lean=4, hair='flow'),
     }
 
 
@@ -732,14 +808,17 @@ def frames_hero(ch):
 # ---------------- アーチャー（女・弓）フィオ ----------------
 # 赤みのある金髪のポニーテール・緑のはちまき・緑の上着に皮の胸当て・背中に矢筒
 ARCHER_F = {
-    'name': 'archer_f', 'weapon': 'bow', 'bow_h': 11, 'fist_outline_on': 'SsBbLTt', 'thin': True,
+    'name': 'archer_f', 'weapon': 'bow', 'bow_h': 11, 'fist_outline_on': 'SsBbLTtCc', 'thin': True,
+    'arm': ('C', 'c'), 'skirt': 4,   # v1.9.7:白いブラウスの袖・短いスカート(ガトー指示:女の子らしい服、顔はそのまま)
     'pal': {
         'K': '#6a3418', 'H': '#d88a3a', 'h': '#f4bc6a',                  # 赤みのある金髪
         'N': '#3e8a3a', 'n': '#245222',                                  # 緑のはちまき・髪ひも
         'S': '#f6d0aa', 's': '#d49a72', 'E': '#2a5a3a', 'R': '#d84a6a', 'r': '#7a1e22',
-        'B': '#4e8a46', 'b': '#2e5a2a', 'L': '#82bc6e',                  # 緑の上着
-        'T': '#8a5a30', 't': '#5a381a',                                  # 皮の胸当て・矢筒
-        'P': '#6a5438', 'p': '#463624', 'Q': '#221c14',                  # 茶色のズボン
+        'B': '#5aa050', 'b': '#336a30', 'L': '#94d07e',                  # v1.9.7:若草色のワンピース
+        'C': '#f6f2e8', 'c': '#c4b8a4', 'F': '#ffffff', 'f': '#d8d0c4',  # 白いブラウス・すそのフリル
+        'X': '#ee7090', 'x': '#a83a5a',                                  # 胸と腰のピンクのリボン
+        'T': '#8a5a30', 't': '#5a381a',                                  # 矢筒
+        'P': '#4a3a4a', 'p': '#2e242e', 'Q': '#1a141a',                  # 黒っぽいタイツ
         'W': '#8a5632', 'w': '#4a2a18', 'V': '#3a2414',
         'Y': '#c89a48', 'y': '#7a5a24',
         'J': '#c08a48', 'j': '#7a5424', 'G': '#e0c060', 'k': '#cfc6b0',  # 弓・弦
@@ -760,17 +839,17 @@ ARCHER_F = {
         "....K..sss...",
     ],
     'torso': [
-        "....bBBBLT..",
-        "...bbBBBTLB.",
-        "...bbBBTtTLB",
-        "...bbBTtTTTB",
-        "...bbTtTTTTB",
+        "....CCBBCC..",
+        "...cCCBBCCC.",
+        "...cBBXXBBLC",
+        "...bBBxXBBLB",
+        "...bbBBBBBLB",
         "...bbBBBBBBb",
-        "..yyYYYYYYYy",
-        ".bbbbBBBBBbb",
-        ".b.bbBBBBBbb",
-        "..bbBBBBBBBb",
-        "..bbbbbbbbbb",
+        "..xxXXXXXXXx",
+        "..bbBBBBBBLL",
+        "..bbBBBBBBBL",
+        ".bbbBBBBBBBL",
+        ".bbBBBBBBBBL",
     ],
     'tail': {
         'hang': ([

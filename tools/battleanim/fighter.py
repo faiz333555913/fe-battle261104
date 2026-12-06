@@ -91,6 +91,8 @@ LEGS = {
     'crouch': (((6, -5), (6, 0)), ((-2, -5), (-5, 0)), 3),
     # 腰を落とした低い構え（足を前後に大きく開く）
     'low': (((6, -5), (9, 0)), ((-4, -5), (-8, 0)), 3),
+    # v1.9.7:片ひざ立ち(手前の脚は立てひざ、奥の脚はひざを地面につける)
+    'kneel2': (((7, -12), (8, 0)), ((-2, -7), (-9, 0)), 6),
 }
 
 
@@ -211,10 +213,13 @@ def lance_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, **kw):
     r = Ray(hx, hy, d)
     ox, oy = r.shade()
     fwd, bwd = r.steps(ch['shaft']), r.steps(ch['butt'])
+    thick = ch.get('thick')                 # v1.9.7:ソルジャーの槍は柄を太く(3本の線)
     for i in range(-bwd, fwd + 1):          # 柄（明るい線＋影の線）
         x, y = r.at(i)
         cv.put(x + ox, y + oy, 'j')
         cv.put(x, y, 'J')
+        if thick:
+            cv.put(x - ox, y - oy, 'J')
     x, y = r.at(-bwd - 1)
     cv.put(x, y, 'g'); cv.put(x + ox, y + oy, 'g')   # 石突き
     # 穂先：菱形（真ん中の線は明るく、両わきは刃）
@@ -223,6 +228,8 @@ def lance_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, **kw):
     for k in range(head):
         x, y = r.at(fwd + 1 + k)
         w = 1 if 1 <= k <= head - 3 else 0
+        if thick and 2 <= k <= head - 4:
+            w = 2                            # v1.9.7:葉っぱ形の大きな穂先
         for j in range(-w, w + 1):
             px, py = p.at(j)
             cv.put(x + px, y + py, 'M' if j <= 0 else 'm')
@@ -234,6 +241,11 @@ def lance_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, **kw):
         px, py = p.at(j)
         cv.put(x + px, y + py, 'G')
     cv.put(x, y, 'G')
+    if ch.get('tassel'):
+        # v1.9.7:穂先の根元に赤い房(いつも下へ垂れる)
+        x, y = r.at(fwd - 1)
+        for k, (tx, ty) in enumerate(((0, 1), (-1, 2), (0, 2), (1, 2), (-1, 3), (0, 3), (1, 3), (0, 4), (-1, 4))):
+            cv.put(x + tx, y + ty, 'X' if k % 3 else 'x')
     if arm:
         _arm(cv, ch, sx, sy, hx, hy)
     _hand(cv, hx, hy)
@@ -333,6 +345,8 @@ def bow_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, pull=None, **kw):
     """弓：手前の手で弓の真ん中を握る（弓はいつも縦）。ang=0 ふつう、1 引きしぼって矢をつがえる、2 放した直後
     弓の形は手描きの弧（決まった点）なので、どのコマでも同じ大きさになる"""
     hx, hy = int(round(hx)), int(round(hy))
+    if kw.get('tilt'):
+        return _bow_tilt(cv, ch, sx, sy, hx, hy, ang, kw['tilt'], arm, pull)
     h = ch.get('bow_h', 11)
     bend = 4 if ang == 1 else 3
     pts = []
@@ -346,6 +360,10 @@ def bow_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, pull=None, **kw):
     if ang == 1 and pull:
         _line1(cv, top[0], top[1], pull[0], pull[1], 'k')
         _line1(cv, bot[0], bot[1], pull[0], pull[1], 'k')
+    elif ang == 5:
+        # v1.9.7:放した直後の弦のふるえ(弦が後ろへしなる)
+        _line1(cv, top[0] - 1, top[1], hx - 3, hy, 'k')
+        _line1(cv, bot[0] - 1, bot[1], hx - 3, hy, 'k')
     else:
         _line1(cv, top[0] - 1, top[1], bot[0] - 1, bot[1], 'k')
     # 弓の本体（2ドットの太さ：外側が明るい）
@@ -362,6 +380,38 @@ def bow_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, pull=None, **kw):
         cv.put(L, ay, 'M'); cv.put(L + 1, ay, 'M'); cv.put(L + 2, ay, 'm')
         cv.put(L, ay - 1, 'm'); cv.put(L, ay + 1, 'm')
         cv.put(ax0, ay - 1, 'R'); cv.put(ax0 + 1, ay - 1, 'R'); cv.put(ax0, ay + 1, 'r')
+    _hand(cv, hx, hy)
+
+
+def _bow_tilt(cv, ch, sx, sy, hx, hy, ang, tilt, arm, pull):
+    """v1.9.7:弓を斜め右下(2:1の傾き)へ向けて構える。弓の腕は 1:2 の階段線で、ずれないように決まった点で描く"""
+    if arm:
+        _arm(cv, ch, sx, sy, hx, hy)
+    bend = 2 if ang == 1 else 1
+    top_m, top_t = (hx + 3 - bend, hy - 6), (hx + 5 - 2 * bend, hy - 11 - bend // 2)
+    bot_m, bot_t = (hx - 3 - bend, hy + 6), (hx - 5 - 2 * bend, hy + 10 - bend // 2)
+    # 弦
+    if ang == 1 and pull:
+        _line1(cv, top_t[0] - 1, top_t[1], pull[0], pull[1], 'k')
+        _line1(cv, bot_t[0] - 1, bot_t[1], pull[0], pull[1], 'k')
+    elif ang == 5:
+        m = (hx - 4, hy - 2)
+        _line1(cv, top_t[0] - 1, top_t[1], *m, 'k'); _line1(cv, bot_t[0] - 1, bot_t[1], *m, 'k')
+    else:
+        _line1(cv, top_t[0] - 1, top_t[1], bot_t[0] - 1, bot_t[1], 'k')
+    # 弓の本体(外側が明るい 2ドット)
+    for a_, b_ in ((( hx, hy), top_m), (top_m, top_t), ((hx, hy), bot_m), (bot_m, bot_t)):
+        _line1(cv, a_[0] - 1, a_[1], b_[0] - 1, b_[1], 'j')
+        _line1(cv, a_[0], a_[1], b_[0], b_[1], 'J')
+    cv.put(*top_t, 'G'); cv.put(*bot_t, 'G')
+    # 矢(2:1の階段):引き手から弓の前まで
+    if ang == 1 and pull:
+        x, y = pull[0] - 2, pull[1] - 1
+        while x < hx + 8:
+            cv.put(x, y, 'U'); cv.put(x + 1, y, 'U')
+            x += 2; y += 1
+        cv.put(x, y, 'M'); cv.put(x + 1, y, 'M'); cv.put(x + 2, y + 1, 'm'); cv.put(x, y - 1, 'm'); cv.put(x - 1, y + 1, 'm')
+        cv.put(pull[0] - 3, pull[1] - 2, 'R'); cv.put(pull[0] - 2, pull[1] - 2, 'R'); cv.put(pull[0] - 3, pull[1], 'r')
     _hand(cv, hx, hy)
 
 
@@ -390,8 +440,44 @@ def robe(cv, ch, hip_y, knees, lean):
             cv.put(x, y, c)
 
 
+def skirt(cv, ch, hip_y, knees, lean, flutter=0):
+    """v1.9.7:短いスカート(アーチャー女)。腰から太ももの途中まで、すそが広がり、白いフリルで終わる
+    flutter=1,2:跳んでいるとき、すそが大きく広がって ふわっと波打つ(1と2で波の向きが入れかわる)"""
+    n = ch['skirt'] - (1 if flutter else 0)
+    kx = sum(k[0] for k in knees) / 2.0
+    fl = 4 if flutter else 2
+    for i in range(n + 1):
+        y = hip_y + i
+        t = i / max(1, n)
+        sh = round((kx - lean) * 0.25 * t)
+        xl = -5 + lean + sh - round(fl * t)
+        xr = 6 + lean + sh + round(fl * t)
+        for x in range(xl, xr + 1):
+            if flutter:
+                # すそはなめらかな大きい波(4ドットずつ上下)。波の山は白いフリルを1本の線で描き、持ち上がった下は裏地(影)
+                up = ((x - xl + 2 * flutter) // 4) % 2
+                yb = hip_y + n - up
+                if y < yb:
+                    c = 'b' if x <= xl + 1 else ('L' if x >= xr - 1 else 'B')
+                elif y == yb:
+                    c = 'F'
+                else:
+                    c = 'f'
+                cv.put(x, y, c)
+                continue
+            if i == n:
+                c = 'F' if (x + y) % 2 == 0 else 'f'
+            elif x <= xl + 1:
+                c = 'b'
+            elif x >= xr - 1:
+                c = 'L'
+            else:
+                c = 'B'
+            cv.put(x, y, c)
+
+
 # ---------------- 1コマを作る ----------------
-def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='hang', back_on_weapon=False, pull=None, back_ang=None, shield=None, bare=False):
+def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='hang', back_on_weapon=False, pull=None, back_ang=None, shield=None, bare=False, post=None, tilt=None, flutter=0):
     """ch: キャラ定義。legs: LEGS の名前。hand: 武器を持つ手の位置。ang: 武器の向き。
     lean: 上半身の前後。hy: 上半身の上下。back: 奥の手の位置（None なら隠す）"""
     cv = Canvas()
@@ -429,6 +515,8 @@ def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='
     leg(cv, (1 + lean // 2, -13 + hy2), knees[1], (nf[0], nf[1] + min(up, 0)), True)
     if ch.get('robe'):
         robe(cv, ch, -13 + hy2, knees, lean)
+    if ch.get('skirt'):
+        skirt(cv, ch, -13 + hy2, knees, lean, flutter)
     cv.stamp(ch['torso'], -6 + lean, -23 + hy2)
     wfn = WEAPONS[ch.get('weapon', 'sword')]
     if arm_behind:
@@ -443,7 +531,9 @@ def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='
         _arm(cv, ch, sx, sy, hand[0] + lean, hand[1] + hy2)
         _hand(cv, hand[0] + lean, hand[1] + hy2)
     else:
-        wfn(cv, ch, sx, sy, hand[0] + lean, hand[1] + hy2, ang, arm=not arm_behind, pull=grip)
+        wfn(cv, ch, sx, sy, hand[0] + lean, hand[1] + hy2, ang, arm=not arm_behind, pull=grip, **({'tilt': tilt} if tilt else {}))
+    if ch.get('pauldron') and not arm_behind:
+        cv.stamp(ch['pauldron'], sx - 3, sy - 2)   # v1.9.7:肩当て(腕の上に重ねる)
     if grip:
         # 奥の手のこぶし。腕や胸の肌と重なっても見分けられるよう、肌の上だけ輪郭をつける
         hand_px = [(0, 0), (1, 0), (0, 1), (1, 1), (-1, 0), (0, -1)]
@@ -454,6 +544,8 @@ def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='
                 cv.g[Y][X] = 'o'
         for ox, oy in hand_px:
             cv.put(gx + ox, gy + oy, 's' if oy == 1 or ox == -1 else 'S')
+    if post:
+        post(cv, lean, hy2)      # v1.9.7:最後に重ねるもの(矢筒から抜いた矢など)
     return cv.outlined()
 
 

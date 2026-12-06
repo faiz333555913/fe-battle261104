@@ -70,13 +70,13 @@ bg.width = W * S; bg.height = 120 * S;
 const POSE_ALIAS = { bash: 'thrust', aim: 'idle', shot: 'idle', kneel: 'crouch', follow: 'swing', ready: 'crouch', plunge: 'thrust', cast: 'idle', raise: 'idle', swing: 'idle', thrust: 'idle' };
 function poseOf(sp, p) { while (!sp.frames[p] && POSE_ALIAS[p]) p = POSE_ALIAS[p]; return p; }
 const CHARS = {
-  allen:   { name: 'アレン', cls: '剣士', wpn: '鉄の剣', hp: 26, st: { hit: 84, dmg: 9, crt: 14 }, range: 30, accent: '#3a64c8', tint: '#7ab0ff', skill: '瞬速の連撃', style: 'slash' },
+  allen:   { name: 'アレン', cls: '剣士', wpn: '鉄の剣', hp: 26, st: { hit: 84, dmg: 9, crt: 14 }, range: 30, accent: '#c42a36', tint: '#ff9a9a', skill: '瞬速の連撃', style: 'slash' },
   shizuka: { name: 'シズカ', cls: '剣士', wpn: '細身の剣', hp: 24, st: { hit: 90, dmg: 8, crt: 18 }, range: 32, accent: '#9a50d8', tint: '#d0a0ff', skill: '紫電の五連突き', style: 'thrust' },
   soldier: { name: 'トマス', cls: 'ソルジャー', wpn: '鉄の槍', hp: 27, st: { hit: 80, dmg: 10, crt: 5 }, range: 50, accent: '#4c8c48', tint: '#9ae08a', skill: '天落の槍', style: 'lance' },
   warrior: { name: 'ボルグ', cls: '戦士', wpn: '鉄の斧', hp: 32, st: { hit: 70, dmg: 11, crt: 6 }, range: 38, accent: '#3c9a44', tint: '#e0b080', skill: '大地割り', style: 'axe' },
   archer:  { name: 'ロイド', cls: 'アーチャー', wpn: '鉄の弓', hp: 25, st: { hit: 85, dmg: 9, crt: 6 }, range: 0, accent: '#3e7a3a', tint: '#c8e890', skill: '閃光の一矢', style: 'bow' },
   thief:   { name: 'ジン', cls: 'シーフ', wpn: '鉄のナイフ', hp: 22, st: { hit: 92, dmg: 7, crt: 15 }, range: 26, accent: '#d04040', tint: '#b0b8e0', skill: '影走り', style: 'knife' },
-  archer_f: { name: 'フィオ', cls: 'アーチャー', wpn: '鉄の弓', hp: 23, st: { hit: 88, dmg: 8, crt: 7 }, range: 0, accent: '#3e8a3a', tint: '#d8f0a0', skill: '閃光の一矢', style: 'bow' },
+  archer_f: { name: 'フィオ', cls: 'アーチャー', wpn: '鉄の弓', hp: 23, st: { hit: 88, dmg: 8, crt: 7 }, range: 0, accent: '#3e8a3a', tint: '#d8f0a0', skill: '光雨の三矢', style: 'bow' },
   thief_f: { name: 'ミア', cls: 'シーフ', wpn: '鉄のナイフ', hp: 21, st: { hit: 94, dmg: 6, crt: 16 }, range: 26, accent: '#d04040', tint: '#a0e0e8', skill: '影走り', style: 'knife' },
   cleric:  { name: 'セラ', cls: 'クレリック', wpn: 'ライト', hp: 19, st: { hit: 90, dmg: 8, crt: 6 }, range: 0, accent: '#4a6ad8', tint: '#fff4b0', skill: '聖光の十字', style: 'light' },
   priest:  { name: 'オルテ', cls: '神官', wpn: 'ライト', hp: 21, st: { hit: 88, dmg: 8, crt: 5 }, range: 0, accent: '#3a9a6a', tint: '#d8f8c0', skill: '聖光の十字', style: 'light' },
@@ -132,7 +132,7 @@ const units = { s: null, a: null };
 // 追撃（2回攻撃の2撃目）のモーションがあるキャラ
 // ラグズの種類（男女で別のキャラでも、同じ種類なら同じ動き）
 const kin = u => CHARS[u.base].kin || u.base;
-const FOLLOW = new Set(['allen', 'shizuka', 'soldier', 'soldier_f', 'warrior', 'thief', 'thief_f', 'ranger', 'cat', 'cat_m', 'tiger', 'tiger_f', 'hawk', 'hawk_f', 'crow', 'crow_m', 'rdragon', 'rdragon_f', 'lord', 'kuro', 'ashnard']);
+const FOLLOW = new Set(['archer', 'archer_f', 'allen', 'shizuka', 'soldier', 'soldier_f', 'warrior', 'thief', 'thief_f', 'ranger', 'cat', 'cat_m', 'tiger', 'tiger_f', 'hawk', 'hawk_f', 'crow', 'crow_m', 'rdragon', 'rdragon_f', 'lord', 'kuro', 'ashnard']);
 let T = 0;
 const GLOW = ['#fff6a0', '#ffc040', '#ff7030'];
 function drawSprite(u, x, y, alpha, opt = {}) {
@@ -154,7 +154,7 @@ function drawSprite(u, x, y, alpha, opt = {}) {
       const ov = u.palOv && u.palOv[u.kind];
       let col = white ? '#ffffff' : (c === 'o' && glow) ? glow : (ov && ov[c]) || sp.pal[c];
       if (tint) col = c === 'o' ? '#0c1030' : tint;
-      const px = u.dir > 0 ? x + lx * sc : x - lx * sc - (sc - 1);
+      const px = (opt.dir || u.dir) > 0 ? x + lx * sc : x - lx * sc - (sc - 1);   // v1.9.7:opt.dir=分身の向き
       R(px, y + ly * sc + (bob && ly < -12 ? sc : 0), sc, sc, col);
     }
   }
@@ -193,6 +193,12 @@ const HAIR_KEYS_BY = {
   // v1.9.0:アーマーは頭だけでなく全身(鎧・腕・脚・靴)の色を変える(ガトー指示)。[段, 段, 割合] は2つの段の間の色
   armor: { U: 'm', u: 'd', v: 'l', I: 'm', i: 'd', e: 'l', k: ['d', '#000000', 0.4], P: ['m', 'd', 0.25], p: ['m', 'd', 0.75], Q: ['d', '#000000', 0.3],
     W: ['m', 'd', 0.5], w: 'd', V: ['d', '#000000', 0.4] },
+  // v1.9.7:剣士(男)は髪(黒)ではなく赤いコート(袖も)の色を変える(ガトー指示)
+  allen: { B: 'm', b: 'd', L: 'l' },
+  // v1.9.7:ソルジャー(男)は兜で髪が隠れたので、兜の羽根飾り(と槍の房)の色を変える
+  soldier: { X: 'm', x: 'd' },
+  // v1.9.7:アーチャー(男)は髪のかわりに帽子の色を変える(ガトー指示)。女はふつうに髪の色
+  archer: { N: 'm', n: 'd' },
   kuro: {}, ashnard: {},   // v1.9.0:ボスは色を変えない
   aknight: { U: 'm', u: 'd', v: 'l' }, dragon: { U: 'm', u: 'd', v: 'l' },
 };
@@ -222,6 +228,8 @@ function applyColor(u, c) {
 
 /* ===== エフェクト ===== */
 const fx = [], texts = [], marks = [];
+// v1.9.7:分身(剣士(女)の必殺)。{ u, x, dy, a, pose, dir, tint, fade }。fade のものは少しずつ消える
+const clones = [];
 let flashA = 0, shake = 0, shakeAmp = 0, hShake = 0, darkA = 0, darkTarget = 0, cut = null;
 function addPx(x, y, life, colors, vx = 0, vy = 0, size = 1, grav = 0) { fx.push({ x, y, life, max: life, colors, vx, vy, size, grav }); }
 const HOT = ['#ffffff', '#fff2a0', '#ffc040', '#ff7a30', '#c03a20'];
@@ -315,6 +323,7 @@ function update() {
     else if (u.disp > u.hp) { u.hpRed = 16; if (T % 2 === 0 || u.disp - u.hp > 12) { u.disp--; u.hpPop = u.hpPop > 0 ? 5 : 8; } }
     else if (u.hpRed > 0) u.hpRed--;
     u.ghosts.forEach(g => g.a -= 0.05); u.ghosts = u.ghosts.filter(g => g.a > 0);
+    if (u === units.s) { for (const c of clones) if (c.fade) c.a -= 0.06; for (let i = clones.length - 1; i >= 0; i--) if (clones[i].a <= 0) clones.splice(i, 1); }
     landStep(u);
     if (u.pose !== u._lp) { u.prevPose = u._lp; u._lp = u.pose; }        // ひとつ前のポーズ（奥義の連撃で使う）
     if (u.sleep > 0) { u.sleep--; if (u.sleep % 18 === 0) popText('Z', u.x + 8 - (u.sleep % 36 ? 0 : 4), FLOOR + u.dy - 40, '#c8d8ff', 8); }
@@ -356,7 +365,8 @@ function draw() {
     if (m.k === 'x') for (const [x, y, c] of m.px) R(x, y, 1, 1, c);
     ctx.globalAlpha = 1;
   }
-  for (const u of Object.values(units)) for (const g of u.ghosts) drawSprite(u, g.x, FLOOR + g.dy, g.a * u.alpha, { ghost: true, pose: g.pose, tint: u.tint });
+  for (const u of Object.values(units)) for (const g of u.ghosts) drawSprite(u, g.x, FLOOR + g.dy, g.a * u.alpha, { ghost: true, pose: g.pose, tint: u.tint, dir: g.dir });
+  for (const c of clones) drawSprite(c.u, c.x, FLOOR + c.dy, c.a, { ghost: true, pose: c.pose, dir: c.dir, tint: c.tint || null });
   const order = Object.values(units).sort((a, b) => (a.front ? 1 : 0) - (b.front ? 1 : 0));
   for (const u of order) drawUnit(u, u.x, u.alpha);
   for (const f of projs) f();
@@ -742,28 +752,57 @@ async function finish(a, d) {
 }
 
 /* ----- 剣士 ----- */
+// v1.9.7:通常攻撃は 円を描くように回転ジャンプ → 上から相手に振り下ろす(ガトー指示)
 async function swordAttack(a, d, o) {
   a.front = true;
-  await moveTo(a, d.x - a.dir * a.range, 4);
-  a.pose = 'raise'; await wait(9);
-  a.pose = 'swing';
-  slashArc(a.x + a.dir * 9, FLOOR - 18, a.dir, 18, false);
+  const far = d.x - a.dir * (a.range + 44);   // 跳ぶ位置(すでに近いときは その場から)
+  if ((far - a.x) * a.dir > 0) await moveTo(a, far, 4);
+  a.pose = 'crouch'; await wait(5);
+  const sx = a.x, tx = d.x - a.dir * a.range, N = 32, top = 58;   // ガトー「高さが欲しい」で高く
+  for (let i = 1; i <= N; i++) {
+    const t = i / N;
+    a.x = Math.round(sx + (tx - sx) * (1 - Math.cos(Math.PI * t)) / 2);
+    a.dy = -Math.round(Math.sin(Math.PI * t) * top);
+    a.pose = t < 0.72 ? 'roll' + ((((i - 1) / 3 | 0) & 3) + 1) : 'raise';
+    if (i % 2 === 0 && t < 0.8) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.4, pose: a.pose });
+    await frame();
+  }
+  a.dy = 0;
+  a.pose = 'swing'; shake = 3; shakeAmp = 1;
+  slashArc(a.x + a.dir * 9, FLOOR - 18, a.dir, 20, false);
   await wait(3);
   await resolve(a, d, o, d.x + d.dir * 5, FLOOR - 20);
-  if (o.two && d.hp > 0) await swordFollow(a, d, o.two);
+  if (o.two && d.hp > 0) {
+    await swordFollow(a, d, o.two);
+    await wait(10);
+    await finishSword(a, d);     // 追撃のあとはジャンプして戻る
+    return;
+  }
   await wait(10); await wait(14);
   await finish(a, d);
 }
-// 追撃（アレン）：振り下ろした剣を下段で返し、踏み込みながら下から斬り上げる
+// 追撃（アレン）v1.9.7:一瞬 腰を低くして → 相手の背後まで駆け抜けながら一閃 → ジャンプで相手を越えて元の位置へ(ガトー指示。戻るのは swordAttack の finishSword)
+//   必殺と見分けるため、残像は使わない
 async function swordFollow(a, d, o) {
-  a.pose = 'low'; await wait(7);
-  for (let i = 0; i < 3; i++) { a.x += a.dir * 2; await frame(); }
-  a.pose = 'upcut';
-  slashArc(a.x + a.dir * 9, FLOOR - 20, a.dir, 19, false, 60, -115);
-  await wait(3);
-  await resolve(a, d, o, d.x + d.dir * 5, FLOOR - 24);
+  a.pose = 'crouch'; await wait(8);
+  a.pose = 'swing';
+  const past = d.x + a.dir * 26;
+  let cut = false;
+  while (a.x !== past) {
+    a.x += a.dir * Math.min(9, Math.abs(past - a.x));
+    for (let k = 0; k < 4; k++) addPx(a.x - a.dir * (4 + k * 3), FLOOR - 19, 5, COOL);
+    if (!cut && (a.x - d.x) * a.dir > 0) {
+      cut = true;
+      const px = [];
+      for (let k = -16; k <= 16; k++) { px.push([d.x + k, FLOOR - 19, '#ffffff']); px.push([d.x + k, FLOOR - 18, '#88c8ff']); }
+      marks.push({ k: 'x', px, life: 12 });
+    }
+    await frame();
+  }
+  await wait(4);
+  await resolve(a, d, o, d.x, FLOOR - 19);
 }
-// 必殺「瞬速の連撃」：消えるような踏み込み → 相手の後ろへ抜ける → 一拍おいて × の斬撃
+// 必殺「瞬速の連撃」：消えるような踏み込み → 3回切り抜ける → 最後に背後から一閃 → 残像を見せながら所定の位置へ(v1.9.7)
 async function swordCrit(a, d, o) {
   a.front = true;
   await moveTo(a, d.x - a.dir * 48, 4);
@@ -786,20 +825,49 @@ async function swordCrit(a, d, o) {
     d.flash = 4; shake = 4; shakeAmp = 1;
     await wait(4);
   }
-  // 背中を向けて静止（ため） → ×の傷が光り、まとめてダメージ
-  a.dir = d.x > a.x ? 1 : -1; a.dir = -a.dir;   // 相手に背を向ける
-  a.pose = 'idle'; await wait(16);
-  a.dir = d.x > a.x ? 1 : -1;
-  const xp = [];
-  for (let k = -14; k <= 14; k++) { xp.push([d.x + k, FLOOR - 20 + k, '#ffffff']); xp.push([d.x + k, FLOOR - 20 - k, '#ffffff']); xp.push([d.x + k + 1, FLOOR - 20 + k, '#ffe070']); xp.push([d.x + k + 1, FLOOR - 20 - k, '#ffe070']); }
-  marks.push({ k: 'x', px: xp, life: 30 });
-  await resolve(a, d, o, d.x, FLOOR - 20);
+  // v1.9.7:最後は相手の背後から一閃 → 残像を見せながら所定の位置まで戻る(ガトー指示。前は背を向けて×の斬撃→飛び越えて戻る)
+  await swordCritEnd(a, d, o);
+}
+async function swordCritEnd(a, d, o) {
+  // v1.9.7:背後から 残像を残して相手を通り抜け、そのまま所定の位置へ → 背を向けたまま、相手に斬撃が次々に走る(ガトー指示)
+  a.dir = d.x > a.x ? 1 : -1;               // 相手の背中に向き直る(この向きが元の位置の側)
+  a.pose = 'raise'; await wait(14);
+  const y = FLOOR - 20;
+  a.pose = 'swing';
+  let crossed = false;
+  while (a.x !== a.home) {
+    a.ghosts.push({ x: a.x, dy: 0, a: 0.6, pose: 'swing' });
+    a.x += a.dir * Math.min(10, Math.abs(a.home - a.x));
+    for (let k = 0; k < 8; k++) addPx(a.x - a.dir * k * 2, y + (k % 3) - 1, 7, HOT);
+    if (!crossed && (a.x - d.x) * a.dir > 0) { crossed = true; for (let k = -14; k <= 14; k++) addPx(d.x + k, y, 8, ['#ffffff', '#fff6c8']); }
+    await frame();
+  }
+  await wait(12);                            // 静寂 → 遅れて斬撃が走る
+  const rec = o.q && o.q[0];
+  const blocked = rec && (rec.ward || rec.guarded || !rec.hit);
+  if (!blocked) {
+    const angs = [0.5, -0.7, 1.4, -0.2, 0.9, -1.2];
+    for (let p = 0; p < angs.length; p++) {
+      const t = angs[p], cy = y + ((p * 5) % 9) - 4;
+      const px = [];
+      for (let k = -13; k <= 13; k++) { px.push([d.x + k, Math.round(cy + k * t * 0.6), '#ffffff']); px.push([d.x + k + 1, Math.round(cy + k * t * 0.6), '#ffe070']); }
+      marks.push({ k: 'x', px, life: 10 });
+      spark(d.x + ((p * 7) % 11) - 5, cy, false);
+      d.flash = 3; d.pose = 'hurt'; shake = 4; shakeAmp = 1;
+      await wait(5);
+    }
+  }
+  flashA = 0.6;
+  await resolve(a, d, o, d.x, y);            // 最後の斬撃でダメージ
   darkTarget = 0;
-  await wait(18);
-  // 元の向きに戻って帰る
-  a.dir = a.home < units[a === units.s ? 'a' : 's'].home ? 1 : -1;
-  if (d.hp <= 0) { a.dir = a.home < d.home ? 1 : -1; }
-  await finishSword(a, d);
+  await wait(10);
+  if (d.hp <= 0) {
+    for (let i = 0; i < 40; i++) { d.flash = (i % 6 < 3) ? 2 : 0; d.alpha = 1 - i / 40; koBubbles(d, i); await frame(); }
+    d.alpha = 0;
+  } else { d.pose = 'idle'; await wait(6); await moveTo(d, d.home, 2, false); }
+  a.dir = a.home < d.home ? 1 : -1;          // 相手のほうへ向き直る
+  a.pose = 'idle'; a.front = false;
+  await wait(12);
 }
 async function finishSword(a, d) {
   if (d.hp <= 0) {
@@ -848,56 +916,106 @@ async function thrustFollow(a, d, o) {
   await wait(3);
   await resolve(a, d, o, d.x + d.dir * 5, FLOOR - 20);
 }
-// 必殺「紫電の五連突き」：踏み込んで5回の連続突き → 下がってため → 相手を貫いて後ろへ抜ける
+// 必殺「紫電の五連突き」v1.9.7(ガトー指示で作り直し):5体に分身して相手を囲む → 分身が1体ずつ斬り抜ける → 分身が消え、本体が貫いてとどめ
+const PURPLE = ['#ffffff', '#f0dcff', '#c8a0ff', '#8a50d0'];
 async function thrustCrit(a, d, o) {
   a.front = true;
   await moveTo(a, d.x - a.dir * 48, 4);
-  a.pose = 'crouch'; a.glow = 80; darkTarget = 0.65;
+  a.pose = 'crouch'; a.glow = 80; darkTarget = 0.7;
   await cutIn(a, 'thrust');
-  await wait(6);
-  const near = d.x - a.dir * 26;
-  a.pose = 'run1';
-  while (a.x !== near) { a.ghosts.push({ x: a.x, dy: 0, a: 0.5, pose: 'thrust' }); a.x += Math.sign(near - a.x) * Math.min(8, Math.abs(near - a.x)); a.pose = 'thrust'; await frame(); }
-  const ys = [-22, -16, -25, -19, -21];
-  for (let p = 0; p < 5; p++) {
-    a.pose = 'crouch'; a.x -= a.dir * 2; await wait(2);
-    a.pose = 'thrust'; a.x += a.dir * 2;
-    a.ghosts.push({ x: a.x - a.dir * 3, dy: 0, a: 0.45, pose: 'thrust' });
-    thrustLine(a.x + a.dir * 20, d.x + a.dir * 6, FLOOR + ys[p], true);
-    spark(d.x + d.dir * 4, FLOOR + ys[p], false);
-    d.flash = 3; shake = 3; shakeAmp = 1;
-    await wait(4);
-  }
-  // 一度下がってため → 一気に貫く
-  a.pose = 'crouch';
-  for (let i = 0; i < 6; i++) { a.x -= a.dir; await frame(); }
-  await wait(10);
-  const tx = d.x + a.dir * 30;
-  a.pose = 'thrust';
-  while (a.x !== tx) {
-    a.ghosts.push({ x: a.x, dy: 0, a: 0.55, pose: 'thrust' });
-    a.x += a.dir * Math.min(12, Math.abs(tx - a.x));
-    for (let k = 0; k < 8; k++) addPx(a.x - a.dir * k * 2, FLOOR - 21 + (k % 3) - 1, 7, ['#ffffff', '#f0dcff', '#c8a0ff', '#8a50d0']);
+  await wait(4);
+  // 分身:本体の位置から5体に分かれて、相手のまわりへ(地上の前後・斜め上の前後・真上)
+  const spots = [[-36, 0], [36, 0], [-26, -30], [26, -30], [-4, -50]];
+  const cs = spots.map(() => ({ u: a, x: a.x, dy: 0, a: 0.85, pose: 'crouch', dir: a.dir }));
+  cs.forEach((c) => clones.push(c));
+  a.alpha = 0;
+  for (let k = 0; k < 8; k++) addPx(a.x + (Math.random() * 20 - 10), FLOOR - 4 - Math.random() * 30, 14, PURPLE, 0, -0.6);
+  for (let i = 1; i <= 12; i++) {
+    const t = i / 12;
+    cs.forEach((c, n) => {
+      c.x = Math.round(a.x + (d.x + spots[n][0] * a.dir - a.x) * t);
+      c.dy = Math.round(spots[n][1] * t);
+      c.dir = Math.sign(d.x - c.x) || a.dir;
+      if (i % 3 === 0) clones.push({ u: a, x: c.x, dy: c.dy, a: 0.4, pose: 'crouch', dir: c.dir, tint: a.tint, fade: true });
+    });
     await frame();
   }
-  const xp = [];
-  for (let k = -22; k <= 22; k++) { xp.push([d.x + k, FLOOR - 21, '#ffffff']); xp.push([d.x + k, FLOOR - 20, '#d8b0ff']); }
-  marks.push({ k: 'x', px: xp, life: 26 });
+  cs.forEach((c) => { c.pose = 'thrust'; });
   await wait(8);
+  // 1体ずつ、相手を斬り抜けて反対側へ
+  for (let n = 0; n < cs.length; n++) {
+    const c = cs[n], tx = d.x + (d.x - c.x), ty = c.dy === 0 ? 0 : -spots[n][1] * 0.2 - 6;
+    const sx = c.x, sy = c.dy;
+    c.pose = 'swing';
+    for (let i = 1; i <= 5; i++) {
+      c.x = Math.round(sx + (tx - sx) * i / 5); c.dy = Math.round(sy + (ty - sy) * i / 5);
+      clones.push({ u: a, x: c.x, dy: c.dy, a: 0.5, pose: 'swing', dir: c.dir, tint: a.tint, fade: true });
+      await frame();
+    }
+    // 斬撃の線(分身の通った向き)
+    const px = [], L = 18, ang = Math.atan2(ty - sy, tx - sx);
+    for (let k = -L; k <= L; k++) {
+      const x = Math.round(d.x + Math.cos(ang) * k), y = Math.round(FLOOR - 20 + Math.sin(ang) * k);
+      px.push([x, y, '#ffffff']); px.push([x, y + 1, '#c8a0ff']);
+    }
+    marks.push({ k: 'x', px, life: 22 });
+    spark(d.x, FLOOR - 20, false); d.flash = 3; d.pose = 'hurt'; shake = 3; shakeAmp = 1;
+    c.dir = -c.dir; c.pose = 'crouch';
+    await wait(3);
+  }
+  // 分身が消える → 本体が現れ、回転ジャンプして上から斬り下ろしてとどめ(ここでダメージ。ガトー指示)
+  await wait(8);
+  cs.forEach((c) => { c.fade = true; });
+  a.x = d.x - a.dir * 56; a.alpha = 1; a.pose = 'crouch';
+  for (let k = 0; k < 10; k++) addPx(a.x + (Math.random() * 16 - 8), FLOOR - 4 - Math.random() * 30, 12, PURPLE, 0, -0.5);
+  await wait(10);
+  const sx = a.x, tx = d.x - a.dir * 16, N = 30, top = 60;
+  for (let i = 1; i <= N; i++) {
+    const t = i / N;
+    a.x = Math.round(sx + (tx - sx) * (1 - Math.cos(Math.PI * t)) / 2);
+    a.dy = -Math.round(Math.sin(Math.PI * Math.min(1, t * 1.15)) * top);
+    a.pose = t < 0.65 ? 'roll' + ((((i - 1) / 2 | 0) & 3) + 1) : 'raise';
+    if (i % 2 === 0) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.45, pose: a.pose });
+    if (t >= 0.87) break;
+    await frame();
+  }
+  // 斬り下ろし:落ちながら振り下ろす
+  a.pose = 'swing';
+  const y0 = a.dy;
+  for (let i = 1; i <= 4; i++) { a.dy = Math.round(y0 * (1 - i / 4)); a.x += a.dir * 2; a.ghosts.push({ x: a.x, dy: a.dy, a: 0.5, pose: 'swing' }); await frame(); }
+  a.dy = 0;
+  const xp = [];
+  for (let k = -24; k <= 24; k++) { const x = d.x + Math.round(k * 0.45) * a.dir; xp.push([x, FLOOR - 21 + k, '#ffffff']); xp.push([x + 1, FLOOR - 21 + k, '#d8b0ff']); }
+  marks.push({ k: 'x', px: xp, life: 28 });
+  slashArc(a.x + a.dir * 9, FLOOR - 18, a.dir, 24, true);
+  flashA = 0.6; shake = 6; shakeAmp = 2;
   await resolve(a, d, o, d.x, FLOOR - 21);
   darkTarget = 0;
   await wait(18);
-  await finishSword(a, d);
+  await finish(a, d);
 }
 
 /* ----- ソルジャー（槍） ----- */
 // 通常攻撃：槍を引いてため → 踏み込んで突く
+// v1.9.7:ソルジャー男は 手の中で槍を2回まわす → 腰だめに引く → 大きく踏み込んで突く(ガトー指示。女の二段突き・剣士と被らないように)
+async function lanceSpin(a, turns = 2, n = 14) {
+  const w = { pal: {}, fly: {} };
+  a.pose = 'spin';
+  for (let i = 0; i < n; i++) {
+    const ang = -(i + 1) / n * Math.PI * 2 * turns, cx = a.x + a.dir * 9, cy = FLOOR + a.dy - 22;
+    projs.length = 0; projs.push(() => drawWeaponRot(cx, cy, a, w, ang));
+    if (i % 2 === 0) { const r = 15, t = ang - 0.4; addPx(cx + Math.cos(t) * r * a.dir, cy + Math.sin(t) * r, 6, ['#ffffff', '#e8e0c8', '#b8a890']); }
+    await frame();
+  }
+  projs.length = 0;
+}
 async function lanceAttack(a, d, o) {
   a.front = true;
-  await moveTo(a, d.x - a.dir * a.range, 4);
-  a.pose = 'ready'; await wait(9);
+  await moveTo(a, d.x - a.dir * (a.range + 10), 4);
+  if (SPR[a.kind].frames.spin) await lanceSpin(a);
+  a.pose = 'ready'; await wait(7);
   a.pose = 'thrust';
-  for (let i = 0; i < 3; i++) { a.x += a.dir * 2; await frame(); }
+  for (let i = 0; i < 4; i++) { a.x += a.dir * 3; await frame(); }
   thrustLine(a.x + a.dir * 34, d.x + a.dir * 6, FLOOR - 20, false);
   await resolve(a, d, o, d.x + d.dir * 5, FLOOR - 20);
   if (o.two && d.hp > 0) await lanceFollow(a, d, o.two);
@@ -915,41 +1033,51 @@ async function lanceFollow(a, d, o) {
   await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 26);
   dust(d.x, 4, 1);
 }
-// 必殺「天落の槍」：かがんでため → 高く跳ぶ → 真上から槍ごと落ちて貫く（光の柱）
+// 必殺「天落の槍」v1.9.7(ガトー指示で作り直し):槍を投げて相手に突き刺す → 駆け寄って槍をつかみ、一気に引き抜いてダメージ
 async function lanceCrit(a, d, o) {
   a.front = true;
-  await moveTo(a, d.x - a.dir * 56, 4);
-  a.pose = 'crouch'; a.glow = 80; darkTarget = 0.65;
-  await cutIn(a, 'thrust');
-  dust(a.x, 10, 1);
-  await wait(6);
-  // 跳躍：画面の上まで
-  a.pose = 'crouch';
-  const sx = a.x, tx = d.x - a.dir * 24, n = 16;
+  await moveTo(a, d.x - a.dir * 70, 4);
+  a.pose = 'tw_ready'; a.glow = 80; darkTarget = 0.65;
+  await cutIn(a, 'tw_ready');
+  await wait(10);
+  // 投げる:ほぼまっすぐ、速く
+  const w = { pal: {}, fly: {} };
+  a.pose = 'tw_rel';
+  const p0 = handPos(a, 'tw_rel'), tgt = [d.x + d.dir * 2, chestY(d)];
+  const halfL = SPR[a.base].proj[0].length / 2, tgtC = [tgt[0] - a.dir * (halfL - 6), tgt[1]];
+  const n = Math.max(5, Math.round(Math.abs(tgtC[0] - p0[0]) / 10));
+  let prev = p0;
   for (let i = 1; i <= n; i++) {
-    a.x = Math.round(sx + (tx - sx) * i / n);
-    a.dy = -Math.round(Math.sin(i / n * Math.PI / 2) * 50);
-    if (i % 2) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.4, pose: 'crouch' });
-    await frame();
+    const p = arcPt(p0, tgtC, 3, i / n), la = Math.atan2(p[1] - prev[1], (p[0] - prev[0]) * a.dir);
+    for (let k = 0; k < 3; k++) addPx(prev[0] - a.dir * k * 3, prev[1], 6, HOT);
+    projs.length = 0; projs.push(() => drawWeaponRot(p[0], p[1], a, w, la));
+    if (i === 2) a.pose = 'tw_empty';
+    prev = p; await frame();
   }
-  // 頂点で一瞬止まり、穂先が光る
-  a.pose = 'plunge';
-  for (let i = 0; i < 10; i++) { if (i % 2 === 0) addPx(a.x + a.dir * 14, FLOOR + a.dy - 2, 10, HOT, 0, 0, 2); await frame(); }
-  // 急降下
-  const top = a.dy;
-  for (let i = 1; i <= 5; i++) {
-    a.dy = Math.round(top * (1 - i / 5));
-    a.ghosts.push({ x: a.x, dy: a.dy, a: 0.45, pose: 'plunge' });
-    for (let k = 0; k < 4; k++) addPx(a.x + a.dir * (8 + k), FLOOR + a.dy - 30 - k * 3, 9, HOT);
-    await frame();
+  // 突き刺さる:相手がのけぞり、槍は刺さったまま
+  const stuck = [tgtC[0], tgtC[1], 0.08];
+  const drawStuck = () => { projs.length = 0; projs.push(() => drawWeaponRot(stuck[0], stuck[1], a, w, stuck[2])); };
+  drawStuck();
+  spark(tgt[0], tgt[1], false); d.flash = 6; d.pose = 'hurt'; shake = 6; shakeAmp = 2;
+  await wait(14);
+  // 駆け寄って槍をつかむ
+  const grab = d.x - a.dir * 30;
+  a.pose = 'tw_empty';
+  while (a.x !== grab) {
+    a.ghosts.push({ x: a.x, dy: 0, a: 0.4, pose: 'tw_empty' });
+    a.x += a.dir * Math.min(7, Math.abs(grab - a.x));
+    drawStuck(); await frame();
   }
-  a.dy = 0;
-  // 光の柱と土けむり
-  for (let y = 0; y < 100; y += 2) { addPx(d.x - 1, FLOOR - y, 16, HOT, 0, 0, 2); if (y % 6 === 0) addPx(d.x + 2, FLOOR - y, 12, ['#ffffff', '#fff2a0'], 0, 0, 1); }
-  rocks(d.x, 10); dust(d.x, 22, 2.2);
-  await resolve(a, d, o, d.x, FLOOR - 16);
+  projs.length = 0; a.pose = 'thrust';         // 柄をにぎる
+  for (let i = 0; i < 6; i++) { if (i % 2 === 0) addPx(tgt[0], tgt[1], 10, HOT, 0, 0, 2); await frame(); }
+  // 一気に引き抜く(ここでダメージ)
+  a.pose = 'ready';
+  for (let i = 0; i < 5; i++) { a.x -= a.dir * 3; await frame(); }
+  for (let k = 0; k < 14; k++) addPx(tgt[0], tgt[1], 16, HOT, -a.dir * (0.6 + Math.random() * 2.4), Math.random() * 3 - 1.5, 2);
+  flashA = 0.6;
+  await resolve(a, d, o, tgt[0], tgt[1]);
   darkTarget = 0;
-  await wait(24);
+  await wait(20);
   await finish(a, d);
 }
 
@@ -969,14 +1097,18 @@ async function axeAttack(a, d, o) {
   await wait(22);
   await finish(a, d);
 }
-// 追撃（戦士）：振り抜いた斧の勢いを止めずに返し、踏み込みながら下から斜めに斬り上げる
+// 追撃（戦士）v1.9.7(ガトー指示で変更):その場で斧を肩の上に斜めに構え → 袈裟斬り(斜め上から斜め下へ)
 async function axeFollow(a, d, o) {
-  await wait(6);
-  for (let i = 0; i < 3; i++) { a.x += a.dir * 2; await frame(); }
-  a.pose = 'upswing';
-  slashArc(a.x + a.dir * 8, FLOOR - 20, a.dir, 24, false, 70, -100);
-  await wait(3);
-  await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 26);
+  await wait(4);
+  a.pose = 'kesa_up'; await wait(12);
+  a.pose = 'kesa';
+  const px = [];
+  for (let k = -16; k <= 16; k++) { const x = d.x + Math.round(k * 0.8) * -a.dir, y = FLOOR - 22 + k; px.push([x, y, '#ffffff']); px.push([x + 1, y, '#e8c890']); }
+  marks.push({ k: 'x', px, life: 14 });
+  chopArc(a.x + a.dir * 6, FLOOR - 22, a.dir, 24, false);
+  shake = Math.max(shake, 4);
+  await wait(2);
+  await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 22);
 }
 // 必殺「大地割り」：ため → 高く跳ぶ → 真上から叩きつけ、地面が割れて岩が飛ぶ
 async function axeCrit(a, d, o) {
@@ -1094,6 +1226,7 @@ function drawArrowFx(x, y, dir, hot) {
   if (hot) for (let k = 0; k < 6; k++) addPx(x - dir * (10 + k * 3), y + (Math.random() * 2 - 1), 10, HOT, 0, 0, 2);
 }
 async function bowAttack(a, d, o) {
+  if (SPR[a.kind] && SPR[a.kind].frames.full) return bowAttack2(a, d, o);
   a.front = true;
   a.pose = 'aim'; await wait(14);
   a.pose = 'shot';
@@ -1111,8 +1244,114 @@ async function bowAttack(a, d, o) {
   a.pose = 'idle';
   await finish(a, d);
 }
+// v1.9.7:アーチャーの通常攻撃(ガトー採用 案B)
+// 矢筒から矢を抜く → つがえる → ほおまで引き絞る → 放す(弦がふるえ、体が少し後ろへ)
+// 男:その場でどっしり構え、ゆっくり引き絞る。女:一歩踏み込んで、素早く引いて射る
+async function bowAttack2(a, d, o) {
+  a.front = true;
+  const quick = a.base === 'archer_f';
+  const T1 = quick ? [6, 4, 8, 10] : [12, 9, 20, 16];   // 抜く・つがえる・引き絞る・残心
+  if (quick) {                                          // 一歩踏み込む
+    const tx = a.x + a.dir * 16;
+    for (let i = 0; i < 8; i++) { a.x = Math.round(a.x + (tx - a.x) / (8 - i)); a.pose = i < 4 ? 'run1' : 'run3'; await frame(); }
+    a.x = tx; dust(a.x, 3, 1);
+  }
+  a.pose = 'draw'; await wait(T1[0]);
+  a.pose = 'nock'; await wait(T1[1]);
+  a.pose = 'full';
+  for (let i = 0; i < T1[2]; i++) { if (!quick && i > T1[2] - 8 && i % 2 === 0) addPx(a.x + a.dir * 22, FLOOR - 24, 6, ['#fff6d0'], 0, 0, 1); await frame(); }
+  // 放す
+  const y = FLOOR - 24;
+  let x = a.x + a.dir * 22;
+  const end = o.hit ? d.x + d.dir * 4 : d.x + a.dir * 60;
+  const sp = quick ? 11 : 10;
+  let dodged = false, n = 0;
+  a.x -= a.dir * (quick ? 1 : 2);
+  while ((end - x) * a.dir > 0) {
+    a.pose = n < 6 ? (n % 2 ? 'shot2' : 'shotv') : 'shot2';
+    x += a.dir * sp; drawArrowFx(x, y, a.dir, false);
+    if (!o.hit && !dodged && Math.abs(x - d.x) < 30) { dodged = true; resolve(a, d, o, 0, 0); }
+    n++; await frame();
+  }
+  for (; n < 6; n++) { a.pose = n % 2 ? 'shot2' : 'shotv'; await frame(); }
+  if (o.hit) await resolve(a, d, o, d.x + d.dir * 4, y);
+  a.pose = 'shot2'; await wait(o.two && d.hp > 0 ? 6 : T1[3]);
+  if (o.two && d.hp > 0) { await (quick ? bowFollowF : bowFollowM)(a, d, o.two); a.pose = 'shot2'; await wait(12); }
+  a.pose = 'idle';
+  await finish(a, d);
+}
+// 斜めに飛ぶ矢(dx,dy の向き)
+function drawArrowD(x, y, dx, dy) {
+  const L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+  for (let k = 0; k < 10; k++) addPx(x - ux * k, y - uy * k, 2, k < 2 ? ['#f4f8ff'] : ['#a07848']);
+  addPx(x - ux * 9 + uy, y - uy * 9 - ux, 2, ['#d03a3a']); addPx(x - ux * 9 - uy, y - uy * 9 + ux, 2, ['#7a1e22']);
+}
+// v1.9.7:追撃(アーチャー男) 左にくるりとターン → かがんだまま2射(2本目でダメージ)(ガトー指示)
+async function bowFollowM(a, d, o) {
+  const dir0 = a.dir;
+  a.pose = 'idle';
+  for (let i = 0; i < 12; i++) {                 // その場で1回転(背を向けて、また前へ)
+    a.dir = (i >= 3 && i < 9) ? -dir0 : dir0;
+    a.pose = (i % 6 < 3) ? 'dodge' : 'idle';
+    a.dy = -Math.round(Math.sin(i / 11 * Math.PI) * 4);
+    if (i % 3 === 0) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.3, pose: a.pose, dir: a.dir });
+    await frame();
+  }
+  a.dir = dir0; a.dy = 0;
+  a.pose = 'kdraw'; dust(a.x, 4, 1); await wait(4);
+  const y = FLOOR - 16;
+  for (let s = 0; s < 2; s++) {
+    a.pose = 'kdraw'; await wait(4);
+    a.pose = 'kfull'; await wait(5);
+    let x = a.x + a.dir * 22, n = 0, dodged = false;
+    const last = s === 1, ay = y + (s ? 2 : -1);
+    const end = o.hit ? d.x + d.dir * 4 : d.x + a.dir * 60;
+    while ((end - x) * a.dir > 0) {
+      a.pose = n < 4 ? (n % 2 ? 'kshot' : 'kshotv') : 'kshot';
+      x += a.dir * 12; drawArrowFx(x, ay, a.dir, false);
+      if (last && !o.hit && !dodged && Math.abs(x - d.x) < 30) { dodged = true; resolve(a, d, o, 0, 0); }
+      n++; await frame();
+    }
+    if (o.hit && !last) { spark(d.x + d.dir * 4, ay, false); d.flash = 3; d.pose = 'hurt'; }
+  }
+  if (o.hit) await resolve(a, d, o, d.x + d.dir * 4, y + 2);
+  a.pose = 'kshot'; await wait(6);
+}
+// v1.9.7:追撃(アーチャー女) 後ろへ跳び、空中で引き絞って斜め下へ射る
+async function bowFollowF(a, d, o) {
+  const fl = (p) => p + ((T >> 2) & 1 ? '_b' : '');   // スカートがふわっと波打つ(2コマを交互に)
+  const sx = a.x, tx = a.x - a.dir * 26, N = 22, H = 30;
+  let shotAt = -1, arrow = null, dodged = false;
+  for (let i = 1; i <= N + 18; i++) {
+    if (i <= N) {
+      const t = i / N;
+      a.x = Math.round(sx + (tx - sx) * t); a.dy = -Math.round(Math.sin(t * Math.PI) * H);
+      a.pose = fl(i < 4 ? 'airup' : (i < 11 ? 'airfull' : 'airshot'));
+      if (i === 11) {
+        const x0 = a.x + a.dir * 22, y0 = FLOOR - 24 + a.dy;
+        const ex = o.hit ? d.x + d.dir * 4 : d.x + a.dir * 40, ey = o.hit ? FLOOR - 20 : FLOOR - 2;
+        arrow = { x: x0, y: y0, vx: (ex - x0) / 8, vy: (ey - y0) / 8, n: 0 };
+        addPx(x0, y0, 6, ['#fff6d0'], 0, 0, 2);
+      }
+      if (i === N) { dust(a.x, 4, 1); a.pose = 'crouch'; }
+    }
+    if (arrow && arrow.n < 8) {
+      arrow.x += arrow.vx; arrow.y += arrow.vy; arrow.n++;
+      drawArrowD(arrow.x, arrow.y, arrow.vx, arrow.vy);
+      if (!o.hit && !dodged && arrow.n >= 5) { dodged = true; resolve(a, d, o, 0, 0); }
+      if (arrow.n === 8) {
+        if (o.hit) resolve(a, d, o, d.x + d.dir * 4, FLOOR - 20);
+        else for (let k = 0; k < 4; k++) addPx(arrow.x, FLOOR - 1, 10, ['#c8a46a', '#a07848'], (Math.random() - 0.5), -1, 1);
+      }
+    }
+    if (i > N && (!arrow || arrow.n >= 8)) break;
+    await frame();
+  }
+  a.dy = 0; a.pose = 'crouch'; await wait(8);
+}
 // 必殺「閃光の一矢」：片ひざをついて狙いを定め、光る矢を放つ（相手を貫いて画面の外へ）
 async function bowCrit(a, d, o) {
+  if (SPR[a.kind] && SPR[a.kind].frames.kfull) return a.base === 'archer_f' ? bowCritF(a, d, o) : bowCritM(a, d, o);
   a.front = true;
   a.pose = 'kneel'; a.glow = 90; darkTarget = 0.65;
   await cutIn(a, 'aim');
@@ -1130,6 +1369,87 @@ async function bowCrit(a, d, o) {
     await frame();
   }
   await wait(30);
+  darkTarget = 0;
+  a.pose = 'idle';
+  await finish(a, d);
+}
+
+// v1.9.7:必殺(アーチャー男)「閃光の一矢」 片ひざをつき、光をためてから放つ。光の矢は相手を貫いて画面の外へ(ガトー採用 案D)
+async function bowCritM(a, d, o) {
+  a.front = true;
+  a.pose = 'kdraw'; a.glow = 90; darkTarget = 0.65;
+  await cutIn(a, 'kfull');
+  a.pose = 'kdraw'; await wait(6);
+  a.pose = 'kfull';
+  const y = FLOOR - 16, tx = a.x + a.dir * 22;
+  for (let i = 0; i < 36; i++) {                 // 矢じりに光が集まる(だんだん強く)
+    const r = 18 - i * 0.35;
+    for (let k = 0; k < 2; k++) { const g = Math.random() * Math.PI * 2; addPx(tx + Math.cos(g) * r, y + Math.sin(g) * r, 8, HOT, -Math.cos(g) * r / 9, -Math.sin(g) * r / 9, 1); }
+    if (i > 20) addPx(tx, y, 3, ['#ffffff', '#fff6c8'], 0, 0, 2 + (i % 3));
+    if (i % 8 === 0) ring(tx, y, 3, ['#ffffff', '#fff2a0', '#f0c040'], 10, 1.2);
+    await frame();
+  }
+  flashA = 0.5; a.x -= a.dir * 3;
+  let x = tx, hit = false, n = 0;
+  while (x > -20 && x < W + 20) {
+    a.pose = n < 6 ? (n % 2 ? 'kshot' : 'kshotv') : 'kshot';
+    x += a.dir * 14; drawArrowFx(x, y, a.dir, true);
+    if (!hit && (x - d.x) * a.dir > -4) { hit = true; resolve(a, d, o, d.x, y); const xp = []; for (let k = -40; k <= 40; k++) { xp.push([d.x + k, y, '#ffffff']); xp.push([d.x + k, y + 1, '#ffe070']); } marks.push({ k: 'x', px: xp, life: 24 }); }
+    n++; await frame();
+  }
+  await wait(30);
+  darkTarget = 0;
+  a.pose = 'idle';
+  await finish(a, d);
+}
+// v1.9.7:必殺(アーチャー女)「光雨の三矢」 真上へ高く跳び、空中で光をため、光の矢を3本、扇の形に降らせる(3本目でダメージ)
+async function bowCritF(a, d, o) {
+  const fl = (p) => p + ((T >> 2) & 1 ? '_b' : '');   // スカートがふわっと波打つ
+  a.front = true;
+  a.pose = 'crouch'; a.glow = 90; darkTarget = 0.65;
+  await cutIn(a, 'tfull');
+  a.pose = 'crouch'; await wait(6); dust(a.x, 6, 1);
+  const H = 62, sx = a.x;
+  for (let i = 1; i <= 12; i++) { a.dy = -Math.round(H * Math.sin(i / 12 * Math.PI / 2)); a.pose = fl('airup'); if (i % 3 === 0) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.35, pose: a.pose }); await frame(); }
+  a.pose = fl('tfull');
+  const hx = () => a.x + a.dir * 24, hy = () => FLOOR - 15 + a.dy;   // 斜め右下に向けた弓の矢じり
+  for (let i = 0; i < 22; i++) {                 // 空中で止まって光をためる
+    a.dy = -H + Math.round(Math.sin(i / 6) * 1); a.pose = fl('tfull');
+    const g = Math.random() * Math.PI * 2, r = 14;
+    addPx(hx() + Math.cos(g) * r, hy() + Math.sin(g) * r, 8, HOT, -Math.cos(g) * 1.6, -Math.sin(g) * 1.6, 1);
+    if (i % 7 === 0) ring(hx(), hy(), 3, ['#ffffff', '#fff2a0', '#f0c040'], 10, 1.1);
+    await frame();
+  }
+  const rec = o.q && o.q[0];
+  const blocked = rec && (rec.ward || rec.guarded || !rec.hit);
+  const offs = [-14, 0, 14];
+  const arrows = [];
+  let fired = 0, landed = 0, t = 0;
+  while (landed < 3) {
+    if (fired < 3 && t % 5 === 0) {                // 5コマごとに1本ずつ
+      a.pose = fl('tshot'); flashA = 0.25;
+      const x0 = hx(), y0 = hy(), ex = d.x + offs[fired] + (blocked && fired === 2 ? a.dir * 30 : 0), ey = FLOOR - 4;
+      arrows.push({ x: x0, y: y0, vx: (ex - x0) / 7, vy: (ey - y0) / 7, n: 0, last: fired === 2 });
+      fired++;
+    } else if (t % 5 === 2) a.pose = fl('tfull'); else if (t % 5 !== 0) a.pose = a.pose.startsWith('tshot') ? fl('tshot') : fl('tfull');
+    for (const ar of arrows) {
+      if (ar.n >= 7) continue;
+      ar.x += ar.vx; ar.y += ar.vy; ar.n++;
+      drawArrowD(ar.x, ar.y, ar.vx, ar.vy);
+      for (let k = 0; k < 3; k++) addPx(ar.x - ar.vx * k * 0.4, ar.y - ar.vy * k * 0.4, 8, HOT, 0, 0, 2);
+      if (ar.n === 7) {
+        landed++;
+        ring(ar.x, FLOOR - 3, 2, ['#ffffff', '#fff2a0', '#f0c040'], 12, 1.6);
+        for (let k = -6; k <= 6; k++) addPx(ar.x + k, FLOOR - 2, 10, ['#ffffff', '#ffe070']);
+        if (ar.last) resolve(a, d, o, d.x, FLOOR - 20);
+        else if (!blocked) { spark(ar.x, FLOOR - 18, false); d.flash = 4; d.pose = 'hurt'; shake = 4; shakeAmp = 1; }
+      }
+    }
+    t++; await frame();
+  }
+  for (let i = 0; i < 12; i++) { a.pose = fl('tshot'); await frame(); }
+  for (let i = 1; i <= 10; i++) { a.dy = -Math.round(H * (1 - i / 10)); a.pose = fl('airup'); await frame(); }
+  a.dy = 0; a.x = sx; a.pose = 'crouch'; dust(a.x, 6, 1); await wait(16);
   darkTarget = 0;
   a.pose = 'idle';
   await finish(a, d);
@@ -1405,29 +1725,45 @@ async function banditCrit(a, d, o) {
 
 /* ----- 女ソルジャー（両手槍） ----- */
 // 通常攻撃：両手で構えた槍で、すばやく二段突き
+// v1.9.7:ソルジャー女の通常攻撃(ガトー指示で男と差別化):身を低くして相手の懐へ滑り込み → 下から斜め上へ突き上げる
 async function lance2Attack(a, d, o) {
   a.front = true;
-  await moveTo(a, d.x - a.dir * a.range, 4);
-  for (let t = 0; t < 2; t++) {
-    a.pose = 'ready'; await wait(t ? 4 : 8);
-    a.pose = 'thrust';
-    for (let i = 0; i < 2; i++) { a.x += a.dir * 2; await frame(); }
-    thrustLine(a.x + a.dir * 34, d.x + a.dir * 6, FLOOR - 19 + t * 2, false);
-    if (t === 0) { if (o.hit) { spark(d.x + d.dir * 5, FLOOR - 19, false); d.flash = 3; } await wait(4); for (let i = 0; i < 4; i++) { a.x -= a.dir; await frame(); } }
+  await moveTo(a, d.x - a.dir * (a.range + 22), 4);
+  a.pose = 'slide';
+  const tx = d.x - a.dir * (a.range - 6);
+  while (a.x !== tx) {
+    a.x += a.dir * Math.min(5, Math.abs(tx - a.x));
+    if (T % 2 === 0) dust(a.x - a.dir * 6, 2, 0.8);
+    await frame();
   }
-  await resolve(a, d, o, d.x + d.dir * 5, FLOOR - 17);
+  await wait(3);
+  a.pose = 'upthrust';
+  for (let i = 0; i < 2; i++) { a.x += a.dir * 2; a.dy = -i; await frame(); }
+  for (let k = 0; k < 22; k++) addPx(a.x + a.dir * (16 + k), FLOOR - 24 - k, 8, ['#ffffff', '#e0ecff', '#a8c8f0', '#5a8ad0']);
+  await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 26);
+  a.dy = 0;
   if (o.two && d.hp > 0) await lance2Follow(a, d, o.two);
   await wait(20);
   await finish(a, d);
 }
-// 追撃（ソルジャー女）：槍を体の後ろへ大きく引き、腰をひねって横に薙ぎ払う
+// 追撃（ソルジャー女）v1.9.7(ガトー指示で男と差別化):後ろへ小さく跳び退く → 着地の反動で跳び込み、空中から斜め下へ突き下ろす
 async function lance2Follow(a, d, o) {
-  a.pose = 'wind'; await wait(8);
-  for (let i = 0; i < 3; i++) { a.x += a.dir * 2; await frame(); }
-  a.pose = 'sweep';
-  slashArc(a.x + a.dir * 6, FLOOR - 20, a.dir, 32, false, -150, 20);
-  await wait(3);
-  await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 20);
+  a.pose = 'dodge';
+  const bx = a.x - a.dir * 18;
+  for (let i = 1; i <= 7; i++) { a.x = Math.round(a.x + (bx - a.x) * 0.5); a.dy = -Math.round(Math.sin(i / 7 * Math.PI) * 8); await frame(); }
+  a.x = bx; a.dy = 0; a.pose = 'crouch'; dust(a.x, 4, 1); await wait(4);
+  const sx = a.x, tx = d.x - a.dir * 30;
+  a.pose = 'downthrust';
+  for (let i = 1; i <= 9; i++) {
+    const t = i / 9;
+    a.x = Math.round(sx + (tx - sx) * t); a.dy = -Math.round(Math.sin(t * Math.PI) * 22);
+    if (i % 2) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.35, pose: 'downthrust' });
+    await frame();
+  }
+  a.dy = 0;
+  for (let k = 0; k < 14; k++) addPx(d.x - a.dir * (14 - k), FLOOR - 30 + k, 8, ['#ffffff', '#e0ecff', '#a8c8f0', '#5a8ad0']);
+  dust(a.x, 4, 1);
+  await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 18);
 }
 // 必殺「疾風の連槍」：低く構えて駆け込み、三連突き → 体ごと相手を貫いて後ろへ抜ける
 async function lance2Crit(a, d, o) {
@@ -2870,9 +3206,10 @@ function resetUnits() {
 const THROW_W = {
   // 形と大きさは手に持っている武器と同じ（SPR[キャラ].proj）。武器ごとに色だけ変える。
   // pal = 手持ち・飛ぶ武器の両方の色、fly = 飛ぶ武器だけの色（金具など。体の他の部分と同じ色番号なので手持ちでは変えない）
-  te_yari:  { name: '手槍', kind: 'lance', pal: { J: '#a07a4a', j: '#5e4428', M: '#eef2f8', m: '#98a4bc' }, fly: {} },
-  short_sp: { name: 'ショートスピア', kind: 'lance', pal: { J: '#6a4a30', j: '#3e2a18', M: '#ffffff', m: '#b0c0d8' }, fly: { G: '#e04040', g: '#8a1e22' } },
-  slend_sp: { name: 'スレンドスピア', kind: 'lance', pal: { J: '#e4e8f2', j: '#8e96ac', M: '#ffffff', m: '#bfe8ff' }, fly: { G: '#3a6ad8', g: '#24408a' } },
+  // v1.9.7:投げ槍3種はふだんの槍と同じ色(ガトー指示。前は武器ごとに柄・穂先・金具の色を変えていた)
+  te_yari:  { name: '手槍', kind: 'lance', pal: {}, fly: {} },
+  short_sp: { name: 'ショートスピア', kind: 'lance', pal: {}, fly: {} },
+  slend_sp: { name: 'スレンドスピア', kind: 'lance', pal: {}, fly: {} },
   te_ono:   { name: '手斧', kind: 'axe', spin: 0.5, pal: { J: '#9a6434', j: '#5a3818', M: '#eef2f8', A: '#aab2c2', m: '#808898', a: '#50586a' }, fly: { g: '#3a2414' } },
   short_ax: { name: 'ショートアクス', kind: 'axe', spin: 0.55, pal: { J: '#4a3424', j: '#2a1c12', M: '#ffffff', A: '#c8d4e8', m: '#98a8c0', a: '#5a6a88' }, fly: { g: '#1a120a' } },
   tomahawk: { name: 'トマホーク', kind: 'axe', spin: 0.7, trail: true, pal: { J: '#8a2a20', j: '#5a160f', M: '#fff6d0', A: '#e8c860', m: '#b08a30', a: '#6a5018' }, fly: { g: '#e04a3a' } },
@@ -3042,8 +3379,15 @@ function drawCrescent(x, y, dir, h, cols) {
   }
 }
 async function mwAttack(a, d, o) {
-  const k = o.mw, fam = FAM[a.base], [pre, act] = FAM_POSE[fam];
+  const k = o.mw, fam = FAM[a.base];
+  let [pre, act] = FAM_POSE[fam];
   a.front = true;
+  // v1.9.7:新しいアーチャーは、ふだんの攻撃と同じく 矢を抜く → つがえる → ほおまで引き絞ってから魔力をためる
+  if (fam === 'bow' && SPR[a.kind] && SPR[a.kind].frames.full) {
+    a.pose = 'draw'; await wait(8);
+    a.pose = 'nock'; await wait(5);
+    pre = 'full'; act = 'shot2';
+  }
   const cols = { sonic: WIND, rune: RUNE, flance: FIRE, bolt: ZAP, bright: LIGHT }[k];
   // ためる：武器の先に魔力が集まる
   a.pose = pre;
@@ -3568,7 +3912,7 @@ function makeGameUnit(p, home, dir) {
 }
 function clearFx() {
   fx.length = 0; texts.length = 0; marks.length = 0; projs.length = 0; frameTimers.length = 0;
-  flashA = 0; shake = 0; hShake = 0; darkA = 0; darkTarget = 0; cut = null; ougiBg = null;
+  flashA = 0; shake = 0; hShake = 0; darkA = 0; darkTarget = 0; cut = null; ougiBg = null; clones.length = 0;
 }
 // 2人をそろえる(対戦の始め・援軍・変身・3on3のラウンドごと)
 // L, R: { id, name, cls, wpn, hp, max, st:{dmg,hit,crt}, color, transformed, move }
@@ -3736,6 +4080,6 @@ global.BattleAnim = {
   setSpeed: (s) => { speed = s || 1; },
   isFast: () => fast,
   // テスト用
-  _units: () => units, _hpLayout: hpLayout, _turbo: (n) => { maxSteps = n || 6; }, _step: (n = 1) => { for (let i = 0; i < n; i++) step(); }, _sprites: () => Object.keys(SPR), _chars: CHARS, _ougi: OUGI_ORDER,
+  _units: () => units, _hpLayout: hpLayout, _turbo: (n) => { maxSteps = n || 6; }, _step: (n = 1) => { for (let i = 0; i < n; i++) step(); }, _sprites: () => Object.keys(SPR), _frames: (id) => Object.keys((SPR[id] || {}).frames || {}), _follow: (id) => FOLLOW.has(id), _hairKeys: (id) => HAIR_KEYS_BY[id], _chars: CHARS, _ougi: OUGI_ORDER,
 };
 })(window);
