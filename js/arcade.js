@@ -573,14 +573,18 @@
   function ensureEnemy(state) {
     if (!state.enemies[state.stage] && isPlusMode(state) && state.plus && state.stage === PLUS.STAGE) state.enemies[state.stage] = plusIke(state);
     if (!state.enemies[state.stage]) state.enemies[state.stage] = isTeam(state) ? makeTeamEnemies(state.stage, state.seed) : makeEnemy(state.stage, state.seed, state.mode);
-    return state.enemies[state.stage];
+    // v1.9.6(下方):イナ戦までは敵の『エリート』もクラスチェンジしない
+    const e = state.enemies[state.stage];
+    if (eliteLocked(state)) for (const x of [].concat(e)) if (x) x.noElite = true;
+    return e;
   }
 
   // バトルで使う味方のキャラ(保存されたキャラに、今のレベル・職業・能力値を入れたもの)
-  function playerChar(state, saved) {
+  function playerChar(state, saved, root = state) {
     const con = saved.stats.con;
     // v1.9.6:baseClass(元の職業)も入れる(クラスチェンジしても兵種スキルを持ち続ける職業のため)
     const c = { ...saved, className: state.className, baseClass: state.baseClass || saved.className, level: state.level, arcadeLv: state.level, statsLv1: undefined };
+    if (eliteLocked(root)) c.noElite = true; // v1.9.6(下方):イナ戦まではエリートでクラスチェンジしない
     if (isIke(state)) { c.weapons = (state.weapons || [IKE_WEAPON]).slice(); c.marks = { ...(state.marks || {}) }; }
     // v1.8.6:ふつうのアーケードで敵の武器と交換したあと(アーケードの中だけの持ち物)
     else if (state.weapons) { c.weapons = state.weapons.slice(); c.marks = { ...(state.marks || {}) }; }
@@ -626,7 +630,9 @@
 
   // 勝った:レベルアップ(+クラスチェンジ)・★・スキルの追加/交換を pending に積み、次の敵へ
   // v1.9.6:『エリート』を持っていると、アーケードでは成長率がすべて+10%、1勝で上がるレベルが+1(ふつうのアーケード。ガトー指示)
-  const ELITE = { growth: 10, levels: 1 };
+  const ELITE = { growth: 10 }; // v1.9.6(下方):Lv+1は削除。成長率+10だけ
+  // v1.9.6(下方):ふつうのアーケードでは、イナ戦(EXTRA)まで『エリート』でクラスチェンジしない(アイクモードは対象外)
+  const eliteLocked = (root) => !!root && !isIke(root) && typeof root.stage === "number" && root.stage < EXTRA;
   const hasElite = (st) => !!(st && st.skills && st.skills.includes("エリート"));
   const growthOf = (state, saved) => {
     if (!hasElite(state) || isIke(state) || !saved.growth) return saved.growth;
@@ -743,7 +749,7 @@
     } else {
       // レベルアップの回数:ベオクは2回(Lv21 になるところはクラスチェンジ)、ラグズはベオクのレベル − 10 に追いつく分
       // v1.9.3:ラグズは1勝ごとに1回(Lv10まで)
-      const ups = isLaguz(saved) ? laguzUps(state.level) : 2 + (hasElite(state) ? ELITE.levels : 0); // v1.9.6:エリートは+1
+      const ups = isLaguz(saved) ? laguzUps(state.level) : 2;
       for (let i = 0; i < ups; i++) {
         if (!isLaguz(saved) && !state.promoted && state.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(state.baseClass)) classChange(state);
         else levelUps(state, saved, 1, rng, true);
@@ -943,7 +949,7 @@
       const saved = savedList[k];
       const n0 = state.pending.length;
       m.pending = state.pending; // levelUps / classChange は pending に積む
-      const ups = isLaguz(saved) ? laguzUps(m.level) : 2 + (hasElite(m) ? ELITE.levels : 0); // v1.9.3:ラグズは1勝ごとに Lv+1(Lv10まで)。v1.9.6:エリートは+1
+      const ups = isLaguz(saved) ? laguzUps(m.level) : 2; // v1.9.3:ラグズは1勝ごとに Lv+1(Lv10まで)
       for (let i = 0; i < ups; i++) {
         if (!isLaguz(saved) && !m.promoted && m.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(m.baseClass)) classChange(m);
         else levelUps(m, saved, 1, rng, true); // v1.8.6:最低2つ上がる
@@ -1081,7 +1087,7 @@
 
   global.Arcade = {
     STAGES, EXTRA, STAR_STAGE, PROMOTED_FROM, PROMO_BASE, SKILL_FROM, INA_TRIES, CLASS_CHANGE_LV, INA_STATS,
-    ELITE, hasElite, LAGUZ_FROM, LAGUZ_LV_GAP, LAGUZ_LV_CAP, LAGUZ_INA_LV, LAGUZ_GIFT_STAGE, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
+    ELITE, hasElite, eliteLocked, LAGUZ_FROM, LAGUZ_LV_GAP, LAGUZ_LV_CAP, LAGUZ_INA_LV, LAGUZ_GIFT_STAGE, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
     ADD_SKILL_STAGE, MAX_LV, IKE, IKE_LV1, IKE_CON, IKE_GROWTH, KNIGHT_STATS, FERAL_STATS, RAGNELL, REGAL, REGAL_STAGE, LAGUZ_SWORD, LAGUZ_SWORD_STAGE, BANDIT_STAGES, BANDIT_WEAPONS, ROBE_HP, FORGE_STAGE, FORGED_GIFTS, STAT_ITEM_STAGE, STAT_ITEMS, PRAYER_STAGE, PRAYER_SWORD, WEAPON_LIMIT, IKE_DEF_CAP, IKE_INA_DELTA, heldSwords, needsDiscard, ikeIna, bandit, ikeCanUse, isIke, stagesOf, isFinal,
     blackKnight, feral, ikeChar, savedChar, takeItem, THIRD_SKILLS, IKE_NO_ENEMY_SKILLS, NO_ENEMY_SKILLS, IKE_DEF_CAP_EARLY, ashLeft, DOPE_ITEMS, chooseDope, capOf,
     ashnard, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,

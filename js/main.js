@@ -1131,7 +1131,7 @@
   function boostSkillsOf(u) {
     const own = [u.skill, ...(u.extraSkills || []), ...DB.weaponSkillsOf(u.weapon)].filter(Boolean);
     const out = [];
-    if (own.includes("エリート") && u.char.race !== "ラグズ" && DB.promotionOf(u.className)) out.push("エリート");
+    if (own.includes("エリート") && u.char.race !== "ラグズ" && !u.char.noElite && DB.promotionOf(u.className)) out.push("エリート");
     if (own.includes("手加減")) out.push("手加減");
     return out;
   }
@@ -4182,7 +4182,7 @@
   function renderArcTeamMe(st) {
     const saved = arcTeamSaved(st);
     const html = st.members.map((m, k) => {
-      const me = A_.playerChar(m, saved[k]);
+      const me = A_.playerChar(m, saved[k], st);
       return `<div>${UI.fighterHeader(me, {})}<div class="arc-me-skill"><span class="sp-k">スキル</span>${chips(m.skills) || '<span class="muted">まだ選んでいない</span>'}</div>${UI.statGrid(me, {})}</div>`;
     }).join("");
     $("#arc-me").innerHTML = `<h3 class="sub">自分のチーム<span class="muted">(アーケードの中だけのレベル・能力値)</span></h3><div class="arc-team-me">${html}</div>`;
@@ -4191,7 +4191,7 @@
     const saved = arcTeamSaved(st), foes = A_.ensureEnemy(st);
     saveArc();
     const mine = st.members.map((m, k) => {
-      const c = A_.playerChar(m, saved[k]);
+      const c = A_.playerChar(m, saved[k], st);
       const w = c.weapons.includes(m.weapon) ? m.weapon : c.weapons[0];
       const opts = c.weapons.map((id) => { const x = UI.charWeapon(c, id); return x ? `<option value="${UI.esc(id)}" ${id === w ? "selected" : ""}>${UI.esc(x.name)}(威力${x.might}・命中${x.hit}・必殺${x.crit}・重さ${x.weight})</option>` : ""; }).join("");
       return `<div class="tn-fighter">${UI.charIcon(c)}<div class="tn-text"><div class="tn-name">${UI.esc(c.name)}${UI.genderMark(c)}</div>
@@ -4339,7 +4339,7 @@
     const st = arcState;
     if (!st || st.done || !A_.isTeam(st)) return;
     const saved = arcTeamSaved(st);
-    const chars = st.members.map((m, k) => A_.playerChar(m, saved[k]));
+    const chars = st.members.map((m, k) => A_.playerChar(m, saved[k], st));
     const weapons = st.members.map((m, k) => (chars[k].weapons.includes(m.weapon) ? m.weapon : chars[k].weapons[0]));
     const foes = A_.ensureEnemy(st);
     saveArc();
@@ -4378,7 +4378,7 @@
     if (!st || !A_.isTeam(st)) return;
     const saved = arcTeamSaved(st);
     $("#arc-stats-body").innerHTML = st.members.map((m, k) => {
-      const me = A_.playerChar(m, saved[k]);
+      const me = A_.playerChar(m, saved[k], st);
       if (!me) return "";
       const wid = me.weapons.includes(m.weapon) ? m.weapon : me.weapons[0];
       const w = wid ? UI.charWeapon(me, wid) : null;

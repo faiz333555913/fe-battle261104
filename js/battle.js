@@ -1038,11 +1038,13 @@
     // v1.6.4:援軍が戦っている間も、呼んだキャラ(控え)の化身ゲージ・スキルは見えないところで進む
     //   ラウンドの始め:化身ゲージ(ラウンド1は+4)・エリート(ラウンド1)・大器晩成(4ラウンド目)・空の祝福・回復
     //   ラウンドの終わり:化身ゲージ(化身中は-5、化身前は+4)
+    // v1.9.6(下方):アーケードのイナ戦までは『エリート』でクラスチェンジしない
+    const noElite = (u) => !!(u.char && u.char.noElite);
     const benchStart = (o, foe) => {
       if (round === 1 && o.laguz) roundOneStart(o);
       // v1.7.3:3on3(oneRound)の控えはここではクラスチェンジしない(出たラウンドに、見えるところでクラスチェンジ)
       // v1.9.6:援軍の控えは、ラウンドの始めごとに幸運の確率でクラスチェンジ(見えないところで)
-      if (!o.laguz && !opts.oneRound && !o.elited && hasSkill(o, foe, "エリート") && DB.promotionOf(o.className) && rateRoll(o, curStats(o, foe).lck)) {
+      if (!o.laguz && !opts.oneRound && !o.elited && !noElite(o) && hasSkill(o, foe, "エリート") && DB.promotionOf(o.className) && rateRoll(o, curStats(o, foe).lck)) {
         o.elited = true; promote(o);
       }
       if (round >= C.lateBloomer.fromRound && !o.lateBloom && hasSkill(o, foe, "大器晩成")) {
@@ -1070,7 +1072,7 @@
         skillUp(u, name, `HPを${h}回復`, { heal: h });
       }
       // v1.9.4:『守護方陣』の地形効果。ラウンドの終わりに最大HPの10%回復(援軍・3on3の味方も)
-      if (u.hp > 0 && u.hp < u.maxHp && fieldOf(u, other(u)).avoid) {
+      if (u.hp > 0 && u.hp < u.maxHp && !u.paralysis && fieldOf(u, other(u)).avoid) { // v1.9.6:麻痺の間は地形の回復もなし
         const h = heal(u, Math.floor(u.maxHp * C.guardField.healPercent / 100));
         if (h > 0) push({ type: "skill", actor: u.side, skill: "守護方陣", field: true, heal: h, healFx: true, forecast: fc(), text: `守護方陣の地形効果!${u.name}のHPを${h}回復` });
       }
@@ -1176,7 +1178,7 @@
       //   (前は全体のラウンド1しか見ていなかったので、2ラウンド目から出たキャラ・受け継いだキャラが発動しなかった)
       // v1.9.6:『エリート』は開幕ではなく、ラウンドの始めごとに幸運の確率でクラスチェンジ(1回だけ)
       for (const u of [first, second]) {
-        if (dead() || u.laguz || u.elited || !hasSkill(u, other(u), "エリート") || !DB.promotionOf(u.className)) continue;
+        if (dead() || u.laguz || u.elited || noElite(u) || !hasSkill(u, other(u), "エリート") || !DB.promotionOf(u.className)) continue;
         if (!rateRoll(u, curStats(u, other(u)).lck)) continue;
         u.elited = true;
         const p = promote(u);
