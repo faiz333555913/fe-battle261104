@@ -1265,7 +1265,8 @@ body:has(#screen-title.active) .title-bg { opacity: 1; }
 .title-menu.enter .slide-r { animation-name: slidein-r; }
 @keyframes slidein-l { from { opacity: 0; transform: translateX(-60vw); } 70% { opacity: 1; } to { opacity: 1; transform: none; } }
 @keyframes slidein-r { from { opacity: 0; transform: translateX(60vw); } 70% { opacity: 1; } to { opacity: 1; transform: none; } }
-#screen-title { overflow-x: hidden; }
+/* v1.9.6:hidden だと縦も「スクロールできる箱」になり、PCでロゴの右にスクロールバーが出ていた。clip は箱を作らずに横だけ切る */
+#screen-title { overflow-x: hidden; overflow-x: clip; }
 
 /* ランダムで生み出す(v1.4.1:「キャラを生み出す」と同じ見た目) */
 #btn-random { margin-top: -6px; }

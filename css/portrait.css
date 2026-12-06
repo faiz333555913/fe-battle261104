@@ -404,3 +404,9 @@
 @media (orientation: portrait) and (max-width: 600px) {
   #screen-prep .fighter-head .badges, #screen-battle .fighter-head .badges { min-height: 12px; align-items: center; }
 }
+/* v1.9.6:エリート・手加減のスイッチが ON(最初から ON)のとき、数字の右の「+2」などが枠の右へはみ出していた。
+   上がった能力値がある間だけ、数字の欄を広げる(バーの長さは左右・上下でそろったまま) */
+@media (orientation: portrait) and (max-width: 600px) {
+  .prep-side .stat-grid:has(.boost-up) .stat:not(.stat-element) { grid-template-columns: 3em minmax(0, 1fr) 3.3em; gap: 4px; }
+  .prep-side .stat-grid:has(.boost-up) .stat-v { white-space: nowrap; }
+}

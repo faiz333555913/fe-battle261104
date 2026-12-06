@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=1.9.5">
+<link rel="stylesheet" href="css/style.css?v=1.9.6">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.5">
-<link rel="stylesheet" href="css/portrait.css?v=1.9.5">
+<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.6">
+<link rel="stylesheet" href="css/portrait.css?v=1.9.6">
 </head>
 <body>
 
@@ -38,14 +38,15 @@
 
     <!-- タイトル -->
     <!-- v1.4.0:最初は Press click(v1.4.1で名前変更)→ 押すと点滅と同時に暗転 → メニューがスライドして出てくる -->
-    <section id="screen-title" class="screen active" data-stage="press">
+    <!-- v1.9.6:intro を最初から付けておく(前はスクリプトが読み終わるまでタイトルが全部見えて、一瞬だけ出ていた) -->
+    <section id="screen-title" class="screen active intro" data-stage="press">
       <div class="title-box">
         <p class="title-sub">― 名前に宿る力で戦え ―</p>
         <!-- v1.8.2:紋章(ガトーの素材。v1.8.0)はロゴの後ろに重ねる -->
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v1.9.5</p>
+          <p class="version">v1.9.6</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -312,10 +313,10 @@
           <h3>スキル</h3>
           <ul class="howto-ul">
             <li>対戦のはじめに、ルーレットで1人1つスキルが決まります(OFFにもできます)。多くは<b>技の数値%</b>の確率で発動します。</li>
-            <li>スキルの色:<span class="hs-chip">紫</span>抽選のスキル、<span class="hs-chip ws">緑の枠</span>武器についたスキル、<span class="hs-chip cs">オレンジ</span>兵種スキル(剣士・ソードマスター・アーチャー・スナイパーの必殺+5、魔道士(炎特化・男)の俊足、バーサーカーの必殺+10、シーフ・アサシンの盗む)。</li>
+            <li>スキルの色:<span class="hs-chip">紫</span>抽選のスキル、<span class="hs-chip ws">緑の枠</span>武器についたスキル、<span class="hs-chip cs">オレンジ</span>兵種スキル(剣士・ソードマスター・バンデットの必殺+5、アーチャー・スナイパーの命中+10、魔道士(炎特化・男)の俊足(クラスチェンジしても持ったまま)、バーサーカーの必殺+10、シーフ・アサシンの盗む)。</li>
             <li>『流星』『天空』などの<b>奥義</b>は、発動すると大きな演出が出ます。『女神の加護』はスキルルーレットには出ません(スキル選択では選べます)。</li>
             <li>『見切り』は相手のスキルを、『能力勝負』はお互いのスキル・バイオリズム・属性を無効にします(『能力勝負』と相手の『見切り』は相殺)。</li>
-            <li>『ぶちかまし』(体格×1.5%で、攻撃のあとに体格分のダメージをもう一撃)、『エリート』(ベオクだけ。開幕に上級職になって戦う)、『大器晩成』(5ラウンド目から体格以外の能力値+5)、『地の祝福』(状態異常を受けず、ラウンドのはじめに下がった能力を元に戻す)、『衝撃』(当たると、幸運÷2の確率で相手を麻痺させてスキルを止める)。</li>
+            <li>『ぶちかまし』(体格×1.5%で、攻撃のあとに体格分のダメージをもう一撃)、『エリート』(ベオクだけ。ラウンドの始めに幸運の確率で上級職になって戦う。アーケードではレベルアップ+1回・成長率+10%)、『大器晩成』(5ラウンド目から体格以外の能力値+5)、『地の祝福』(状態異常を受けず、ラウンドのはじめに下がった能力を元に戻す)、『衝撃』(当たると、幸運÷2の確率で相手を麻痺させてスキルを止める)。</li>
             <li>スキルの効果は、タイトルの<b>データ集</b>でいつでも確かめられます。</li>
             <li>武器スキルと同じスキルは、抽選に出ません。</li>
           </ul>
@@ -590,7 +591,7 @@
 
 
   <!-- v1.4.0:タイトルの動く背景と暗転 -->
-  <div class="title-bg" aria-hidden="true"><div class="tb-scene" id="title-scene"><i class="tb-torch" style="left:4.5%;top:56%"></i><i class="tb-torch" style="left:26.2%;top:65%"></i><i class="tb-torch" style="left:41.6%;top:63.6%"></i><i class="tb-torch" style="left:60.6%;top:57%"></i><i class="tb-torch" style="left:88.1%;top:47.2%"></i></div><div class="tb-shade"></div><div class="tb-glow"></div><div class="tb-glow tb-glow2"></div><div class="tb-sparks" id="title-sparks"></div></div>
+  <div class="title-bg intro" aria-hidden="true"><div class="tb-scene" id="title-scene"><i class="tb-torch" style="left:4.5%;top:56%"></i><i class="tb-torch" style="left:26.2%;top:65%"></i><i class="tb-torch" style="left:41.6%;top:63.6%"></i><i class="tb-torch" style="left:60.6%;top:57%"></i><i class="tb-torch" style="left:88.1%;top:47.2%"></i></div><div class="tb-shade"></div><div class="tb-glow"></div><div class="tb-glow tb-glow2"></div><div class="tb-sparks" id="title-sparks"></div></div>
   <!-- v1.8.4:タイトルの背景は3枚(夜の闘技場・昼のコロシアム・夕方のコロシアム)から、起動のたびに1/3ずつで選ぶ。たいまつのゆらめきは夜の絵だけ -->
   <script>(function () { var n = 1 + Math.floor(Math.random() * 3); var e = document.getElementById("title-scene"); if (e) e.setAttribute("data-bg", String(n)); })();</script>
   <div class="title-fade" id="title-fade" aria-hidden="true"></div>
@@ -618,6 +619,19 @@
         <button type="button" class="btn btn-main" data-warn="export">書き出してから戻る</button>
         <button type="button" class="btn" data-warn="skip">書き出さずに戻る</button>
         <button type="button" class="btn" data-warn="cancel">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1.9.6:キャラ一覧から「このキャラでアーケード」を押したとき、途中のアーケードがあれば、終わらせるかを聞く -->
+  <div id="arc-end-warn" class="overlay export-warn" hidden>
+    <div class="warn-box" role="dialog" aria-label="途中のアーケードの確認">
+      <p class="warn-title">途中のアーケードがあります</p>
+      <p class="warn-text" id="arc-end-text"></p>
+      <div class="warn-buttons">
+        <button type="button" class="btn btn-main" data-arcend="end">終わらせて始める</button>
+        <button type="button" class="btn" data-arcend="resume">途中のアーケードを続ける</button>
+        <button type="button" class="btn" data-arcend="cancel">キャンセル</button>
       </div>
     </div>
   </div>
@@ -692,23 +706,23 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=1.9.5"></script>
-  <script src="js/config.js?v=1.9.5"></script>
-  <script src="js/rng.js?v=1.9.5"></script>
-  <script src="js/gamedb.js?v=1.9.5"></script>
-  <script src="js/generator.js?v=1.9.5"></script>
-  <script src="js/randomchar.js?v=1.9.5"></script>
-  <script src="js/battle.js?v=1.9.5"></script>
-  <script src="js/tournament.js?v=1.9.5"></script>
-  <script src="js/arcade.js?v=1.9.5"></script>
-  <script src="js/teambattle.js?v=1.9.5"></script>
-  <script src="js/knockout.js?v=1.9.5"></script>
-  <script src="js/storage.js?v=1.9.5"></script>
-  <script src="js/ui.js?v=1.9.5"></script>
-  <script src="js/updates.js?v=1.9.5"></script>
+  <script src="js/gamedata.js?v=1.9.6"></script>
+  <script src="js/config.js?v=1.9.6"></script>
+  <script src="js/rng.js?v=1.9.6"></script>
+  <script src="js/gamedb.js?v=1.9.6"></script>
+  <script src="js/generator.js?v=1.9.6"></script>
+  <script src="js/randomchar.js?v=1.9.6"></script>
+  <script src="js/battle.js?v=1.9.6"></script>
+  <script src="js/tournament.js?v=1.9.6"></script>
+  <script src="js/arcade.js?v=1.9.6"></script>
+  <script src="js/teambattle.js?v=1.9.6"></script>
+  <script src="js/knockout.js?v=1.9.6"></script>
+  <script src="js/storage.js?v=1.9.6"></script>
+  <script src="js/ui.js?v=1.9.6"></script>
+  <script src="js/updates.js?v=1.9.6"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=1.9.5"></script>
-  <script src="js/battleanim.js?v=1.9.5"></script>
-  <script src="js/main.js?v=1.9.5"></script>
+  <script src="js/battleanim_sprites.js?v=1.9.6"></script>
+  <script src="js/battleanim.js?v=1.9.6"></script>
+  <script src="js/main.js?v=1.9.6"></script>
 </body>
 </html>

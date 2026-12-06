@@ -372,8 +372,9 @@
 
   // v1.4.3:兵種スキル(オレンジ色)。職業名の(男)(女)は除いて照合
   // v1.4.5:右上の「兵種」の札は外した(色で兵種スキルと分かる。説明はマウスを乗せると出る)。職業名そのままでも照合(魔道士(炎特化・男)の俊足)
-  function classSkillChip(className) {
-    const name = DB.classSkillOf(className);
+  // v1.9.6:who(キャラかユニット)を渡すと、クラスチェンジしても持ち続ける兵種スキル(炎特化の俊足)・兵種スキルなしの敵も見る
+  function classSkillChip(className, who) {
+    const name = DB.classSkillOf(className, who);
     if (!name) return "";
     const s = skillInfo(name);
     return `<span class="skill-chip class-skill" title="兵種スキル:${esc(DB.baseClassName(className))}の${esc(name)}${s ? "(" + esc(s.description) + ")" : ""}">${esc(name)}</span>`;

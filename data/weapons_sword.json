@@ -157,7 +157,7 @@
       "price": 980,
       "might": 9,
       "hit": 70,
-      "weight": 15,
+      "weight": 13,
       "uses": 35,
       "crit": 0,
       "range": [
@@ -166,7 +166,10 @@
       ],
       "weaponExp": 2,
       "effect": null,
-      "exclusive": false
+      "exclusive": false,
+      "paralyzeOnHit": true,
+      "desc": "当たると技の確率で麻痺",
+      "note96": "v1.9.6:重さ-2・当たると技の確率で相手を麻痺(ガトー指示)"
     },
     {
       "name": "キルソード",
@@ -266,7 +269,7 @@
       "price": 700,
       "might": 11,
       "hit": 75,
-      "weight": 17,
+      "weight": 15,
       "uses": 35,
       "crit": 0,
       "range": [
@@ -276,7 +279,10 @@
       "weaponExp": 2,
       "effect": null,
       "exclusive": false,
-      "stars": 2
+      "stars": 2,
+      "paralyzeOnHit": true,
+      "desc": "当たると技の確率で麻痺",
+      "note96": "v1.9.6:重さ-2・当たると技の確率で相手を麻痺(ガトー指示)"
     },
     {
       "name": "ヴァーグ・カティ",
@@ -320,7 +326,7 @@
       "price": 1800,
       "might": 15,
       "hit": 60,
-      "weight": 14,
+      "weight": 12,
       "uses": 15,
       "crit": 0,
       "range": [
@@ -329,7 +335,10 @@
       ],
       "weaponExp": 2,
       "effect": null,
-      "exclusive": false
+      "exclusive": false,
+      "paralyzeOnHit": true,
+      "desc": "当たると技の確率で麻痺",
+      "note96": "v1.9.6:重さ-2・当たると技の確率で相手を麻痺(ガトー指示)"
     },
     {
       "name": "ルーンソード",

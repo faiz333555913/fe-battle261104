@@ -16,7 +16,10 @@
     };
     const stats = withBonus(char.stats);
     // v1.8.6:兵種スキル『HP+5』(戦士・ウォーリア)。最大HP+5
-    const csHp = (C.classSkillEffects[DB.classSkillOf(char.className) || ""] || {}).hp || 0;
+    const csHp = (C.classSkillEffects[DB.classSkillOf(char.className, char) || ""] || {}).hp || 0;
+    // v1.9.6:ウィングスピア。ペガサスナイト系が装備すると幸運+3(classStatBonus)
+    const csb = weapon.classStatBonus;
+    if (csb && csb.classes.includes(DB.baseClassName(char.className))) for (const [k, v] of Object.entries(csb.stats)) stats[k] = (stats[k] || 0) + v;
     if (csHp && char.race !== "ラグズ") stats.hp += csHp;
     const u = {
       side,
@@ -69,6 +72,7 @@
     c.bio = u.bio;
     c.skill = u.skill;
     c.extraSkills = (u.extraSkills || []).slice();
+    if (u.mercyDisabled) c.mercyDisabled = true; // v1.9.6:バトル準備で手加減を OFF にした
     return c;
   }
 
@@ -101,7 +105,8 @@
   }
 
   // v1.6.4:『衝撃』の麻痺。麻痺している間は、スキル(武器スキルも)が働かない(兵種スキルは働く)
-  const owns = (u, name) => !u.paralysis && isSkillOwner(u, name);
+  // v1.9.6:バトル準備で『手加減』のスイッチを OFF にすると、その戦いでは手加減が働かない(mercyDisabled)
+  const owns = (u, name) => !u.paralysis && !(name === "手加減" && u.mercyDisabled) && isSkillOwner(u, name);
 
   // 『能力勝負』が効いているか(v1.3.4)。どちらかが持っていて、相手に『見切り』で消されていなければ有効
   // v1.6.4:『能力勝負』と相手の『見切り』は相殺(どちらも働かない。ほかのスキルはお互いに働く)
@@ -170,17 +175,20 @@
 
   // v1.4.5:兵種スキルの効果(俊足:回避+20・速さ+3)。見切りでは消えない(兵種スキルは常に有効)
   function classEffect(u) {
-    const name = DB.classSkillOf(u.className);
+    const name = DB.classSkillOf(u.className, u); // v1.9.6:炎特化の魔道士はクラスチェンジしても俊足。アイクモード1・2体目のバンデットはなし
     return (name && C.classSkillEffects && C.classSkillEffects[name]) || {};
   }
 
   // v1.8.6:兵種スキル『スキル+10』(ソルジャー・ハルバーディア)。自分のスキルの発動率に足す
-  const skillRateBonus = (u) => classEffect(u).skillRate || 0;
+  // v1.9.6:裂空雷(武器の skillRate)も足す
+  const skillRateBonus = (u) => (classEffect(u).skillRate || 0) + ((u.weapon && u.weapon.skillRate) || 0);
   // v1.8.6:『恐怖』が効いているか(def が持っていて att にかける。3on3のチームの恐怖も)
   function fearOn(def, att) {
     return hasSkill(def, att, "恐怖") || (!!def.teamFear && !owns(att, "見切り") && !statsDuel(def, att));
   }
 
+  // v1.9.6:『勇将』の倍率は1.3倍(アイクモードは原作と同じ1.5倍。アイクモードのアイク・敵は char.ike / char.ikeMode)
+  const braveRate = (u) => (u.char && (u.char.ike || u.char.ikeMode) ? C.brave.ikeRate : C.brave.rate);
   // 化身前後の能力値(勇将・咆哮などは含まない)。v1.4.5:兵種スキルの速さ+3 はここに含める
   function formStats(u) {
     const s = { ...(u.laguz && !u.laguz.transformed ? u.laguz.humanStats : u.stats) };
@@ -201,7 +209,8 @@
       for (const k of C.mercy.stats) if (k !== "hp") s[k] += C.mercy.amount;
     }
     if (hasSkill(u, enemy, "勇将") && u.hp * 2 <= u.maxHp) {
-      for (const k of ["str", "skl", "spd"]) s[k] = Math.floor(s[k] * 1.5);
+      const m = braveRate(u);
+      for (const k of ["str", "skl", "spd"]) s[k] = Math.floor(s[k] * m);
     }
     // v1.6.5:『盗む』で盗んだドーピングアイテム(戦闘中ずっと)
     for (const [k, v] of Object.entries(u.buff || {})) s[k] = (s[k] || 0) + v;
@@ -300,7 +309,8 @@
     const taunted = enemy && hasSkill(enemy, u, "挑発") && !resistsDown(u, enemy) ? C.taunt.as : 0;
     return Math.max(0, s.spd - Math.max(0, u.weapon.weight - carry) - taunted);
   }
-  const classCrit = (u) => C.classCritBonus[DB.baseClassName(u.className)] || 0;
+  // v1.9.6:兵種スキルの必殺+5・+10 は classSkillEffects から(アイクモード1・2体目のバンデットは兵種スキルなし)
+  const classCrit = (u) => classEffect(u).crit || 0;
 
   // ダメージ(v1.3.4・ガトー指定):
   // (攻撃力 − 防御力)× 特効なら2倍 + 属性の攻撃補正 − 属性の防御補正、必殺ならその3倍
@@ -356,6 +366,7 @@
     const bioA = biorhythmMod(att, def), bioD = biorhythmMod(def, att);
     let hit = w.hit + a.skl * 2 + a.lck + bioA.hit + triEff * C.triangleHit + eA.hit;
     if (hasSkill(att, def, "千里眼")) hit += 20;
+    hit += classEffect(att).hit || 0; // v1.9.6:兵種スキル『命中+10』(アーチャー・スナイパー)
     // 『護り手』(v1.3.4)は、相手のスキルで能力・命中・必殺が下がらない(v1.4.3:『安定』も)
     const guarded = resistsDown(att, def);
     // v1.7.1:3on3では、チームのだれか(生きている控えも)が『恐怖』を持っていれば、相手のキャラ全員に効く(teamFear)
@@ -451,7 +462,7 @@
     return {
       attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble + (w.effBonus && DB.isEffective(w, enemy.className) ? w.effBonus : 0),
       defense: el.defense + (ew.isMagic ? sb.res || 0 : sb.def || 0) + fd.defense,
-      hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) - taunted - feared - lightDown,
+      hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) + (ce.hit || 0) - taunted - feared - lightDown,
       avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared + fd.avoid,
       crit: b.crit + (w.critBonus || 0) + classCrit(u) + Math.floor((sb.skl || 0) / 2) + (Math.floor(now.skl / 2) - Math.floor(form.skl / 2)) + (rageSkills(u, enemy).includes("怒り") && !w.noCrit ? 50 : 0) + tauntCrit - shadowCrit - (w.noCrit ? 0 : feared),
     };
@@ -631,7 +642,7 @@
           if (!on && !isSkillOwner(u, s)) { u.rageSet[s] = false; continue; }
           u.rageSet[s] = on;
           u.rageOn = names.length > 0;
-          const what = s === "勇将" ? "力・技・速さが1.5倍に!" : "必殺が出やすくなった!";
+          const what = s === "勇将" ? `力・技・速さが${braveRate(u)}倍に!` : "必殺が出やすくなった!";
           push({
             type: "rage", actor: u.side, skill: s, on, forecast: fc(),
             text: on ? `${u.name}の『${s}』発動!${what}` : `${u.name}の『${s}』の効果が切れた`,
@@ -736,8 +747,12 @@
       //   戦闘アニメでは相手が攻撃せず、帯だけ出ていた(「敵の攻撃 → 大盾発動 → 防ぐ」に)
       const wardName = hasSkill(def, att, "翼の守護") ? "翼の守護" : hasSkill(def, att, "大盾") ? "大盾" : null;
       if (wardName && sklRoll(def, att, wardName)) { // v1.8.6:翼の守護は奥義(挑発の+15が付く)
-        skillUp(def, wardName, "攻撃を無効にした", { guardFor: att.side });
+        // v1.9.6:『翼の守護』は、防いだときに化身ゲージ+5(化身中も+5。20まで)
+        const wg = wardName === "翼の守護" && def.laguz && !(def.laguz.transformed && def.laguz.fixed) ? C.wingGuard.gauge : 0;
+        if (wg) def.laguz.gauge = Math.min(C.laguzGauge.max, def.laguz.gauge + wg);
+        skillUp(def, wardName, wg ? `攻撃を無効にした(化身ゲージ+${wg})` : "攻撃を無効にした", { guardFor: att.side, gauge: wg || undefined });
         push({ type: "miss", actor: att.side, target: def.side, lead, result: `${wardName}で防いだ!`, ward: wardName, fx, n: opts.n, text: `${lead}……${def.name}は${wardName}で防いだ!` });
+        if (wg && combo === 0) transformNow(def);
         return;
       }
       // v1.4.3:『護り手』はデビルアクスが暴発しない
@@ -886,6 +901,12 @@
         def.rageSet = {}; def.rageOn = false;
         push({ type: "paralyze", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は麻痺した!スキルが働かない` });
       }
+      // v1.9.6:トロン・〇〇の大剣。当たったとき、技の確率で相手を麻痺させる(衝撃の麻痺と同じ。ダメージ0でも当たれば)
+      if (att.weapon.paralyzeOnHit && def.hp > 0 && !def.paralysis && rng.percent(curStats(att, def).skl) && !earthWard(def, att)) {
+        def.paralysis = { turns: C.paralysis.turns, round };
+        def.rageSet = {}; def.rageOn = false;
+        push({ type: "paralyze", actor: att.side, target: def.side, byWeapon: att.weapon.name, forecast: fc(), text: `${att.weapon.name}の効果!${def.name}は麻痺した!スキルが働かない` });
+      }
       // 『武器破壊』(v1.3.4):技÷2の確率。ラグズの武器は対象外
       if (def.hp > 0 && !def.broken && def.weapon.category !== "laguz" && hasSkill(att, def, "武器破壊") && rateRoll(att, Math.floor(curStats(att, def).skl / C.weaponBreak.chanceDiv))) {
         const name = def.weapon.name;
@@ -940,6 +961,8 @@
         push({ type: "asleep", actor: att.side, text: `${att.name}は眠っていて動けない!` });
         return;
       }
+      // v1.9.6:援軍が倒れて交代したラウンドは、交代したキャラは攻撃に加われない(次のラウンドから)
+      if (att.swappedRound === round) return;
       if (att.cancelNext > 0) {
         att.cancelNext--; // v1.9.1:発動した回数だけ無効にする
         push({ type: "cancel", actor: att.side, text: `${att.name}の攻撃は無効にされた!` });
@@ -984,8 +1007,9 @@
       const owner = r.returnTo;
       for (const k of Object.keys(r)) delete r[k];
       Object.assign(r, owner);
+      r.swappedRound = round; // v1.9.6:このラウンドは攻撃しない
       quietRounds = 0;
-      push({ type: "swap", actor: r.side, back: true, forecast: fc(), text: `${allyName}は倒れた!${r.name}が戦う!` });
+      push({ type: "swap", actor: r.side, back: true, forecast: fc(), text: `${allyName}は倒れた!${r.name}が戦う!(このラウンドは攻撃できない)` });
       if (r.laguz) push({ type: "gauge", actor: r.side, quiet: true, text: `${r.name}の化身ゲージ:${r.laguz.gauge}` });
       return true;
     };
@@ -1015,10 +1039,11 @@
     //   ラウンドの始め:化身ゲージ(ラウンド1は+4)・エリート(ラウンド1)・大器晩成(4ラウンド目)・空の祝福・回復
     //   ラウンドの終わり:化身ゲージ(化身中は-5、化身前は+4)
     const benchStart = (o, foe) => {
-      if (round === 1) {
-        if (o.laguz) roundOneStart(o);
-        // v1.7.3:3on3(oneRound)の控えはここではクラスチェンジしない(はじめて出たラウンドに、見えるところでクラスチェンジ)
-        else if (!opts.oneRound && hasSkill(o, foe, "エリート")) promote(o);
+      if (round === 1 && o.laguz) roundOneStart(o);
+      // v1.7.3:3on3(oneRound)の控えはここではクラスチェンジしない(出たラウンドに、見えるところでクラスチェンジ)
+      // v1.9.6:援軍の控えは、ラウンドの始めごとに幸運の確率でクラスチェンジ(見えないところで)
+      if (!o.laguz && !opts.oneRound && !o.elited && hasSkill(o, foe, "エリート") && DB.promotionOf(o.className) && rateRoll(o, curStats(o, foe).lck)) {
+        o.elited = true; promote(o);
       }
       if (round >= C.lateBloomer.fromRound && !o.lateBloom && hasSkill(o, foe, "大器晩成")) {
         o.lateBloom = true; o.maxHp += C.lateBloomer.amount; o.hp += C.lateBloomer.amount;
@@ -1149,13 +1174,13 @@
       for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.hp > 0) benchStart(o, units[side === "left" ? "right" : "left"]);
       // v1.7.3:3on3(oneRound)では、ラウンド1だけでなく、はじめて出たラウンド(受け継いだときは次に出たラウンド)にクラスチェンジ
       //   (前は全体のラウンド1しか見ていなかったので、2ラウンド目から出たキャラ・受け継いだキャラが発動しなかった)
-      if (round === 1 || opts.oneRound) {
-        for (const u of [first, second]) {
-          if (u.laguz || u.elited || !hasSkill(u, other(u), "エリート")) continue;
-          u.elited = true;
-          const p = promote(u);
-          if (p) skillUp(u, "エリート", `${p.to}(Lv1)にクラスチェンジ!`, { elite: p, forecast: fc() });
-        }
+      // v1.9.6:『エリート』は開幕ではなく、ラウンドの始めごとに幸運の確率でクラスチェンジ(1回だけ)
+      for (const u of [first, second]) {
+        if (dead() || u.laguz || u.elited || !hasSkill(u, other(u), "エリート") || !DB.promotionOf(u.className)) continue;
+        if (!rateRoll(u, curStats(u, other(u)).lck)) continue;
+        u.elited = true;
+        const p = promote(u);
+        if (p) skillUp(u, "エリート", `${p.to}(Lv1)にクラスチェンジ!`, { elite: p, forecast: fc() });
       }
 
       // ラウンド1開始時:化身前のラグズはゲージ+4。20なら開幕から化身
@@ -1217,6 +1242,12 @@
             for (const k of C.roar.stats) foe.debuff[k] = (foe.debuff[k] || 0) - C.roar.amount;
             skillUp(u, "咆哮", `${foe.name}の力・魔力・速さ-${C.roar.amount}`, { target: foe.side, forecast: fc() });
           }
+          // v1.9.6:『咆哮』の追加効果。相手を麻痺させる(地の祝福は受けない。麻痺したラウンドは数えず、次のラウンドの終わりに治る)
+          if (foe.hp > 0 && !foe.paralysis && !earthWard(foe, u)) {
+            foe.paralysis = { turns: C.paralysis.turns, round };
+            foe.rageSet = {}; foe.rageOn = false;
+            push({ type: "paralyze", actor: u.side, target: foe.side, forecast: fc(), text: `${foe.name}は麻痺した!スキルが働かない` });
+          }
         }
       }
 
@@ -1246,7 +1277,7 @@
       //   傷薬(HP10回復・70%)/特効薬(HP全回復・15%)/ドーピングアイテム(力・技・幸運・守備のどれか+2・15%)
       for (const u of [first, second]) {
         const foe = other(u);
-        if (dead() || u.sleep || DB.classSkillOf(u.className) !== "盗む") continue;
+        if (dead() || u.sleep || DB.classSkillOf(u.className, u) !== "盗む") continue;
         if (curStats(u, foe).spd - curStats(foe, u).spd < C.steal.spdGap || !rng.percent(curStats(u, foe).lck)) continue;
         const items = C.steal.items;
         let r = rng.int(0, items.reduce((a, it) => a + it.percent, 0) - 1);
@@ -1280,7 +1311,7 @@
       // v1.8.6:『杖』(神官・司祭の兵種スキル)。ラウンドの終わりに幸運%で、6つのうち意味のあるものから1つ
       for (const u of [first, second]) {
         const foe = other(u);
-        if (dead() || u.sleep || DB.classSkillOf(u.className) !== "杖" || !rateRoll(u, curStats(u, foe).lck)) continue;
+        if (dead() || u.sleep || DB.classSkillOf(u.className, u) !== "杖" || !rateRoll(u, curStats(u, foe).lck)) continue;
         const sick = !!(u.status || u.paralysis || u.confusion || u.silence);
         const list = [
           !foe.sleep && "睡眠", !foe.paralysis && "麻痺", !foe.confusion && "混乱", sick && "状態異常回復",

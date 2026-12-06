@@ -224,14 +224,15 @@
       "hp": 18,
       "str": 4,
       "mag": 0,
-      "skl": 4,
+      "skl": 5,
       "spd": 5,
       "lck": 0,
       "def": 3,
-      "res": 3,
+      "res": 1,
       "capacity": 20,
       "tierGuess": "base_suspected",
-      "confirmedTier": "base"
+      "confirmedTier": "base",
+      "note96": "v1.9.6:基本値 魔防3→1・技4→5(ガトー指示)"
     },
     {
       "name": "ソルジャー(男)",

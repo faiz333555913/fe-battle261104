@@ -85,6 +85,12 @@
       statDown: raw.statDown || null,
       // v1.6.5:この職業だけがキャラ作成で持てる(バルフレチェ=アーチャー)。null ならだれでも
       onlyClasses: raw.onlyClasses || null,
+      // v1.9.6:当たったとき、技の確率で相手を麻痺(トロン・〇〇の大剣)
+      paralyzeOnHit: !!raw.paralyzeOnHit,
+      // v1.9.6:スキルの発動率+N%(裂空雷)
+      skillRate: raw.skillRate || 0,
+      // v1.9.6:この職業が装備すると能力値+(ウィングスピア:ペガサスナイト系の幸運+3)
+      classStatBonus: raw.classStatBonus || null,
     };
   }
 
@@ -241,7 +247,14 @@
   }
 
   // v1.4.5:兵種スキルの名前(職業名そのまま →(男)(女)などを除いた名前の順に照合)
-  function classSkillOf(className) {
+  // v1.9.6:who(キャラかユニット。省略可):noClassSkill なら兵種スキルなし(アイクモード1・2体目のバンデット)。
+  //   クラスチェンジしたキャラは、元の職業(baseClass か char.className)が keepClassSkill にあれば、そのスキルを持ち続ける
+  function classSkillOf(className, who) {
+    const ch = who && who.char ? who.char : who;
+    if (ch && ch.noClassSkill) return null;
+    const keep = C.keepClassSkill || {};
+    const origin = ch ? ch.baseClass || ch.className : null;
+    if (origin && origin !== className && keep[origin]) return keep[origin];
     const m = C.classSkills || {};
     return m[className] || m[baseClassName(className || "")] || null;
   }
@@ -259,7 +272,8 @@
     if (s.magicOnly && !who.magic) return false;
     if (s.notMagic && who.magic) return false; // v1.8.6:疾風の刃は魔法を使うキャラには出ない
     if (s.beorcOnly && (laguz || !promotionOf(who.className))) return false;
-    if (s.onlyClasses && !s.onlyClasses.includes(base)) return false;
+    // v1.9.6:職業名そのまま(パラディン(弓・男)など)でも照合する
+    if (s.onlyClasses && !s.onlyClasses.includes(base) && !s.onlyClasses.includes(who.className || "")) return false;
     if (s.raceOnly && who.race !== s.raceOnly) return false;
     if (s.laguzOnly && (!laguz || (s.excludeClasses || []).includes(base))) return false;
     return true;

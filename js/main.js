@@ -178,7 +178,7 @@
         row("必殺のダメージ", "ダメージ × 3", ""),
       ])}
       ${table("命中・回避", [
-        row("命中", "武器の命中 + 技×2 + 幸運 + バイオリズム + 3すくみ + 属性の命中", `3すくみは有利+${C.triangleHit}・不利-${C.triangleHit}`),
+        row("命中", "武器の命中 + 技×2 + 幸運 + バイオリズム + 3すくみ + 属性の命中 + 兵種", `3すくみは有利+${C.triangleHit}・不利-${C.triangleHit}。兵種:${UI.esc(Object.entries(C.classHitBonus || {}).map(([c, v]) => `${c}+${v}`).join("・"))}`),
         row("回避", "攻速×2 + 幸運 + バイオリズム + 属性の回避 + 武器の回避", "眠っているときは回避0"),
         row("命中率(予測の数字)", "命中 − 相手の回避", "0〜100%"),
       ])}
@@ -232,11 +232,15 @@
     titleScreen.classList.remove("intro", "show"); titleBg.classList.remove("intro", "show");
   }
   function startIntro() {
-    if (!titleScreen.classList.contains("active")) return;
+    if (!titleScreen.classList.contains("active")) { endIntro(); return; }
     titleScreen.classList.add("intro"); titleBg.classList.add("intro");
-    introTimers.push(setTimeout(() => { titleScreen.classList.add("show"); titleBg.classList.add("show"); }, 3200));
-    introTimers.push(setTimeout(endIntro, 3200 + 1800));
+    // v1.9.6:背景のスクロールは最初の表示から始まっているので、ロゴを出すまでの時間は読み込みにかかった分だけ短くする
+    const t0 = startIntro.first ? Math.min(3200, Math.max(0, Math.round(performance.now()))) : 0;
+    startIntro.first = false;
+    introTimers.push(setTimeout(() => { titleScreen.classList.add("show"); titleBg.classList.add("show"); }, 3200 - t0));
+    introTimers.push(setTimeout(endIntro, 3200 - t0 + 1800));
   }
+  startIntro.first = true;
   startIntro();
   let pressing = false;
   async function pressStart() {
@@ -557,7 +561,7 @@
       [mark("ポイズン", "毒", "#8a3cc8", "#e8c8ff"), `武器:${ws("ポイズン").join("・")}`, `ラウンドの終わりに最大HPの${pct.ポイズン}%のダメージ`, `${turns}ラウンド(チーム戦は${teamTurns})。かかっているときに当てられると延びる`],
       [mark("燃焼", "炎", "#e0601c", "#ffe0b0"), `武器:${ws("燃焼").join("・")}`, `ラウンドの終わりに最大HPの${pct.燃焼}%のダメージ`, `${turns}ラウンド(チーム戦は${teamTurns})。かかっているときに当てられると延びる`],
       [mark("睡眠", "眠", "#3a62d0", "#d0e0ff"), `スキル『狙撃』(技÷${C.sleep.chanceDiv}%)・兵種スキル『杖』`, "攻撃できない・回避0", `${C.sleep.turns}ラウンド`],
-      [mark("麻痺", "麻", "#c8a010", "#fff6b0"), "スキル『衝撃』(幸運%)・兵種スキル『杖』", "スキル(武器スキルも)が働かない。兵種スキルは働く", "次のラウンドの終わりまで(かかったラウンドは数えない)"],
+      [mark("麻痺", "麻", "#c8a010", "#fff6b0"), "スキル『衝撃』(幸運%)・『咆哮』・兵種スキル『杖』・武器(トロン・大剣。技%)", "スキル(武器スキルも)が働かない。兵種スキルは働く", "次のラウンドの終わりまで(かかったラウンドは数えない)"],
       [mark("混乱", "混", "#d04a90", "#ffd0ea"), "兵種スキル『杖』", `攻撃のたびに${C.staff.confusePercent}%で、相手に与えるはずのダメージを自分が受ける`, `${C.staff.confuseTurns}ラウンド(かかったラウンドは数えない)`],
       [mark("沈黙", "沈", "#5a6070", "#e0e4ec"), "兵種スキル『杖』(魔法の武器を持つ相手だけ)", "魔法の武器で攻撃できない", `${C.staff.silenceTurns}ラウンド(かかったラウンドは数えない)`],
     ];
@@ -565,7 +569,7 @@
       ["速さダウン", "手斧・手槍など(ダメージを与えると)", "速さ-1。重なる"],
       ["能力ダウン", "長弓・蛇毒のナイフ・バルフレチェ(当てると)", "HP・体格以外の能力がランダムに下がる。重なる"],
       ["命中ダウン", "ライト・シャイン(当てると)", "命中-5。重なる"],
-      ["咆哮", "スキル『咆哮』(ラウンドの始めに技%)", `相手の力・魔力・速さ-${C.roar.amount}(${C.roar.maxStacks}回まで重なる)`],
+      ["咆哮", "スキル『咆哮』(ラウンドの始めに技%)", `相手の力・魔力・速さ-${C.roar.amount}(${C.roar.maxStacks}回まで重なる)。麻痺もする`],
     ];
     return `<h3>状態異常<small>${rows.length}種類</small></h3>
       <p class="data-note">状態異常は、戦闘アニメでは情報の窓のすぐ上の札(状態異常ごとの色)で分かります。『地の祝福』を持つキャラはポイズン・燃焼・睡眠・麻痺を受けず、下がった能力もラウンドの始めに戻ります。兵種スキル『杖』は状態異常を治すこともあります。</p>
@@ -1067,7 +1071,7 @@
   // v1.9.0:バトル準備のスキルの行に、武器スキル・兵種スキルの札も並べる(札を押すと効果。PCも)
   function extraSkillChips(u) {
     const wss = u.weapon ? DB.weaponSkillsOf(u.weapon) : [];
-    return wss.map((n) => UI.skillChip(n, true)).join("") + UI.classSkillChip(u.className);
+    return wss.map((n) => UI.skillChip(n, true)).join("") + UI.classSkillChip(u.className, u);
   }
   // v1.6.7:スマホ縦向きのバトル準備。スキルの効果は ⓘ ボタンで開く(PC・横向きでは出さない)
   //   中身:スキル(選んだ・持ち越し・敵のスキル)・武器スキル・兵種スキルの効果
@@ -1079,7 +1083,7 @@
     const ike = !!(u.char && u.char.ike);
     const parts = names.filter(Boolean).map((n) => `<b>${UI.esc(n)}</b>:${UI.esc(arcSkillDesc(n, ike))}`);
     const wss = u.weapon ? DB.weaponSkillsOf(u.weapon).map((n) => UI.skillInfo(n)).filter(Boolean) : [];
-    const cs = UI.skillInfo(DB.classSkillOf(u.className));
+    const cs = UI.skillInfo(DB.classSkillOf(u.className, u));
     for (const ws of wss) parts.push(`<span class="ws-desc">武器:<b>${UI.esc(ws.name)}</b>:${UI.esc(arcSkillDesc(ws.name, ike))}</span>`);
     if (cs) parts.push(`<span class="ws-desc cs-desc">兵種:<b>${UI.esc(cs.name)}</b>:${UI.esc(cs.description)}</span>`);
     return `<p class="pt-sdesc">${parts.join("<br>") || "スキルはありません"}</p>`;
@@ -1088,9 +1092,9 @@
   function ptOnlySkillHtml(u) {
     if (arcMatch || tourMatch || koMatch || battleOpts.skillPick) return "";
     const wss = u.weapon ? DB.weaponSkillsOf(u.weapon) : [];
-    const cs = DB.classSkillOf(u.className);
+    const cs = DB.classSkillOf(u.className, u);
     if (!wss.length && !cs) return "";
-    const chips = wss.map((n) => UI.skillChip(n, true)).join("") + UI.classSkillChip(u.className);
+    const chips = wss.map((n) => UI.skillChip(n, true)).join("") + UI.classSkillChip(u.className, u);
     return `<div class="skill-pick carry pt-only${ptInfoOpen[u.side] ? " info-open" : ""}"><span class="sp-k">スキル</span>${chips}${ptInfoBtn(u.side)}${ptInfoBox(u, [])}</div>`;
   }
 
@@ -1100,7 +1104,7 @@
     if (c.laguz) c.laguz.transformed = prep[side].view === "transformed";
     // v1.9.2:エリート・手加減のスイッチが ON なら、戦闘予測も発動したあと(エリートはクラスチェンジ後・手加減はHP+5)で出す(ガトー指示)
     //   (技・速さ+5 は手加減を持っていればいつも予測に入っている)。戦闘そのものは変わらない
-    if (prep[side] && prep[side].boost) {
+    if (prep[side] && boostOn(side)) {
       const names = boostSkillsOf(u);
       if (names.includes("エリート") && !c.elited) B.promote(c);
       if (names.includes("手加減") && !c.mercyHp && C.mercy.stats.includes("hp")) { c.maxHp += C.mercy.amount; c.hp += C.mercy.amount; }
@@ -1143,9 +1147,11 @@
     }
     return c;
   }
+  // v1.9.6:スイッチは最初から ON(ガトー指示)。OFF にしたときだけ prep[side].boost === false
+  const boostOn = (side) => !!prep[side] && prep[side].boost !== false;
   function boostToggle(side, names) {
     if (!names.length) return "";
-    const on = !!prep[side].boost;
+    const on = boostOn(side);
     const label = names.length > 1 ? "発動後" : names[0] === "エリート" ? "エリート後" : "手加減後";
     return `<label class="form-switch boost-switch" title="『${names.join("』『")}』で上がったあとの能力値と戦闘予測を見る">
       <span class="fs-l">いま</span><input type="checkbox" class="boost-check" data-side="${side}" ${on ? "checked" : ""} aria-label="${label}の能力値を表示">
@@ -1174,7 +1180,7 @@
       }).join("");
       const view = char.race === "ラグズ" ? prep[side].view : "transformed";
       const boosts = boostSkillsOf(me);
-      const shown = boosts.length && prep[side].boost ? boostedChar(char, boosts) : char;
+      const shown = boosts.length && boostOn(side) ? boostedChar(char, boosts) : char;
       $(`#pt-name-${side}`).textContent = char.name; // v1.6.6:縦向きのタブに名前
       $(`.prep-side[data-side="${side}"]`).innerHTML = `
         <div class="panel">
@@ -1299,13 +1305,13 @@
   // v1.7.0:3on3の相手のスキルは、発動するまで「？？？」(hideSkill)
   const hiddenSkillChip = '<span class="skill-chip tt-hidden" title="発動するか、一度戦うと分かります">？？？</span>';
   function skillCells(u) {
-    return (u.hideSkill ? hiddenSkillChip : UI.skillChip(u.skill, false)) + (u.extraSkills || []).map((n) => UI.skillChip(n, false)).join("") + DB.weaponSkillsOf(u.weapon).map((n) => UI.skillChip(n, true)).join("") + UI.classSkillChip(u.className);
+    return (u.hideSkill ? hiddenSkillChip : UI.skillChip(u.skill, false)) + (u.extraSkills || []).map((n) => UI.skillChip(n, false)).join("") + DB.weaponSkillsOf(u.weapon).map((n) => UI.skillChip(n, true)).join("") + UI.classSkillChip(u.className, u);
   }
   // v1.4.5:スキルの説明(抽選のスキル・武器スキル・俊足などの兵種スキル)
   function skillDescHtml(u) {
     const s = u.hideSkill ? null : UI.skillInfo(u.skill);
     const wss = DB.weaponSkillsOf(u.weapon).map((n) => UI.skillInfo(n)).filter(Boolean); // v1.8.6:武器スキルが2つの武器も
-    const cs = UI.skillInfo(DB.classSkillOf(u.className));
+    const cs = UI.skillInfo(DB.classSkillOf(u.className, u));
     const parts = [];
     const ike = !!(u.char && u.char.ike);
     if (s) parts.push((u.extraSkills && u.extraSkills.length ? `${UI.esc(s.name)}:` : "") + UI.esc(arcSkillDesc(s.name, ike)));
@@ -2112,6 +2118,10 @@
       R.skill = B.drawSkill(R, battleRng);
       // v1.9.5:「スキル2つ」がONなら、抽選でも1人2つ(2つ目は1つ目と違うスキル)
       if (two) { L.extraSkills = [drawSecond(L)]; R.extraSkills = [drawSecond(R)]; }
+    }
+    // v1.9.6:『手加減』はバトル準備のスイッチで ON/OFF。OFF なら、この戦いでは手加減が働かない
+    for (const [u, side] of [[L, "left"], [R, "right"]]) {
+      if (prep[side] && prep[side].boost === false && boostSkillsOf(u).includes("手加減")) u.mercyDisabled = true;
     }
     $("#btn-start").disabled = true;
     $$(".btn-rematch").forEach((b) => (b.disabled = true));
@@ -3932,8 +3942,8 @@
     const w = UI.charWeapon(c, wid);
     const skills = list.length ? list.map((n) => `<p class="scout-skill">${UI.skillChip(n, false)}<span>${UI.esc(arcSkillDesc(n, false))}</span></p>`).join("") : `<p class="muted">${mine ? "まだ選んでいない" : "スキルなし"}</p>`;
     const ws = w ? DB.weaponSkillsOf(w).map((n) => `<p class="scout-skill">${UI.skillChip(n, true)}<span>${UI.esc(arcSkillDesc(n, false))}</span></p>`).join("") : "";
-    const cs = DB.classSkillOf(c.className);
-    const csHtml = cs ? `<p class="scout-skill">${UI.classSkillChip(c.className)}<span>${UI.esc((UI.skillInfo(cs) || {}).description || "")}</span></p>` : "";
+    const cs = DB.classSkillOf(c.className, c);
+    const csHtml = cs ? `<p class="scout-skill">${UI.classSkillChip(c.className, c)}<span>${UI.esc((UI.skillInfo(cs) || {}).description || "")}</span></p>` : "";
     const swap = me ? `<button type="button" class="scout-swap${mine ? " on" : ""}" id="btn-scout-swap" aria-pressed="${mine ? "true" : "false"}"><span class="${mine ? "" : "now"}">敵</span><i>⇄</i><span class="${mine ? "now" : ""}">自分</span></button>` : "";
     const weapons = mine ? `<div class="scout-weapons">${me.weapons.map((id) => { const x = UI.charWeapon(me, id); return x ? UI.weaponCard(x) : ""; }).join("")}</div>` : w ? UI.weaponCard(w) : "";
     const skillBtn = `<button type="button" class="btn scout-skill-btn" id="btn-scout-skills" aria-expanded="${arcScoutSkills ? "true" : "false"}">${arcScoutSkills ? "スキルを閉じる" : "スキルを見る"}</button>`;
@@ -5792,14 +5802,36 @@
       goto("prep");
       return;
     }
-    if (loadArc()) { // 途中のアーケードがあるときは、その続きから(今までと同じ)
-      goto("arcade");
-      return;
-    }
+    // v1.9.6:途中のアーケードがあるときは、終わらせてから、このキャラで始めるかを聞く(前は途中のアーケードに進むだけで、選んだキャラで始められなかった)
+    //   終わっている(結果を見るだけの)アーケードは、聞かずに片付けて始める
+    const st = loadArc();
+    if (st && !st.done) { arcEndAsk(st, c); return; }
+    if (st) clearArc();
+    arcStartFromList(c);
+  }
+  function arcStartFromList(c) {
     asetup.mode = "normal";
     asetup.pick = c.id;
     goto("asetup");
   }
+  const arcEndBox = $("#arc-end-warn");
+  let arcEndChar = null;
+  function arcEndAsk(st, c) {
+    arcEndChar = c;
+    const who = A_.isIke(st) ? "アイクモード" : A_.isTeam(st) ? "チーム戦(3on3)" : `${(arcSaved(st) || {}).name || ""}の1対1`;
+    $("#arc-end-text").innerHTML = `${UI.esc(who)}のアーケード(${UI.esc(A_.stageName(st.stage, st))})が途中です。<br>終わらせて、${UI.esc(c.name)}で新しくアーケードを始めますか?`;
+    arcEndBox.hidden = false;
+  }
+  arcEndBox.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-arcend]");
+    if (!b && e.target !== arcEndBox) return;
+    const act = b ? b.dataset.arcend : "cancel";
+    arcEndBox.hidden = true;
+    const c = arcEndChar;
+    arcEndChar = null;
+    if (act === "end" && c) { clearArc(); arcStartFromList(c); }
+    else if (act === "resume") goto("arcade");
+  });
 
   goto("title");
 })(window);
