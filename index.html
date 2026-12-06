@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=1.9.7">
+<link rel="stylesheet" href="css/style.css?v=1.9.8">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.7">
-<link rel="stylesheet" href="css/portrait.css?v=1.9.7">
+<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.8">
+<link rel="stylesheet" href="css/portrait.css?v=1.9.8">
 </head>
 <body>
 
@@ -46,7 +46,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v1.9.7</p>
+          <p class="version">v1.9.8</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -193,6 +193,8 @@
               <!-- v1.8.0:戦闘アニメ(ドット絵のキャラが動いて戦う。バトル画面の「戦闘アニメ」ボタンでも切りかえられる) -->
               <label class="fx-toggle" title="ドット絵のキャラが動いて戦う(どのモードでも。バトル画面のボタンでも切りかえられる)"><input type="checkbox" id="opt-anim"><span class="fx-switch" aria-hidden="true"></span><span>戦闘アニメ</span></label>
             </div>
+            <!-- v1.9.8:戦闘アニメの背景(場所・時間帯・天候)。バトル画面の「背景」ボタン・3on3の「その他の設定」からも同じ設定を開ける -->
+            <div class="bo-row"><button type="button" class="btn btn-small bg-open" data-bgopen title="戦闘アニメの背景(場所・時間帯・天候)">背景:闘技場・昼</button></div>
             <button type="button" class="btn pt-sheet-close" id="btn-pt-close">閉じる</button>
           </div>
         </div>
@@ -481,6 +483,8 @@
             <button type="button" class="bo-btn" data-v="3">3on3</button><button type="button" class="bo-btn" data-v="4">4on4</button></div></div>
           <div class="ts-row"><span class="ts-k" title="対戦中の武器の変更">武器変更</span><div class="ts-v bo-row" id="tt-wchange" title="対戦中、選ぶ画面で出すキャラ(ベオク)の武器を変えられる">
             <button type="button" class="bo-btn" data-v="off">OFF</button><button type="button" class="bo-btn" data-v="on">ON</button></div></div>
+          <!-- v1.9.8:戦闘アニメの背景 -->
+          <div class="ts-row"><span class="ts-k">背景</span><div class="ts-v bo-row"><button type="button" class="btn btn-small bg-open" data-bgopen title="戦闘アニメの背景(場所・時間帯・天候)">背景:闘技場・昼</button></div></div>
           </details>
           <!-- スマホでは、ルールの説明は「▼」ボタンで開く(アーケードと同じ) -->
           <button type="button" class="as-more" id="tt-more" aria-expanded="false" aria-controls="tt-explain"><span>ルールの説明</span><i aria-hidden="true">▼</i></button>
@@ -540,6 +544,8 @@
         <button type="button" class="btn btn-small" id="btn-skip">結果まで飛ばす</button>
         <!-- v1.8.0:戦闘アニメのON/OFF(対戦の途中でも切りかえられる) -->
         <button type="button" class="btn btn-small btn-anim" id="btn-anim">戦闘アニメ:OFF</button>
+        <!-- v1.9.8:戦闘アニメの背景(どのモードでも。対戦の途中でも変えられる) -->
+        <button type="button" class="btn btn-small" id="btn-bg" data-bgopen="short" title="戦闘アニメの背景(場所・時間帯・天候)">背景</button>
       </div>
       <ol id="battle-log" class="battle-log"></ol>
       <div id="battle-result" class="battle-result" hidden>
@@ -624,6 +630,18 @@
   </div>
 
   <!-- v1.9.6:キャラ一覧から「このキャラでアーケード」を押したとき、途中のアーケードがあれば、終わらせるかを聞く -->
+  <!-- v1.9.8:背景の設定(戦闘アニメの背景。場所・時間帯・天候。ランダムは対戦ごとに決める) -->
+  <div id="bg-panel" class="overlay bg-panel" hidden>
+    <div class="warn-box bg-box" role="dialog" aria-label="背景の設定">
+      <p class="warn-title">背景の設定</p>
+      <canvas id="bg-preview" class="bg-preview" width="256" height="120" aria-hidden="true"></canvas>
+      <p class="bg-note" id="bg-note"></p>
+      <div class="bg-row"><span class="bg-k">場所</span><div class="bo-row bg-v" data-bgk="stage"></div></div>
+      <div class="bg-row"><span class="bg-k">時間帯</span><div class="bo-row bg-v" data-bgk="time"></div></div>
+      <div class="bg-row"><span class="bg-k">天候</span><div class="bo-row bg-v" data-bgk="weather"></div></div>
+      <div class="warn-buttons"><button type="button" class="btn btn-main" id="btn-bg-close">決定</button></div>
+    </div>
+  </div>
   <div id="arc-end-warn" class="overlay export-warn" hidden>
     <div class="warn-box" role="dialog" aria-label="途中のアーケードの確認">
       <p class="warn-title">途中のアーケードがあります</p>
@@ -706,23 +724,23 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=1.9.7"></script>
-  <script src="js/config.js?v=1.9.7"></script>
-  <script src="js/rng.js?v=1.9.7"></script>
-  <script src="js/gamedb.js?v=1.9.7"></script>
-  <script src="js/generator.js?v=1.9.7"></script>
-  <script src="js/randomchar.js?v=1.9.7"></script>
-  <script src="js/battle.js?v=1.9.7"></script>
-  <script src="js/tournament.js?v=1.9.7"></script>
-  <script src="js/arcade.js?v=1.9.7"></script>
-  <script src="js/teambattle.js?v=1.9.7"></script>
-  <script src="js/knockout.js?v=1.9.7"></script>
-  <script src="js/storage.js?v=1.9.7"></script>
-  <script src="js/ui.js?v=1.9.7"></script>
-  <script src="js/updates.js?v=1.9.7"></script>
+  <script src="js/gamedata.js?v=1.9.8"></script>
+  <script src="js/config.js?v=1.9.8"></script>
+  <script src="js/rng.js?v=1.9.8"></script>
+  <script src="js/gamedb.js?v=1.9.8"></script>
+  <script src="js/generator.js?v=1.9.8"></script>
+  <script src="js/randomchar.js?v=1.9.8"></script>
+  <script src="js/battle.js?v=1.9.8"></script>
+  <script src="js/tournament.js?v=1.9.8"></script>
+  <script src="js/arcade.js?v=1.9.8"></script>
+  <script src="js/teambattle.js?v=1.9.8"></script>
+  <script src="js/knockout.js?v=1.9.8"></script>
+  <script src="js/storage.js?v=1.9.8"></script>
+  <script src="js/ui.js?v=1.9.8"></script>
+  <script src="js/updates.js?v=1.9.8"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=1.9.7"></script>
-  <script src="js/battleanim.js?v=1.9.7"></script>
-  <script src="js/main.js?v=1.9.7"></script>
+  <script src="js/battleanim_sprites.js?v=1.9.8"></script>
+  <script src="js/battleanim.js?v=1.9.8"></script>
+  <script src="js/main.js?v=1.9.8"></script>
 </body>
 </html>
