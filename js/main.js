@@ -2082,6 +2082,54 @@
   });
   animSaveRender();
 
+  // ================= v1.9.8:戦闘アニメの背景 =================
+  // 場所(闘技場・村・草原・砂浜・渓谷・砂漠・玉座の間)・時間帯(昼・夕方・夜)・天候(なし・曇り・雨・雷雨・雪・霧・砂嵐・花吹雪・落ち葉)。
+  // それぞれ「ランダム」も選べる(対戦を始めるたびに決める。3on3は1試合の間は同じ)。最初は 闘技場・昼・なし(今までの背景)。
+  // どのモードでも使う。1対1の「⚙対戦の設定」・3on3の「その他の設定」・バトル画面の「背景」ボタンから同じ設定を開く
+  const BG_KEY = "arenaBattle.battleBg";
+  const bgPref = { stage: "arena", time: "day", weather: "none" };
+  try { Object.assign(bgPref, JSON.parse(global.localStorage.getItem(BG_KEY) || "{}")); } catch (e) { /* 初期値のまま */ }
+  let bgNow = null; // いま使っている背景(ランダムを決めたあと)
+  const bgLabels = () => (BA && BA.SCENE_LABELS) || { stage: {}, time: {}, weather: {} };
+  const bgOptions = (k) => ["random", ...Object.keys(bgLabels()[k] || {})];
+  const bgName = (k, v) => (v === "random" ? "ランダム" : (bgLabels()[k] || {})[v] || v);
+  const bgIndoor = () => !!(BA && BA.INDOOR && BA.INDOOR.includes(bgPref.stage)); // 屋内(玉座の間):天候は出ない
+  function bgSave() { try { global.localStorage.setItem(BG_KEY, JSON.stringify(bgPref)); } catch (e) { /* 保存できなくても動く */ } }
+  // 設定ボタンの文字(例「背景:草原・夕方・雨」。天候なしは書かない)
+  function bgRenderButtons() {
+    const txt = `背景:${bgName("stage", bgPref.stage)}・${bgName("time", bgPref.time)}${bgPref.weather === "none" || bgIndoor() ? "" : "・" + bgName("weather", bgPref.weather)}`;
+    $$("[data-bgopen]").forEach((b) => { if (b.dataset.bgopen !== "short") b.textContent = txt; else b.title = txt; });
+  }
+  // ランダムを決めてアニメに渡す(対戦を始めるとき・設定を変えたとき)
+  function bgRoll() {
+    if (!BA || !BA.setScene) return;
+    bgNow = BA.resolveScene(bgPref, Math.random);
+    BA.setScene(bgNow);
+  }
+  function bgPanelRender() {
+    for (const row of $$("#bg-panel [data-bgk]")) {
+      const k = row.dataset.bgk;
+      const off = k === "weather" && bgIndoor(); // 屋内は天候を選べない
+      row.innerHTML = bgOptions(k).map((v) => `<button type="button" class="bo-btn${bgPref[k] === v ? " on" : ""}" data-v="${v}" aria-pressed="${bgPref[k] === v}"${off ? " disabled" : ""}>${UI.esc(bgName(k, v))}</button>`).join("");
+    }
+    const rnd = ["stage", "time", "weather"].some((k) => bgPref[k] === "random");
+    $("#bg-note").textContent = (animPref ? "" : "戦闘アニメがONのときの背景です(いまはOFF)。") + (bgIndoor() ? "玉座の間は屋内なので天候はありません(時間帯は窓の光で変わります)。" : "") + (rnd ? "ランダムは対戦を始めるたびに決まります(見本は一例)。" : "");
+    const cv = $("#bg-preview");
+    if (BA && BA.previewScene && cv) BA.previewScene(bgNow || BA.resolveScene(bgPref, Math.random), cv);
+  }
+  function bgOpen() { if (!bgNow) bgRoll(); bgPanelRender(); $("#bg-panel").hidden = false; }
+  $$("[data-bgopen]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); bgOpen(); }));
+  $("#bg-panel").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget || e.target.id === "btn-bg-close") { $("#bg-panel").hidden = true; return; }
+    const b = e.target.closest(".bo-btn");
+    if (!b) return;
+    const k = b.closest("[data-bgk]").dataset.bgk;
+    bgPref[k] = b.dataset.v;
+    bgSave(); bgRoll(); bgRenderButtons(); bgPanelRender(); // 対戦の途中でも、すぐに背景が変わる
+  });
+  bgRenderButtons();
+  bgRoll();
+
   async function startBattle(opts = {}) {
     const { L, R } = prepUnits();
     // v1.5.0:スキル選択ON(闘技場)・トーナメントの持ち越しは、決まったスキルで戦う
@@ -2136,6 +2184,7 @@
       first = await roulette(L, R, first, false, !fx, fx ? spinSides : [], (slots, units) => arcChooseFirst(L, R, slots, units, fx));
     } else if (fx) await roulette(L, R, first, keepSkills || !!fixed, noSkills, null);
     goto("battle");
+    bgRoll(); // v1.9.8:背景のランダムは対戦ごとに決める
     if (arc) arcMatch = arcNow;
     const token = battle.token;
     battle.L = L;
@@ -5478,6 +5527,7 @@
     st.seenWeapon = { left: [], right: [] };
     tourMatch = null; arcMatch = null;
     goto("battle");
+    bgRoll(); // v1.9.8:背景のランダムは3on3の1試合ごとに決める
     battle.team = st; battle.ttCfg = cfg; battle.tour = null; battle.arc = null; battle.owner = {}; battle.skip = false; battle.ttHeal = null;
     arcStatsSync(); // v1.8.2
     ttView = "left";

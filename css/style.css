@@ -2844,3 +2844,24 @@ body:has(#screen-title.active) .topbar { background: none; }
 .ail-table td.l, .ail-table th.l { white-space: normal; }
 .ail-table td:not(.ail-name) { min-width: 8em; }
 .ail-table td.l.ail-name { white-space: nowrap; }
+
+/* v1.9.8:背景の設定(戦闘アニメの背景。場所・時間帯・天候) */
+.overlay.bg-panel { z-index: 170; padding: 12px; overflow-y: auto; }
+.bg-box { max-width: 560px; width: calc(100% - 24px); padding: 16px 18px; text-align: left; }
+.bg-box .warn-title { text-align: center; }
+.bg-preview { display: block; width: 100%; max-width: 512px; margin: 0 auto 6px; aspect-ratio: 256 / 120; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 6px; background: #000; }
+.bg-note { margin: 0 0 8px; min-height: 1em; color: var(--muted); font-size: .78rem; text-align: center; }
+.bg-row { display: grid; grid-template-columns: 4em 1fr; align-items: start; gap: 8px; margin-bottom: 8px; }
+.bg-k { color: var(--gold); font-size: .88rem; letter-spacing: .1em; padding-top: 5px; }
+.bg-v.bo-row { justify-content: flex-start; gap: 5px; }
+.bg-v .bo-btn { flex: 0 0 auto; min-width: 4.2em; padding: 5px 8px; }
+.bg-box .warn-buttons { margin-top: 4px; }
+.bg-open { white-space: nowrap; }
+@media (max-width: 600px) {
+  .bg-box { padding: 12px 10px; }
+  .bg-row { grid-template-columns: 3.6em 1fr; gap: 6px; margin-bottom: 6px; }
+  .bg-k { white-space: nowrap; letter-spacing: 0; }
+  .bg-k { font-size: .8rem; }
+  .bg-v .bo-btn { min-width: 3.6em; padding: 3px 6px; font-size: .75rem; }
+}
+.bg-row .bo-btn:disabled { opacity: .35; cursor: default; }
