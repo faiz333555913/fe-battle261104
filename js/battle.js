@@ -761,11 +761,31 @@
         push({ type: "self", actor: att.side, target: att.side, damage: dealt, text: `${att.name}の${att.weapon.name}が暴発!自分に${dealt}ダメージ` });
         return;
       }
+      // 当たったときの麻痺(衝撃・トロン・〇〇の大剣)。女神の加護で0ダメージでも当たれば判定する
+      const paralyzeRoll = (shock) => {
+        // v1.6.4:『衝撃』の追加効果。当たったとき、幸運÷2の確率で相手を麻痺させる(次のラウンドの終わりまで、スキルが働かない)
+        // v1.9.3:幸運÷2 → 幸運の確率(ガトー指示)
+        if (shock && def.hp > 0 && !def.paralysis && rng.percent(curStats(att, def).lck) && !earthWard(def, att)) {
+          def.paralysis = { turns: C.paralysis.turns, round };
+          def.rageSet = {}; def.rageOn = false;
+          push({ type: "paralyze", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は麻痺した!スキルが働かない` });
+        }
+        // v1.9.6:トロン・〇〇の大剣。当たったとき、技の確率で相手を麻痺させる(衝撃の麻痺と同じ。ダメージ0でも当たれば)
+        if (att.weapon.paralyzeOnHit && def.hp > 0 && !def.paralysis && rng.percent(curStats(att, def).skl) && !earthWard(def, att)) {
+          def.paralysis = { turns: C.paralysis.turns, round };
+          def.rageSet = {}; def.rageOn = false;
+          push({ type: "paralyze", actor: att.side, target: def.side, byWeapon: att.weapon.name, forecast: fc(), text: `${att.weapon.name}の効果!${def.name}は麻痺した!スキルが働かない` });
+        }
+      };
       // 『女神の加護』(v1.3.4):ダメージを受けない(最初の1回だけ発動の演出を出す)
+      // v1.9.8:女神の加護の相手にも『衝撃』は発動し、衝撃・トロン・大剣の麻痺が入る(前はここで終わり、麻痺させられなかった)
       if (goddessGuards(def, att)) {
+        const gShock = hasSkill(att, def, "衝撃") && sklRoll(att, def, "衝撃");
+        if (gShock) skillUp(att, "衝撃", "速さを乗せた一撃");
         if (!def.goddessShown) { def.goddessShown = true; skillUp(def, goddessName(def, att), "ダメージを無効にした", { guardFor: att.side }); }
         const result = `${def.name}にダメージを与えられない!`;
         push({ type: "hit", actor: att.side, target: def.side, damage: 0, dealt: 0, crit: false, guarded: true, lead, result, fx, n: opts.n, text: `${lead}${result}` });
+        paralyzeRoll(gShock);
         return;
       }
       // v1.4.3:『護り手』を持つ相手には瞬殺が効かない
@@ -894,19 +914,7 @@
         skillUp(att, "狙撃", "相手を眠らせた");
         push({ type: "sleep", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は眠ってしまった!` });
       }
-      // v1.6.4:『衝撃』の追加効果。当たったとき、幸運÷2の確率で相手を麻痺させる(次のラウンドの終わりまで、スキルが働かない)
-      // v1.9.3:幸運÷2 → 幸運の確率(ガトー指示)
-      if (shock && def.hp > 0 && !def.paralysis && rng.percent(curStats(att, def).lck) && !earthWard(def, att)) {
-        def.paralysis = { turns: C.paralysis.turns, round };
-        def.rageSet = {}; def.rageOn = false;
-        push({ type: "paralyze", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は麻痺した!スキルが働かない` });
-      }
-      // v1.9.6:トロン・〇〇の大剣。当たったとき、技の確率で相手を麻痺させる(衝撃の麻痺と同じ。ダメージ0でも当たれば)
-      if (att.weapon.paralyzeOnHit && def.hp > 0 && !def.paralysis && rng.percent(curStats(att, def).skl) && !earthWard(def, att)) {
-        def.paralysis = { turns: C.paralysis.turns, round };
-        def.rageSet = {}; def.rageOn = false;
-        push({ type: "paralyze", actor: att.side, target: def.side, byWeapon: att.weapon.name, forecast: fc(), text: `${att.weapon.name}の効果!${def.name}は麻痺した!スキルが働かない` });
-      }
+      paralyzeRoll(shock);
       // 『武器破壊』(v1.3.4):技÷2の確率。ラグズの武器は対象外
       if (def.hp > 0 && !def.broken && def.weapon.category !== "laguz" && hasSkill(att, def, "武器破壊") && rateRoll(att, Math.floor(curStats(att, def).skl / C.weaponBreak.chanceDiv))) {
         const name = def.weapon.name;

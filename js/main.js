@@ -1769,7 +1769,36 @@
     if (box) box.checked = animPref;
     const btn = $("#btn-anim");
     if (btn) { btn.textContent = animPref ? "戦闘アニメ:ON" : "戦闘アニメ:OFF"; btn.classList.toggle("on", animPref); }
+    hudRender();
   }
+  // v1.9.9:戦闘アニメの情報ウィンドウ(下のパネル)を閉じる/開く。閉じると、パネルに隠れていた背景(地面・天候)が見える。
+  //   バトル画面の「情報:表示/閉じる」ボタンで切りかえ。戦闘アニメがONのときだけボタンを出す。設定は保存(次の対戦もそのまま)
+  const HUD_KEY = "arenaBattle.animHud";
+  let hudPref = true;
+  try { hudPref = global.localStorage.getItem(HUD_KEY) !== "0"; } catch (e) { /* 初期値のまま(表示) */ }
+  function hudRender() {
+    if (BA && BA.setHud) BA.setHud(hudPref);
+    const b = $("#btn-hud");
+    if (b) { b.textContent = hudPref ? "情報:表示" : "情報:閉じる"; b.setAttribute("aria-pressed", hudPref ? "false" : "true"); b.hidden = !BA || !animPref; }
+    // スマホ縦は下のボタンの列に入りきらないので、アニメの右上(絵の外の黒いところ)に小さいボタン(▼情報=押すと閉じる/▲情報=押すと開く)
+    $$(".ba-hud-tab").forEach((t) => { t.textContent = hudPref ? "▼情報" : "▲情報"; t.setAttribute("aria-pressed", hudPref ? "false" : "true"); });
+  }
+  function hudToggle() {
+    hudPref = !hudPref;
+    try { global.localStorage.setItem(HUD_KEY, hudPref ? "1" : "0"); } catch (e) { /* 保存できなくても動く */ }
+    hudRender();
+  }
+  $("#btn-hud") && $("#btn-hud").addEventListener("click", hudToggle);
+  function hudTab(arena) {
+    const wrap = $(".ba-wrap", arena);
+    if (!wrap || $(".ba-hud-tab", wrap)) return hudRender();
+    const t = document.createElement("button");
+    t.type = "button"; t.className = "btn btn-small ba-hud-tab"; t.title = "戦闘アニメの情報ウィンドウ(名前・HPなど)を閉じる/開く";
+    t.addEventListener("click", (e) => { e.stopPropagation(); hudToggle(); });
+    wrap.appendChild(t);
+    hudRender();
+  }
+
   // 画面に出ているキャラ枠から、アニメの2人を作る(HP・威力・命中・必殺は画面の数字のまま)
   function animDesc(side) {
     const u = side === "left" ? battle.L : battle.R;
@@ -1826,6 +1855,7 @@
     BA.setSpeed(battle.speed);
     BA.setup(animDesc("left"), animDesc("right"));
     BA.mount(arena);
+    hudTab(arena); // v1.9.9
     anim.bonusPending = !battle.idx; // v1.8.3:戦う前(最初のラウンド)に補正を出す
     anim.shown = true;
     arena.classList.add("ba-on");

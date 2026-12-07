@@ -2865,3 +2865,6 @@ body:has(#screen-title.active) .topbar { background: none; }
   .bg-v .bo-btn { min-width: 3.6em; padding: 3px 6px; font-size: .75rem; }
 }
 .bg-row .bo-btn:disabled { opacity: .35; cursor: default; }
+
+/* v1.9.9:戦闘アニメの情報ウィンドウを閉じる/開くボタン。スマホ縦はアニメの右上の小さいボタン(css/portrait.css) */
+.arena .ba-hud-tab { display: none; }

@@ -410,3 +410,9 @@
   .prep-side .stat-grid:has(.boost-up) .stat:not(.stat-element) { grid-template-columns: 3em minmax(0, 1fr) 3.3em; gap: 4px; }
   .prep-side .stat-grid:has(.boost-up) .stat-v { white-space: nowrap; }
 }
+
+/* v1.9.9:縦向きは、下のボタンの列に入りきらないので、情報ウィンドウの開閉はアニメの右上(絵の外の黒いところ)の小さいボタンで */
+@media (orientation: portrait) and (max-width: 600px) {
+  body:has(#screen-battle.active) .battle-controls .btn-hud { display: none; }
+  .arena .ba-hud-tab { display: block; position: absolute; top: 4px; right: 4px; z-index: 20; font-size: 10px; padding: 2px 8px; min-height: 0; line-height: 1.6; opacity: .85; }
+}

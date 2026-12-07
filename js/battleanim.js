@@ -35,10 +35,15 @@ function rng(seed) { return () => (seed = (seed * 1103515245 + 12345) & 0x7fffff
 /* ===== 背景（闘技場） ===== */
 // v1.9.8案:昼(day)・夕方(evening)・夜(night)の3つ。形は昼と同じで、色と空・明かりだけ変える。setTime(mode) で切りかえ
 const bg = document.createElement('canvas');
-bg.width = W * S; bg.height = 120 * S;
+bg.width = W * S; bg.height = H * S;   // v1.9.9:情報ウィンドウ(下の58ドット)に隠れるところまで背景を描く(窓を閉じると見える)
+let hudOff = false;   // v1.9.9:情報ウィンドウを閉じている
+const VH = () => (hudOff ? H : 120);   // 背景が見えている高さ
+const OY = (p) => (hudOff ? [0, p] : [0]);   // 上から降る粒:窓を閉じているときは、1周ぶん下にもう1つ描いて画面の下まで降らせる
+// 窓の下(120より下)だけに描く(見えている部分は変えない)
+const lowR = (r) => (x, y, w, h, c) => { if (y < 120) { h -= 120 - y; y = 120; } if (h > 0) r(x, y, w, h, c); };
 let timeOfDay = 'day';
 let weather = 'none';   // 時間帯と組み合わせられる天気。WEATHERS の名前
-const WEATHERS = ['none', 'cloudy', 'rain', 'storm', 'snow', 'fog', 'sandstorm', 'sakura', 'leaves'];
+const WEATHERS = ['none', 'cloudy', 'rain', 'storm', 'snow', 'fog', 'sandstorm', 'sakura', 'leaves', 'fire'];   // fire:炎上(サンプル)
 // 空と全体の色を変える天気(花吹雪・落ち葉は空を変えない=太陽・月・星もそのまま)
 const WXDEF = {
   cloudy:    { tint: '#707884', k: 0.22, sky: ['#5c6472', '#68707e', '#747c8a', '#828a96', '#9098a4'], clouds: true },   // 曇り
@@ -47,10 +52,12 @@ const WXDEF = {
   snow:      { tint: '#d8e0ec', k: 0.18, sky: ['#7c8698', '#8a94a6', '#98a2b4', '#a8b0c0', '#b8c0ce'], clouds: true },   // 雪
   fog:       { tint: '#c8ccd4', k: 0.20, sky: ['#9ca2ac', '#a8aeb6', '#b4b8c0', '#c0c4ca', '#cacdd2'] },                 // 霧
   sandstorm: { tint: '#b08850', k: 0.32, sky: ['#7c5e38', '#8e6e42', '#a07e4c', '#b28e58', '#c09c64'] },                 // 砂嵐
+  fire:      { tint: '#a83a1c', k: 0.30, sky: ['#2a0e10', '#4a1612', '#7a2416', '#b0401a', '#e06a24'] },                 // 炎上(サンプル):赤黒い空・煙・火の粉
 };
 let FLAGCOL = null;
 let stage = 'arena';   // 戦う場所:arena(闘技場)・village(村。訪ねられる民家がある)
-const STAGES = ['arena', 'village', 'plains', 'beach', 'canyon', 'desert', 'throne'];   // desert:砂漠   // throne:城の玉座の間(屋内なので天候なし)
+const STAGES = ['arena', 'outside', 'village', 'plains', 'beach', 'canyon', 'desert', 'throne', 'building', 'ruin'];   // outside:闘技場（OP）=闘技場の外(タイトル画面の背景の場所)
+//   // ruin:？？？(台風のあと、鉄骨むき出しで倒壊。サンプル)   // building:？？？(写真の建物のトレス。サンプル)   // desert:砂漠   // throne:城の玉座の間(屋内なので天候なし)
 const INDOOR = ['throne'];   // 屋内の場所:天候は出さない(時間帯は窓の光の色で変わる)   // canyon:赤茶色の地層の崖が並ぶ渓谷   // beach:海沿いの砂浜   // plains:奥に山が見える草原
 // 草原の草の株(ゆれる)・ホタル
 const PLAIN_TUFT = [];
@@ -65,6 +72,7 @@ const hex2 = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const mixC = (c, t, k) => { const a = hex2(c), b = hex2(t); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 // 昼の色を、時間帯の光の色へ寄せる(k:どれだけ寄せるか)
 const TOD = {
+  morning: { tint: '#ffe2c0', k: 0.10, sky: ['#4c6c9e', '#6c8aba', '#98b0d2', '#c8d0d8', '#f0dcbc'] },   // 朝(サンプル):淡い青から地平の淡い金
   day:     { tint: null, k: 0 },
   evening: { tint: '#c0603a', k: 0.28, sky: ['#2c2050', '#55306a', '#8c4466', '#c8604e', '#ec9450'] },
   night:   { tint: '#141c40', k: 0.58, sky: ['#04061a', '#080c26', '#0c1432', '#121c40', '#1a284e'] },
@@ -78,7 +86,7 @@ const STARS = [];
 // 時間帯は窓の外の色と、差しこむ光の色で変わる(昼=白っぽい金、夕方=だいだい、夜=青い月あかり+たいまつ)
 function drawThrone(b, r, glowAt) {
   const tm = timeOfDay, m = TOD[tm] || TOD.day;
-  const kk = tm === 'night' ? 0.62 : tm === 'evening' ? 0.24 : 0;
+  const kk = tm === 'night' ? 0.62 : tm === 'evening' ? 0.24 : tm === 'morning' ? 0.08 : 0;
   const Ti = (c) => { c = mixC(c, '#24242e', 0.14); return m.tint ? mixC(c, m.tint, kk) : c; };
   const fr = (v) => { v = Math.sin(v) * 43758.5453; return v - Math.floor(v); };
   // 奥の壁(石積み)
@@ -97,7 +105,7 @@ function drawThrone(b, r, glowAt) {
     for (let x = Math.max(0, a0); x < Math.min(W, a1); x++) { const d = (x - cx) / hw, h = Math.round(4 + 10 * (1 - Math.sqrt(Math.max(0, 1 - d * d)))); r(x, 0, 1, h, Ti('#26242c')); r(x, h, 1, 1, Ti('#6a6670')); r(x, h + 1, 1, 1, Ti('#3a3640')); }
   }
   // 窓の外の色
-  const out = tm === 'night' ? ['#0a1030', '#121a40', '#1c2850'] : tm === 'evening' ? ['#5a3068', '#c05a4a', '#f0a050'] : ['#8aa4c8', '#a8bed8', '#c8d6e4'];
+  const out = tm === 'night' ? ['#0a1030', '#121a40', '#1c2850'] : tm === 'evening' ? ['#5a3068', '#c05a4a', '#f0a050'] : tm === 'morning' ? ['#90aed4', '#cad2da', '#f2deba'] : ['#8aa4c8', '#a8bed8', '#c8d6e4'];
   // 両わきの細長い窓(先がとがったアーチ)
   const lancet = (x0, y0, w, h) => {
     for (let y = 0; y < h; y++) {
@@ -169,6 +177,18 @@ function drawThrone(b, r, glowAt) {
     r(0, y0, W, 1, Ti('#36343e'));
   }
   for (let col = -14; col <= 14; col++) { for (let y = 80; y < 120; y++) { const k = (y - VY) / (80 - VY), x = Math.round(VX + col * 22 * k); if (x >= 0 && x < W) r(x, y, 1, 1, Ti('#36343e')); } }
+  {   // v1.9.9:窓の下の床(同じ石だたみが手前へ続く)
+    const rows2 = [113, 121, 130, 140, 151, 163, 176, 190];
+    for (let j = 0; j < rows2.length - 1; j++) {
+      const i = 6 + j;
+      for (let y = Math.max(120, rows2[j]); y < Math.min(H, rows2[j + 1]); y++) {
+        const k = (y - VY) / (80 - VY);
+        for (let x = 0; x < W; x++) { const u = (x - VX) / k, col = Math.floor(u / 22); let c = fl[(col + i + 100) % 2 ? 1 : 2]; const n = fr(x * 2.7 + y * 9.1); if (n > 0.9) c = '#5a5862'; else if (n < 0.08) c = '#403e48'; r(x, y, 1, 1, Ti(c)); }
+      }
+      if (rows2[j] >= 120 && rows2[j] < H) r(0, rows2[j], W, 1, Ti('#36343e'));
+    }
+    for (let col = -8; col <= 8; col++) for (let y = 120; y < H; y++) { const k = (y - VY) / (80 - VY), x = Math.round(VX + col * 22 * k); if (x >= 0 && x < W) r(x, y, 1, 1, Ti('#36343e')); }
+  }
   r(0, 80, W, 1, Ti('#2a2832'));
   // 玉座の壇(3段)
   const steps = [[86, 76, 84, 4], [94, 72, 68, 4], [102, 68, 52, 4]];
@@ -189,14 +209,14 @@ function drawThrone(b, r, glowAt) {
   r(tx0 - 3, 54, 4, 2, Ti('#a8843a')); r(tx0 + tw - 1, 54, 4, 2, Ti('#a8843a')); r(tx0 - 2, 56, 2, 12, Ti('#6a5228')); r(tx0 + tw, 56, 2, 12, Ti('#6a5228'));
   // 赤いじゅうたん(壇をのぼって玉座の前まで、手前へ広がる)
   const cr = ['#6a1820', '#5a141c', '#b08a3a'];
-  for (let y = 68; y < 120; y++) {
+  for (let y = 68; y < H; y++) {   // v1.9.9:窓の下まで
     const half = y < 80 ? 8 : 8 + (y - 80) * 0.55, cx = 128;
     const xl = Math.round(cx - half), xr = Math.round(cx + half);
     for (let x = xl; x < xr; x++) { let c = (x - xl) < 2 || (xr - 1 - x) < 2 ? cr[2] : (x - xl) === 2 || (xr - 1 - x) === 2 ? cr[1] : cr[0]; if (fr(x * 4.1 + y * 3.3) > 0.9) c = mixC(c, '#000000', 0.2); r(x, y, 1, 1, Ti(c)); }
     if (y < 80 && (y === 72 || y === 76)) r(xl, y - 1, xr - xl, 1, Ti('#3a0c12'));
   }
   // 差しこむ光(ステンドグラスと両わきの窓から、左下へななめ)
-  const beamC = tm === 'night' ? '#6a88d8' : tm === 'evening' ? '#ffa050' : '#fff0c8';
+  const beamC = tm === 'night' ? '#6a88d8' : tm === 'evening' ? '#ffa050' : tm === 'morning' ? '#fff4dc' : '#fff0c8';
   const beamA = tm === 'night' ? 0.08 : tm === 'evening' ? 0.16 : 0.12;
   const beam = (x0, y0, w, len, sl) => { b.globalAlpha = beamA; for (let y = y0; y < y0 + len && y < 120; y++) { const t = (y - y0); r(Math.round(x0 - t * sl), y, Math.round(w + t * 0.25), 1, beamC); } b.globalAlpha = 1; };
   beam(112, gy + gh, 30, 66, 0.55); beam(45, 46, 8, 60, 0.4); beam(203, 46, 8, 60, 0.4);
@@ -211,6 +231,471 @@ function drawThrone(b, r, glowAt) {
   for (let i = 0; i < 6; i++) { b.globalAlpha = 0.16 - i * 0.025; r(0, i * 3, W, 3, '#08080e'); }
   b.globalAlpha = 1;
 }
+
+// ===== ？？？(サンプル):ガトーの写真の近代的なビルをトレス。建物の名前の文字は入れない。マークは実在の会社のマークではなくオリジナルの仮 =====
+// 写真(1200×630)の点 → 絵のドット:x = 26 + (px - 175) × 0.2、y = 3 + (py - 50) × 0.14
+const BLD_FIRE = [];   // 炎上のとき燃えている窓(x, 炎の根もとのy)
+function drawBuilding(b, r, glowAt, T, T0, sky, WX) {
+  const tm = timeOfDay, night = tm === 'night', fire = weather === 'fire', sn = weather === 'snow';
+  const sak = weather === 'sakura', lv = weather === 'leaves';
+  const fr = (v) => { v = Math.sin(v) * 43758.5453; return v - Math.floor(v); };
+  const skyAt = (y) => sky[Math.max(0, Math.min(sky.length - 1, Math.floor(y / 7)))];
+  // 空の下のほう(地平へ明るく)
+  const hz = mixC(sky[sky.length - 1], night ? '#1a2440' : '#ffffff', night ? 0.2 : 0.18);
+  r(0, 35, W, 47, hz); for (let i = 0; i < 6; i++) { b.globalAlpha = (i + 1) / 7; r(0, 29 + i, W, 1, hz); } b.globalAlpha = 1;
+  // 遠くの林(建物の向こう)
+  for (let x = 0; x < W; x++) { const h = Math.round(64 + Math.sin(x / 7) * 2 + Math.sin(x / 3.1) * 1.2 + (fr(x * 1.7) < 0.3 ? -1 : 0)); r(x, h, 1, 82 - h, T(sn ? (h % 2 ? '#c8d0dc' : '#9aa6b4') : '#3a523a')); r(x, h, 1, 1, T(sn ? '#eef2f8' : '#4a6a48')); }
+  // 右の倉庫(白っぽい波板)
+  r(214, 58, 42, 24, T('#c4c8cc')); for (let x = 215; x < W; x += 2) r(x, 60, 1, 22, T('#b2b6ba'));
+  r(214, 58, 42, 2, T(sn ? '#f4f6fa' : '#dde0e4')); r(214, 80, 42, 2, T('#8e9296'));
+  // ---- 建物:右の長い面(上の帯・マークの面・ガラスのカーテンウォール) ----
+  const glassAt = (x, y, u) => {
+    let c = mixC(skyAt(y - 4), '#ffffff', night ? 0 : 0.28);
+    const n = fr(Math.floor(x / 3) * 3.7 + Math.floor(y / 2) * 1.9 + u);
+    if (!night && n > 0.72) c = mixC(c, '#ffffff', 0.35);   // 雲の映りこみ
+    if (night) { c = '#1a2234'; if (fr(Math.floor(x / 4) * 7.1 + Math.floor(y / 4) * 3.3) > 0.72) c = '#ffd890'; }
+    if (x % 4 === 0 || y % 4 === 0) c = mixC(c, '#3a4a5c', 0.45);   // 窓わく
+    return c;
+  };
+  BLD_FIRE.length = 0;
+  for (let x = 60; x <= 198; x++) {
+    const u = (x - 60) / 138, top = 3 + u * 38.5, bot = 79.3 - u * 5.6;
+    for (let y = Math.ceil(top); y < bot; y++) {
+      const t = (y - top) / (bot - top);
+      let c;
+      if (t < 0.05) c = T(y === Math.ceil(top) ? (sn ? '#ffffff' : '#f0f2f4') : '#d4d8dc');
+      else if (u < 0.37 && t < 0.36) c = T((y % 2) ? '#8a8478' : '#7c766a');                 // マークの面(横じまの外壁)
+      else if (t < 0.31) c = glassAt(x, y, 1);                                                   // 上のガラス
+      else if (t < 0.36) c = T(t < 0.33 ? '#d8dcdf' : '#a8acb0');                                 // 上と下のあいだの帯
+      else if (t < 0.93) {
+        if (u < 0.27) {
+          const strip = (t > 0.40 && t < 0.50) || (t > 0.62 && t < 0.70);
+          c = strip ? glassAt(x, y, 2) : T(x % 6 === 0 || (y % 7 === 0) ? '#bdb4a0' : '#d2c9b4');   // ベージュの外壁と横長の窓
+        } else c = glassAt(x, y, 3);                                                              // 大きなガラス面
+      } else c = T('#c6beaa');
+      if (u > 0.04 && u < 0.52 && t > 0.86 && t < 0.89) c = T(t < 0.875 ? '#ececea' : '#8a8a88');   // 入口のひさし
+      if (u > 0.07 && u < 0.45 && t >= 0.89) c = night ? (x % 3 ? '#e8c878' : '#6a5a3a') : T(x % 3 ? '#4a5a6a' : '#c8d0d8');   // 入口のガラス
+      r(x, y, 1, 1, c);
+    }
+  }
+  // マーク(オリジナルの仮:赤い四角に白い輪と点)
+  r(64, 11, 10, 10, T('#d0202c')); r(65, 12, 8, 1, T('#e83a40'));
+  for (const [dx, dy] of [[3, 2], [4, 2], [5, 2], [2, 3], [6, 3], [2, 4], [6, 4], [2, 5], [6, 5], [3, 6], [4, 6], [5, 6], [4, 4]]) r(64 + dx + 1, 11 + dy, 1, 1, '#ffffff');
+  // ---- 建物:左の短い面 ----
+  for (let x = 26; x < 60; x++) {
+    const v = (x - 26) / 34, top = 38.7 - v * 35.7, bot = 75.8 + v * 3.5;
+    for (let y = Math.ceil(top); y < bot; y++) {
+      const t = (y - top) / (bot - top);
+      let c;
+      if (t < 0.04) c = sn ? '#ffffff' : '#e4e6e8';
+      else if (t < 0.33) c = (t > 0.14 && t < 0.2) ? (night ? (fr(x * 2.3) > 0.6 ? '#ffd890' : '#1a2234') : (x % 3 ? '#3e4a58' : '#8a96a2')) : (x % 2 ? '#b4b8bc' : '#aaaeb2');
+      else {
+        c = '#c0b8a4';
+        if (v > 0.34 && v < 0.42 && t > 0.42 && t < 0.9) c = night ? '#2a2e38' : '#3a3e44';           // 縦長の窓
+        if ((v > 0.68 && v < 0.76) && ((t > 0.40 && t < 0.46) || (t > 0.56 && t < 0.62))) c = '#2a2e34';   // 小さい窓
+        if (v > 0.1 && v < 0.24 && t > 0.5 && t < 0.56) c = night ? '#e8c878' : '#5a6a7a';
+      }
+      r(x, y, 1, 1, T(mixC(c, '#000000', 0.08)));
+    }
+  }
+  r(60, 3, 1, 77, T('#eceeef'));   // 角
+  if (sn) {
+    // 雪:屋上(ふくらんだ吹きだまり)・左の面の屋上・ひさし・横の帯・窓の下のふち
+    const sw = T0('#f4f8ff'), ss = T0('#c8d4e8');
+    for (let x = 60; x <= 199; x++) { const u = (x - 60) / 138, top = Math.ceil(3 + u * 38.5), h = 3 + (fr(Math.floor(x / 5) * 3.1) < 0.4 ? 1 : 0); r(x, top - h, 1, h + 1, sw); r(x, top + 1, 1, 1, ss); if (fr(x * 7.7) < 0.12) r(x, top + 2, 1, 1 + ((fr(x * 3.3) * 3) | 0), sw); }   // 屋上と、ふちから垂れたつらら状の雪
+    for (let x = 26; x < 60; x++) { const top = Math.ceil(38.7 - (x - 26) / 34 * 35.7); r(x, top - 3, 1, 4, sw); r(x, top + 1, 1, 1, ss); }
+    for (let x = 60; x <= 198; x++) {
+      const u = (x - 60) / 138, top = 3 + u * 38.5, bot = 79.3 - u * 5.6, at = (t) => Math.round(top + (bot - top) * t);
+      if (u >= 0.37) r(x, at(0.31) - 1, 1, 1, sw);                       // 上と下のあいだの帯
+      if (u < 0.37) r(x, at(0.36) - 1, 1, 1, sw);                        // マークの面の下のふち
+      if (u > 0.04 && u < 0.52) { r(x, at(0.86) - 1, 1, 2, sw); }        // 入口のひさし
+      if (u < 0.27) { r(x, at(0.50), 1, 1, sw); r(x, at(0.70), 1, 1, sw); }   // 横長の窓の下のふち
+    }
+    for (let x = 26; x < 60; x++) { const top = 38.7 - (x - 26) / 34 * 35.7, bot = 75.8 + (x - 26) / 34 * 3.5; r(x, Math.round(top + (bot - top) * 0.33) - 1, 1, 1, sw); }
+  }
+  // 炎上:上の階の窓がいくつか燃えている(すすと赤い光)
+  if (fire) {
+    for (const [x, uy] of [[104, 0.2], [150, 0.15], [176, 0.55], [128, 0.6], [86, 0.7], [70, 0.45], [120, 0.12], [164, 0.32], [188, 0.2], [140, 0.42], [96, 0.5], [182, 0.75]]) {
+      const u = (x - 60) / 138, top = 3 + u * 38.5, bot = 79.3 - u * 5.6, y = Math.round(top + (bot - top) * uy);
+      r(x - 5, y - 9, 13, 9, '#2a1a18'); r(x - 4, y - 1, 11, 5, '#ff6a20'); r(x - 2, y, 7, 3, '#ffd060');
+      glowAt(x + 1, y, 16, '#ff7030', 0.45);
+      BLD_FIRE.push([x - 3, y + 3, 9]);
+    }
+    for (const x of [70, 96, 124, 152, 180]) { const u = (x - 60) / 138, top = Math.round(3 + u * 38.5); BLD_FIRE.push([x - 6, top + 1, 14]); glowAt(x, top, 18, '#ff7030', 0.4); }   // 屋上から上がる大きな炎
+    for (let x = 60; x <= 198; x++) { const u = (x - 60) / 138, top = 3 + u * 38.5; if (fr(x * 3.3) < 0.5) r(x, Math.round(top), 1, 2, '#2a1a18'); }   // 焦げた屋根のふち
+  }
+  // ---- 手前:低いコンクリートの塀・石の看板・旗・若い木・芝生 ----
+  r(150, 73, 18, 8, T('#6e7074')); r(151, 74, 16, 5, T('#e8e8e6')); r(152, 75, 4, 3, T('#d0202c')); r(153, 76, 2, 1, '#ffffff');   // 石の看板(マークだけ)
+  for (const [px, fc] of [[170, '#ffffff'], [174, '#ffffff'], [178, '#d8ecd8']]) { r(px, 50, 1, 30, T('#d8dadc')); r(px + 1, 51, 5, 4, T(fc)); if (px === 170) r(px + 3, 52, 1, 2, T('#d02030')); }
+  r(120, 77, 136, 5, T(sn ? '#e8eef6' : '#4e7a36')); for (let x = 120; x < W; x += 3) r(x, 76, 2, 1, T(sn ? '#ffffff' : '#5e8c42'));
+  const rt = rng(411), lc = (sak ? ['#f8c0d0', '#e890b0', '#ffe0ea'] : lv ? ['#e07028', '#c84a1c', '#f0b040'] : ['#4e8a3a', '#3a6e2c', '#6aa04a']).map(T);
+  const tree = (cx, cy, rad) => {
+    r(cx, cy + rad - 2, 2, 82 - cy - rad + 2, T('#5a4632'));
+    for (let y = -rad; y <= rad; y++) { const w = Math.round(Math.sqrt(rad * rad - y * y) * 0.9); for (let x = -w; x < w; x++) { if (rt() < 0.18) continue; const v = rt(); r(cx + x, cy + y, 1, 1, sn && y < -rad / 3 ? '#f4f8ff' : y < -rad / 3 && v < 0.5 ? lc[2] : v < 0.5 ? lc[0] : lc[1]); } }
+  };
+  tree(12, 46, 12); tree(30, 58, 7); tree(208, 56, 9); tree(236, 60, 8);
+  // ---- 左:守衛所(平屋根の小さな詰所)と門(門柱・半分開いた伸縮門)。黄色の遮断機はガトー指示で削除 ----
+  r(0, 59, 24, 2, T(sn ? '#f4f8ff' : '#5a5e64')); r(0, 61, 24, 1, T('#3a3e44'));
+  r(1, 62, 21, 20, T('#e2e0da')); r(1, 62, 1, 20, T('#f0eee8')); r(21, 62, 1, 20, T('#b8b6b0'));
+  r(1, 79, 21, 3, T('#a4a4a0'));
+  const win = night ? '#ffe0a0' : fire ? '#ff9a50' : '#7a98b4';
+  r(3, 64, 11, 8, T('#6a6e74')); r(4, 65, 9, 6, night ? win : T(win)); r(8, 65, 1, 6, T('#6a6e74')); if (!night) r(4, 65, 4, 1, T('#c8d8e8'));
+  r(4, 72, 9, 1, T('#c8c6c0'));   // 窓の下の受け渡し台
+  r(15, 65, 5, 14, T('#8a9098')); r(16, 66, 3, 5, night ? '#e8c878' : T('#a8b8c8')); r(19, 72, 1, 1, T('#e0e0e0'));   // とびら
+  r(5, 62, 7, 1, T('#2a4a7a'));   // 名札(文字なし)
+  if (night) glowAt(8, 68, 12, '#ffd080', 0.25);
+  // 門柱
+  for (const px of [25, 50]) { r(px, 68, 4, 14, T('#b0aea8')); r(px - 1, 67, 6, 1, T(sn ? '#ffffff' : '#d0cec8')); r(px + 3, 68, 1, 14, T('#8e8c86')); }
+  // 伸縮門(半分開いている)
+  r(29, 74, 13, 1, T('#d8dce0')); r(29, 81, 13, 1, T('#9ca0a4'));
+  for (let x = 29; x < 42; x++) for (let y = 75; y < 81; y++) if ((x + y) % 4 === 0 || ((x - y) % 4 + 4) % 4 === 0) r(x, y, 1, 1, T('#c4c8cc'));
+  r(41, 73, 2, 9, T('#9ca0a4'));   // 先の車輪つきの柱(灰色)
+  // ---- 地面:歩道(タイル)とアスファルトの広場(戦うところ) ----
+  const pave = (sn ? ['#d8dee8', '#dee4ec', '#e4e8f0', '#e8ecf2', '#eceff4'] : ['#5e6064', '#64666a', '#6a6c70', '#707276', '#76787c']).map(T);
+  r(0, 82, W, 4, T(sn ? '#f0f4f8' : '#a8a49c')); for (let x = 0; x < W; x += 6) r(x, 82, 1, 4, T(sn ? '#d0d8e2' : '#8e8a84'));
+  pave.forEach((c, i) => r(0, 86 + i * 7, W, 7, c)); r(0, 86, W, 1, T('#4a4c50'));
+  const rs = rng(413);
+  for (let i = 0; i < 260; i++) { const y = 87 + ((rs() * 33) | 0), x = (rs() * W) | 0; r(x, y, 1, 1, T(sn ? (rs() < 0.5 ? '#c4ccd8' : '#ffffff') : rs() < 0.5 ? '#54565a' : '#84868a')); }
+  if (!sn) for (const x of [20, 236]) r(x, 96, 1, 20, T('#c8c8c4'));   // 白い線
+  {   // 窓の下(120〜178)
+    const q = lowR(r), rl = rng(415);
+    q(0, 120, W, H - 120, pave[4]);
+    for (let i = 0; i < 440; i++) { const y = 120 + ((rl() * 58) | 0), x = (rl() * W) | 0; q(x, y, 1, 1, T(sn ? (rl() < 0.5 ? '#c4ccd8' : '#ffffff') : rl() < 0.5 ? '#5a5c60' : '#8a8c90')); }
+    if (!sn) { for (const x of [20, 236]) q(x, 116, 1, 40, T('#c8c8c4')); q(20, 156, 217, 1, T('#c8c8c4')); }
+  }
+}
+
+// ===== 闘技場（OP）(闘技場の外。タイトル画面の背景):石造りの円形闘技場の外の広場。奥に弧を描く観客席の外壁、まん中と右に闘技場の外壁(アーチの列)、左手前に地面に刺さった剣と槍 =====
+const OUT_TORCH = [[106, 62], [146, 60], [236, 46]];   // たいまつ(x, 炎の根もとのy)。夕方・夜に灯る
+function drawOutside(b, r, glowAt, T, T0, sky, WX) {
+  const tm = timeOfDay, night = tm === 'night', eve = tm === 'evening', fire = weather === 'fire', sn = weather === 'snow';
+  const fr = (v) => { v = Math.sin(v) * 43758.5453; return v - Math.floor(v); };
+  const lit = night || eve;
+  // 空の下のほう(地平へ明るく)
+  const hz = mixC(sky[sky.length - 1], night ? '#1a2440' : '#ffffff', night ? 0.2 : 0.2);
+  r(0, 35, W, 47, hz); for (let i = 0; i < 6; i++) { b.globalAlpha = (i + 1) / 7; r(0, 29 + i, W, 1, hz); } b.globalAlpha = 1;
+  if (!WX && tm === 'day') {   // 昼:白い雲
+    const cloud = (x, y, w) => { r(x + 4, y, w - 10, 1, '#ffffff'); r(x + 1, y + 1, w - 3, 2, '#f4f8fc'); r(x, y + 3, w, 1, '#d8e4f0'); r(x + 3, y + 4, w - 8, 1, '#c4d4e6'); };
+    cloud(4, 8, 40); cloud(34, 14, 54); cloud(108, 22, 44); cloud(150, 12, 26); cloud(72, 30, 30);
+  }
+  // 石の色(昼の色。T で時間帯・天候へ寄せる)
+  const ST = { hi: '#bcae94', mid: '#998b74', lo: '#786a56', dk: '#56493a', void: '#26201a', in: '#383028', line: '#665a48' };
+  const stone = (c, x, y, shade) => {   // 石のざらつきと、明るさ(shade:-1 陰〜+1 日なた)
+    const n = fr(x * 12.9898 + y * 78.233);
+    if (n < 0.1) c = mixC(c, '#000000', 0.18); else if (n > 0.92) c = mixC(c, '#ffffff', 0.14);
+    if (shade > 0) c = mixC(c, '#fff0d0', shade * 0.22); else if (shade < 0) c = mixC(c, '#1a1410', -shade * 0.4);
+    return T(c);
+  };
+  // ---- 左:奥へ弧を描いて遠ざかる観客席の外壁(低い2段、小さな窓) ----
+  for (let x = 0; x < 100; x++) {
+    const k = x / 100, top = Math.round(40 + k * k * 22 + k * 6), bot = 82;
+    for (let y = top; y < bot; y++) {
+      const t = (y - top) / (bot - top);
+      let c = t < 0.08 ? ST.hi : ST.mid;
+      if (Math.abs(t - 0.34) < 0.03 || Math.abs(t - 0.64) < 0.03) c = ST.hi;          // 段のふち
+      if (Math.abs(t - 0.38) < 0.02 || Math.abs(t - 0.68) < 0.02) c = ST.lo;
+      const pitch = Math.max(4, Math.round(12 - k * 8)), wx = x % pitch;
+      if (t > 0.16 && t < 0.28 && wx >= 1 && wx < 1 + Math.max(1, pitch / 3)) c = night ? (fr(Math.floor(x / pitch) * 3.3) > 0.4 ? '#ffd080' : ST.void) : ST.void;   // 上の小窓
+      if (t > 0.44 && t < 0.62 && wx >= 1 && wx < 1 + Math.max(2, pitch / 2)) c = ST.void;   // 中段のアーチ
+      if (t > 0.74 && wx >= 1 && wx < 1 + Math.max(2, pitch / 2)) c = ST.in;               // 下の入口
+      if (c === '#ffd080') r(x, y, 1, 1, c); else r(x, y, 1, 1, stone(c, x, y, -k * 0.5 - 0.1));
+    }
+    if (sn) { r(x, top - 1, 1, 2, T0('#f4f8ff')); }
+  }
+  // ---- 円い外壁(アーチの列)を描く:cx 中心、R 半径、x0〜x1 の範囲、上下のy、段 ----
+  // tiers: [上のt, 下のt, 種類] 種類 'attic'=四角い小窓の壁、'arch'=アーチの列
+  const colos = (cx, R, x0, x1, topAt, botAt, tiers, nArch, light) => {
+    for (let x = x0; x < x1; x++) {
+      if (x < 0 || x >= W) continue;
+      const sn0 = Math.max(-0.999, Math.min(0.999, (x + 0.5 - cx) / R)), th = Math.asin(sn0), co = Math.cos(th);
+      const top = Math.round(topAt(co, th)), bot = Math.round(botAt(co, th));
+      const shade = light(th);
+      const a = (th / Math.PI + 0.5) * nArch, ai = Math.floor(a), f = a - ai;   // 何番目のアーチか、その中の位置(0〜1)
+      for (let y = top; y < bot; y++) {
+        if (y < 0) continue;
+        const t = (y - top) / (bot - top);
+        let c = ST.mid, sh = shade;
+        let tier = null;
+        for (const tr of tiers) if (t >= tr[0] && t < tr[1]) tier = tr;
+        if (!tier) { c = ST.hi; if (tiers.some((tr) => Math.abs(t - tr[0]) < 0.012)) c = ST.lo; }   // 段のあいだの帯(コーニス)
+        else {
+          const s = (t - tier[0]) / (tier[1] - tier[0]);
+          if (tier[2] === 'attic') {
+            c = (Math.floor(y / 3) + ai) % 2 ? ST.mid : mixC(ST.mid, ST.hi, 0.3);
+            if (s > 0.35 && s < 0.6 && f > 0.4 && f < 0.6 && ai % 2 === 0) c = night ? (fr(ai * 2.7 + cx) > 0.5 ? '#ffd890' : ST.void) : ST.void;   // 四角い小窓
+            if (s < 0.08) c = ST.hi;
+          } else {
+            const pw = 0.22;   // 柱の太さ(アーチの幅に対して)
+            if (f < pw || f > 1 - pw) {   // 柱(半円柱:左ふちが明るく、右ふちが暗い)
+              const g = f < pw ? f / pw : (f - (1 - pw)) / pw;
+              c = f < pw ? (g < 0.5 ? ST.mid : ST.lo) : (g < 0.5 ? ST.hi : ST.mid);
+              if (s < 0.06) c = ST.hi;
+            } else {
+              const u = (f - pw) / (1 - 2 * pw), dx = (u - 0.5) * 2, archTop = 0.2 + 0.3 * (1 - Math.sqrt(Math.max(0, 1 - dx * dx)));
+              if (s >= archTop) {   // アーチの中(奥は暗い。少しだけ奥のアーチが見える)
+                const inner = Math.abs(dx) < 0.55 && s > archTop + 0.18;
+                c = inner ? ST.void : ST.in;
+                if (night && tier[3]) c = inner ? '#4a3020' : '#5a3c26';
+                r(x, y, 1, 1, T(mixC(c, '#000000', 0.1)));
+                continue;
+              }
+              c = s < archTop - 0.08 ? ST.mid : ST.hi;   // アーチの上のふち(迫石)
+              if (s < 0.06) c = ST.hi;
+            }
+          }
+        }
+        r(x, y, 1, 1, stone(c, x, y, sh));
+      }
+      if (sn) { r(x, top - 1, 1, 2, T0('#f4f8ff')); for (const tr of tiers) { const yy = Math.round(top + (bot - top) * tr[0]); r(x, yy - 1, 1, 1, T0('#eef2fa')); } }
+      else r(x, top, 1, 1, T(ST.hi));
+      if (fr(x * 3.7 + cx) < 0.25) r(x, top - 1, 1, 1, stone(ST.mid, x, top, shade));   // 上のふちのでこぼこ(欠けた石)
+    }
+  };
+  // まん中の闘技場(遠い)
+  colos(140, 56, 86, 196, (co) => 38 + (1 - co) * 14, (co) => 82 - (1 - co) * 2,
+    [[0.06, 0.26, 'attic'], [0.30, 0.62, 'arch', 0], [0.66, 1.0, 'arch', 1]], 22, (th) => (night ? -0.3 : 0.2 - th * 0.4));
+  // 右の闘技場(近い、大きい)
+  colos(300, 132, 168, 256, (co) => 2 + (1 - co) * 38, (co) => 86 - (1 - co) * 3,
+    [[0.04, 0.28, 'attic'], [0.32, 0.63, 'arch', 0], [0.67, 1.0, 'arch', 1]], 26, (th) => (night ? -0.2 : 0.35 + th * 0.2));
+  // 右の闘技場の左の角の影(手前に出っぱった壁の陰)
+  for (let x = 168; x < 171; x++) { const top = Math.round(2 + (1 - Math.cos(Math.asin((x + 0.5 - 300) / 132))) * 38); b.globalAlpha = 0.3 - (x - 168) * 0.08; r(x, top, 1, 86 - top, '#000000'); } b.globalAlpha = 1;
+  // ---- 炎上:アーチの中が燃えている ----
+  BLD_FIRE.length = 0;
+  if (fire) {
+    for (const [x, y, w] of [[100, 60, 8], [126, 56, 9], [150, 68, 8], [176, 50, 10], [204, 44, 12], [232, 66, 12], [196, 70, 10], [244, 30, 10], [40, 64, 7], [70, 70, 6]]) { r(x, y - 6, w, 7, '#2a1a18'); r(x + 1, y - 2, w - 2, 3, '#ff6a20'); BLD_FIRE.push([x, y + 1, w]); glowAt(x + w / 2, y, 16, '#ff7030', 0.4); }
+  }
+  // ---- たいまつ(柱の上の火皿。夕方と夜は灯る) ----
+  for (const [tx, ty] of OUT_TORCH) {
+    const near = tx > 200;
+    r(tx, ty + 2, 1, near ? 40 : 22, T('#3a2c20')); r(tx + 1, ty + 2, 1, near ? 40 : 22, T('#241a12'));
+    r(tx - 2, ty, 6, 2, T('#5a4630')); r(tx - 1, ty + 2, 4, 1, T('#3a2a20'));
+    if (lit) { glowAt(tx + 1, ty - 3, near ? 24 : 18, '#ff9a40', night ? 0.36 : 0.2); glowAt(tx + 1, 88, 18, '#ff9a40', night ? 0.14 : 0.08, 0.3); }
+  }
+  // ---- 地面:砂の広場(戦うところ)。日の当たる明るいまだらと、右の闘技場の影 ----
+  const sand = (sn ? ['#d4dae4', '#dce2ea', '#e2e6ee', '#e8ecf2', '#eceff4'] : ['#766852', '#80725a', '#8a7c62', '#92846a', '#988a70']).map(T);
+  sand.forEach((c, i) => r(0, 82 + i * 8, W, 8, c));
+  r(0, 82, W, 1, T(sn ? '#b8c0cc' : '#4e4030'));
+  const rs = rng(421);
+  if (!sn) {
+    const sunC = night ? '#6a7090' : eve ? '#e8a868' : '#d8c08c';
+    b.globalAlpha = night ? 0.25 : 0.45;
+    for (let i = 0; i < 26; i++) { const y = 86 + ((rs() * 32) | 0), x = ((rs() * 170) | 0) - 10, w = 10 + ((rs() * 30) | 0); r(x, y, w, 1, T(sunC)); r(x + 3, y + 1, w - 6, 1, T(sunC)); }
+    b.globalAlpha = 1;
+  }
+  for (let i = 0; i < 240; i++) { const y = 84 + ((rs() * 36) | 0), x = (rs() * W) | 0; r(x, y, rs() < 0.5 ? 2 : 1, 1, T(sn ? (rs() < 0.5 ? '#c4ccd8' : '#ffffff') : rs() < 0.5 ? '#6a5840' : '#b8a27a')); }
+  for (let y = 82; y < 100; y++) { b.globalAlpha = 0.3 * (1 - (y - 82) / 18); r(170 + (y - 82), y, W, 1, '#1a1410'); } b.globalAlpha = 1;   // 右の闘技場の根もとの影
+  {   // 窓の下(120〜178)
+    const q = lowR(r), rl = rng(423);
+    q(0, 120, W, H - 120, sand[4]);
+    if (!sn) { b.globalAlpha = night ? 0.2 : 0.35; for (let i = 0; i < 30; i++) { const y = 120 + ((rl() * 56) | 0), x = ((rl() * 200) | 0) - 10, w = 14 + ((rl() * 40) | 0); q(x, y, w, 1, T(night ? '#6a7090' : eve ? '#e8a868' : '#d8c08c')); } b.globalAlpha = 1; }
+    for (let i = 0; i < 440; i++) { const y = 120 + ((rl() * 58) | 0), x = (rl() * W) | 0; q(x, y, rl() < 0.5 ? 2 : 1, 1, T(sn ? (rl() < 0.5 ? '#c4ccd8' : '#ffffff') : rl() < 0.5 ? '#6a5840' : '#b8a27a')); }
+    for (const [x, y] of [[60, 146], [150, 166], [214, 134], [110, 132]]) { q(x, y, 4, 2, T('#6e5c46')); q(x + 1, y - 1, 2, 1, T('#8e7a60')); q(x, y + 2, 5, 1, T('#4e4030')); }
+  }
+  // ---- 左手前:地面に刺さって交差する剣と槍(オリジナルの形) ----
+  const line = (x0, y0, x1, y1, fn) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) fn(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), i / n); };
+  b.globalAlpha = night ? 0.2 : 0.32; for (let i = 0; i < 4; i++) { r(26 + i * 6, 104 + i * 2, 8, 2, '#1a1208'); r(10 + i * 6, 105 + i * 2, 7, 2, '#1a1208'); } b.globalAlpha = 1;   // 影
+  // 槍(左下から右上へ):太い木の柄と、葉っぱ形の鉄の穂先
+  line(12, 104, 40, 42, (x, y) => { r(x, y, 3, 1, T('#4a3420')); r(x, y, 1, 1, T('#7a5a36')); });
+  r(37, 41, 6, 3, T('#5e5a52')); r(37, 41, 6, 1, T('#8a867c'));   // 口金
+  for (let i = 0; i < 16; i++) { const k = i / 15, w = Math.round(k < 0.45 ? 2 + k * 8 : (1 - k) * 10), x = 41 + Math.round(i * 0.45), y = 40 - i; r(x - (w >> 1), y, Math.max(1, w), 1, T('#8a929a')); r(x, y, 1, 1, T('#e0e6ec')); if (w > 2) r(x + (w >> 1) - 1, y, 1, 1, T('#5a6068')); }
+  // 剣(右下から左上へ):幅広の刃・溝・つば・柄・柄頭
+  line(34, 104, 15, 62, (x, y) => { r(x - 1, y, 4, 1, T('#7e868e')); r(x, y, 1, 1, T('#c8d0d8')); r(x + 1, y, 1, 1, T('#a8b0b8')); r(x + 2, y, 1, 1, T('#5a6068')); });
+  line(4, 66, 26, 56, (x, y) => { r(x, y, 2, 3, T('#6a5634')); r(x, y, 1, 1, T('#b09a6a')); });   // つば
+  line(14, 58, 10, 47, (x, y) => { r(x, y, 3, 1, T('#3a281a')); if (y % 2) r(x + 1, y, 1, 1, T('#5a4028')); });   // 柄(巻き革)
+  r(7, 42, 5, 5, T('#7a6a48')); r(8, 43, 2, 2, T('#c8b48a')); r(7, 46, 5, 1, T('#4a3a26'));   // 柄頭
+  r(28, 102, 12, 3, T(sn ? '#e8ecf2' : '#5e4c36')); r(8, 102, 10, 3, T(sn ? '#e8ecf2' : '#5e4c36')); r(30, 102, 8, 1, T(sn ? '#ffffff' : '#7a6448'));   // 刺さったところの盛り土
+  if (sn) { r(5, 65, 8, 1, T0('#f4f8ff')); r(6, 41, 6, 1, T0('#f4f8ff')); }
+  if (night) for (const [tx, ty] of OUT_TORCH) glowAt(tx + 1, ty - 3, 10, '#ffc070', 0.2);
+}
+
+// ===== ？？？(倒壊)(サンプル):台風が通り過ぎたあと。？？？の建物の外壁とガラスが飛ばされ、鉄骨がむき出しになり、右側は崩れ落ちてがれきの山 =====
+function drawRuin(b, r, glowAt, T, T0, sky, WX) {
+  const tm = timeOfDay, night = tm === 'night', fire = weather === 'fire', sn = weather === 'snow';
+  const fr = (v) => { v = Math.sin(v) * 43758.5453; return v - Math.floor(v); };
+  const rs = rng(511);
+  // 空の下のほう
+  const hz = mixC(sky[sky.length - 1], night ? '#1a2440' : '#ffffff', night ? 0.2 : 0.18);
+  r(0, 35, W, 47, hz); for (let i = 0; i < 6; i++) { b.globalAlpha = (i + 1) / 7; r(0, 29 + i, W, 1, hz); } b.globalAlpha = 1;
+  // 台風一過:ちぎれて流れる細い雲のすじ
+  if (!WX && !night) { b.globalAlpha = 0.55; for (const [x, y, w] of [[10, 6, 60], [90, 12, 80], [170, 4, 70], [40, 22, 50], [150, 26, 64]]) { r(x, y, w, 1, '#ffffff'); r(x + 8, y + 1, w - 20, 1, '#e8eef6'); } b.globalAlpha = 1; }
+  // 遠くの林(風で枝が折れて、まばら)
+  for (let x = 0; x < W; x++) { const h = Math.round(66 + Math.sin(x / 7) * 2 + Math.sin(x / 3.1) * 1.4 + (fr(x * 1.7) < 0.35 ? 2 : 0)); r(x, h, 1, 82 - h, T(sn ? '#9aa6b4' : '#3a4a36')); if (fr(x * 4.1) < 0.12) r(x, h - 4, 1, 4, T('#3a3228')); }
+  // 右の倉庫(屋根と壁の波板がはがれて骨組みが見える)
+  r(214, 62, 42, 20, T('#b8bcc0')); for (let x = 215; x < W; x += 2) r(x, 63, 1, 19, T('#a6aaae'));
+  for (const [x0, w0] of [[220, 10], [238, 8]]) { r(x0, 62, w0, 12, T('#3a3c40')); for (let x = x0; x < x0 + w0; x += 4) r(x, 62, 1, 12, T('#6a5a4a')); r(x0, 66, w0, 1, T('#6a5a4a')); }
+  for (let i = 0; i < 6; i++) r(214 + i * 3, 60 - i, 3, 1, T('#c8ccd0'));   // めくれた屋根の板
+  const rustC = T('#8a5232');
+  // ---- 建物:左の短い面(v2:ガトー指示「側面の倒壊にリアリティを」) ----
+  //   柱(3つの区画)と各階の床で区切り、外壁のパネルは区画ごとに:残る/はがれて室内が見える/下半分だけ残る/外れて傾いて垂れる。
+  //   上の階は左ほど崩れて床が折れ、鉄筋が飛び出す。割れた窓・雨のしみ・ひび・ふもとに落ちたがれき
+  {
+    const FLs = [0.04, 0.33, 0.5, 0.68, 0.86, 1];
+    const sideTop = (x) => 38.7 - (x - 26) / 34 * 35.7, sideBot = (x) => 75.8 + (x - 26) / 34 * 3.5;
+    // ここより上は崩れ落ちた:区画ごとに階の高さで折れる(左の区画は3階より上、まん中は4階より上がなく、角の区画は残る)。きわはぎざぎざ
+    const cutT = (x) => { const base = x < 37 ? 0.5 : x < 48 ? 0.33 : 0.035; const edge = x < 37 ? 37 - x : x < 48 ? Math.min(x - 37, 48 - x) : 99; return Math.max(0, base - (edge < 3 ? (3 - edge) * 0.03 : 0) + (fr(Math.floor(x) * 5.3) - 0.5) * 0.05); };
+    const bayOf = (x) => (x < 37 ? 0 : x < 48 ? 1 : 2);
+    const floorOf = (t) => { for (let i = 0; i < FLs.length - 1; i++) if (t < FLs[i + 1]) return i; return FLs.length - 2; };
+    const cell = (bay, fl) => { const n = fr(bay * 17.3 + fl * 31.7 + 2.1); return fl === 0 ? (bay === 2 ? 0 : 1) : n < 0.32 ? 1 : n < 0.5 ? 2 : n < 0.62 ? 3 : 0; };   // 0残る 1はがれた 2下半分 3垂れた
+    const interior = (x, y, t, fl) => { const ft = (t - FLs[fl]) / (FLs[fl + 1] - FLs[fl]); let c = ft < 0.15 ? '#1a1a1e' : mixC('#2a2a2e', '#3e3c3a', fr(Math.floor(x / 3) * 2.3 + fl * 7)); if (((x * 7 + fl * 3) % 13) === 0 && ft > 0.2) c = '#4a4844'; if (ft > 0.85) c = '#34322e'; return c; };   // 室内:天井の影・仕切り壁・床のがれき
+    const panelC = (x, y, t) => {
+      let c = t < 0.33 ? (x % 2 ? '#a8acb0' : '#9ea2a6') : ((y % 6 === 0 || x % 6 === 0) ? '#a69e8a' : '#b4ac98');
+      if (t > 0.14 && t < 0.2) c = fr(x * 3.1 + y) < 0.55 ? '#141518' : '#5a6876';   // 割れた窓
+      if (fr(x * 0.37) < 0.18 && t > 0.33) c = mixC(c, '#5a5246', 0.35);   // 雨のしみのすじ
+      if (fr(x * 7.3 + y * 1.9) < 0.04) c = '#6a6252';   // 欠け
+      return c;
+    };
+    const hang = [];
+    for (let x = 26; x < 60; x++) {
+      const top = sideTop(x), bot = sideBot(x), hgt = bot - top, ct = cutT(x);
+      for (let y = Math.ceil(top); y < bot; y++) {
+        const t = (y - top) / hgt;
+        if (t < ct) continue;   // 崩れ落ちて空
+        const fl = floorOf(t), bay = bayOf(x), st = cell(bay, fl);
+        const ft = (t - FLs[fl]) / (FLs[fl + 1] - FLs[fl]);
+        let c;
+        if (st === 1 || (st === 2 && ft < 0.45 + fr(x * 2.7) * 0.2) || st === 3) c = interior(x, y, t, fl);
+        else c = panelC(x, y, t);
+        if (st === 0 && Math.abs((x - 28) * 1.1 - (y - 58)) < 0.6) c = '#4a443c';   // 大きなひび
+        r(x, y, 1, 1, T(mixC(c, '#000000', 0.1)));
+        if (st === 3 && ft > 0.1) hang.push([x, y, t, fl, ft]);
+      }
+    }
+    // 外れて垂れ下がったパネル(片方の留め金だけで止まり、傾いて下へずれる)
+    for (const [x, y, t, fl, ft] of hang) { const bx = x - (x < 37 ? 26 : x < 48 ? 37 : 48), dy = Math.round(3 + bx * 0.55); r(x, y + dy, 1, 1, T(mixC(panelC(x, y, t), '#000000', 0.2 + (bx > 8 ? 0.1 : 0)))); }
+    // 各階の床スラブ(折れた先は下へ垂れる)・柱・飛び出した鉄筋
+    for (let i = 1; i < FLs.length - 1; i++) for (let x = 26; x < 60; x++) {
+      const top = sideTop(x), bot = sideBot(x), ct = cutT(x);
+      if (FLs[i] < ct - 0.06) continue;
+      let y = Math.round(top + (bot - top) * FLs[i]), droop = 0;
+      if (FLs[i] < ct + 0.02) { droop = Math.round((ct - FLs[i] + 0.06) * 30); }   // 崩れたきわの床は折れて垂れる
+      r(x, y + droop, 1, 2, T(fr(x * 4.4 + i) < 0.15 ? '#6a6862' : '#8e8c86')); r(x, y + droop + 2, 1, 1, T('#4a4844'));
+      if (droop && fr(x * 3.9 + i) < 0.4) { r(x, y + droop - 2, 1, 2, rustC); }   // 鉄筋
+    }
+    for (const cx of [26, 37, 48]) { const top = sideTop(cx), bot = sideBot(cx), ct = cutT(cx + 1); r(cx, Math.round(top + (bot - top) * ct), 2, Math.round((bot - top) * (1 - ct)), T('#7e7a72')); }
+    // 崩れたふち:折れた床と鉄筋がとげのように飛び出す
+    for (let x = 26; x < 60; x += 2) { const top = sideTop(x), bot = sideBot(x), y = Math.round(top + (bot - top) * cutT(x)); if (fr(x * 1.7) < 0.55) { const h = 2 + ((fr(x * 9.1) * 4) | 0); for (let k = 0; k < h; k++) r(x + (fr(x) < 0.5 ? -(k >> 1) : (k >> 1)), y - k, 1, 1, rustC); } else r(x, y, 2, 1, T('#9a9890')); }
+    // 上の階の床が折れて、ななめに崩れ落ちたまま引っかかっている(まん中の区画から左の区画へ)
+    { const yA = (x, t) => Math.round(sideTop(x) + (sideBot(x) - sideTop(x)) * t); const x0 = 47, y0 = yA(47, 0.33), x1 = 27, y1 = yA(27, 0.5) + 6; const n = x0 - x1; for (let k = 0; k <= n; k++) { const x = x0 - k, y = Math.round(y0 + (y1 - y0) * k / n); r(x, y, 1, 3, T(k % 5 === 0 ? '#6a6862' : '#8e8c86')); r(x, y + 3, 1, 1, T('#3a3836')); if (k % 3 === 0) r(x, y - 1, 1, 1, rustC); } }
+    // ふもとに落ちたがれき(外壁の板・コンクリート)
+    for (let x = 20; x < 66; x++) { const h = Math.max(0, Math.round(Math.sin(Math.PI * (x - 20) / 46) * 9 + (fr(x * 2.3) - 0.5) * 3)); for (let y = 82 - h; y < 82; y++) { const n = fr(Math.floor(x / 2) * 3.1 + Math.floor(y / 2) * 5.7); r(x, y, 1, 1, T(n < 0.3 ? '#b4ac98' : n < 0.5 ? '#9ea2a6' : n < 0.75 ? '#8e8c86' : n < 0.9 ? '#5e5c58' : '#3a3836')); } }
+    for (const [x0, y0, x1, y1] of [[30, 80, 24, 70], [44, 78, 52, 68], [56, 80, 50, 73]]) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let k = 0; k <= n; k++) r(Math.round(x0 + (x1 - x0) * k / n), Math.round(y0 + (y1 - y0) * k / n), 1, 1, rustC); }
+  }
+  // ---- 建物:右の長い面 → 外壁とガラスは飛ばされ、鉄骨の柱・はり・床だけ。右へいくほど崩れ落ちている ----
+  const steel = T('#4a4642'), rust = T('#8a5232'), slab = T('#8e8c86'), slabD = T('#5e5c58');
+  const FL = [0.05, 0.31, 0.5, 0.68, 0.86];   // 各階の床・はりの高さ(上から)
+  const standTop = (u) => (u < 0.22 ? 0 : u < 0.55 ? 0.02 : Math.min(1, (u - 0.55) / 0.45 * 0.85 + 0.02));   // 鉄骨が残っている一番上(割合)
+  for (let x = 60; x <= 198; x++) {
+    const u = (x - 60) / 138, top = 3 + u * 38.5, bot = 79.3 - u * 5.6, hgt = bot - top;
+    const st = standTop(u) + (u > 0.55 ? (fr(x * 1.3) - 0.5) * 0.06 : 0);
+    const col = ((x - 60) % 14) < 2;   // 柱
+    for (let y = Math.ceil(top); y < bot; y++) {
+      const t = (y - top) / hgt;
+      if (t < st) continue;   // 崩れて何もない(空が見える)
+      let c = null;
+      if (u < 0.22 && t < 0.36) c = T((y % 2) ? '#7e786c' : '#706a5e');   // マークの面は残った(すすけた)
+      else {
+        const fi = FL.findIndex((f) => Math.abs(t - f) < 0.018);
+        // 奥:下の階は室内の暗がり、上の階は奥の壁も飛ばされて空が見える
+        if (t > 0.5 && !(u > 0.7 && t < 0.75)) c = T(mixC('#2a2a2e', '#4a4a50', fr(Math.floor(x / 5) + Math.floor(t * 9) * 3)));
+        if (fi >= 0) c = fr(x * 0.71 + fi * 9) < 0.12 && u > 0.3 ? null : (t - FL[fi] > 0.006 ? slabD : slab);   // 床のはしと、ところどころ抜けた床
+        if (col) c = (x - 60) % 14 === 0 ? steel : rust;
+        // ななめのすじかい(1つおきの区画)
+        const bay = Math.floor((x - 60) / 14), bx = ((x - 60) % 14) / 14, fl = FL.findIndex((f, i) => t >= f && t < (FL[i + 1] || 0.93));
+        if (fl >= 0 && (bay + fl) % 3 === 0) { const ft = (t - FL[fl]) / ((FL[fl + 1] || 0.93) - FL[fl]); if (Math.abs(bx - ft) < 0.07 || Math.abs(1 - bx - ft) < 0.07) c = steel; }
+        // 残ったガラスの破片と、はがれかけた外壁の板
+        if (c !== steel && c !== rust && fr(x * 3.7 + y * 5.3) < 0.035) c = mixC(skyAt0(sky, y), '#ffffff', 0.3);
+        if (t > 0.88 && u < 0.6) c = T(fr(x * 1.1 + y) < 0.3 ? '#9a9282' : '#b0a890');   // 一階のこし壁は少し残る
+      }
+      if (c) r(x, y, 1, 1, c);
+    }
+    if (u > 0.55 && u < 0.98) { const y0 = Math.round(top + hgt * st); r(x, y0, 1, 1, rust); }   // 折れたはしのささくれ
+  }
+  // 雨のとき水滴がしたたる場所(はりの下・垂れた鉄骨の先)→ RUIN_DRIP [x, したたる y, 落ちる先の y]
+  RUIN_DRIP.length = 0;
+  for (let x = 62; x <= 198; x += 7) {
+    const u = (x - 60) / 138, top = 3 + u * 38.5, bot = 79.3 - u * 5.6, hgt = bot - top, st = standTop(u);
+    for (let i = 1; i < FL.length; i++) {
+      if (FL[i] < st + 0.02 || fr(x * 1.9 + i * 5) < 0.45) continue;
+      const y0 = Math.round(top + hgt * FL[i]) + 2, y1 = i + 1 < FL.length ? Math.round(top + hgt * FL[i + 1]) : Math.round(bot);
+      RUIN_DRIP.push([x, y0, y1]);
+    }
+  }
+  const beam = (x0, y0, x1, y1, c) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) r(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), 1, 2, c); };
+  beam(136, 36, 160, 52, steel); beam(150, 30, 168, 58, rust); beam(172, 52, 196, 44, steel); beam(118, 26, 142, 40, rust); beam(180, 58, 204, 70, steel);
+  for (const [x, y] of [[160, 54], [168, 60], [142, 42], [204, 72], [196, 46], [112, 60], [140, 50], [190, 48]]) RUIN_DRIP.push([x, y, 82 - Math.max(0, Math.round(Math.sin(Math.PI * Math.min(1, Math.max(0, (x - 104) / 112))) * 26))]);   // 垂れた鉄骨・突き出た鉄骨の先
+  if (weather === 'rain' || weather === 'storm') for (const [x0, y0, x1, y1] of [[136, 36, 160, 52], [150, 30, 168, 58], [172, 52, 196, 44], [118, 26, 142, 40], [180, 58, 204, 70]]) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); b.globalAlpha = 0.5; for (let i = 0; i <= n; i += 2) r(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), 1, 1, night ? '#7890b0' : '#c8d8e8'); b.globalAlpha = 1; }   // ぬれて光る鉄骨
+  // マーク(仮):傾いて半分はがれている
+  r(64, 12, 10, 10, T('#a81822')); r(65, 13, 8, 1, T('#c8282e'));
+  for (const [dx, dy] of [[3, 2], [4, 2], [5, 2], [2, 3], [6, 3], [2, 4], [6, 4], [2, 5], [6, 5], [3, 6], [4, 6], [5, 6], [4, 4]]) r(64 + dx + 1, 12 + dy, 1, 1, '#e8e8e8');
+  r(70, 18, 4, 4, T('#706a5e'));   // 右下がはがれた
+  // ---- がれきの山(右の崩れ落ちたところ。コンクリート・ガラス・鉄骨・外壁の板) ----
+  const pile = (x) => 82 - Math.max(0, Math.round(Math.sin(Math.PI * Math.min(1, Math.max(0, (x - 104) / 112))) * 26 + Math.sin(x / 3.3) * 2 + (fr(x * 2.9) - 0.5) * 3));
+  const rubC = ['#7a7872', '#8e8c86', '#a4a29a', '#5e5c58', '#c6beaa', '#d2c9b4', '#6a7a8a'];
+  for (let x = 104; x < 216; x++) for (let y = pile(x); y < 82; y++) { const n = fr(Math.floor(x / 2) * 3.3 + Math.floor(y / 2) * 7.7); r(x, y, 1, 1, T(n < 0.04 ? '#a8c4dc' : rubC[Math.floor(n * rubC.length)])); }
+  for (const [x0, y0, x1, y1] of [[120, 74, 112, 58], [150, 66, 140, 48], [176, 62, 190, 46], [200, 72, 214, 60], [164, 70, 158, 54], [134, 72, 128, 62]]) beam(x0, y0, x1, y1, fr(x0) < 0.5 ? rust : steel);   // がれきから突き出た鉄骨
+  for (const [x, y, w] of [[128, 64, 12], [168, 60, 10], [190, 66, 9]]) { r(x, y, w, 3, T('#c6beaa')); r(x, y + 3, w, 1, T('#8a8270')); }   // 割れた外壁のパネル
+  // ---- 手前:折れた木・倒れた旗ざお・こわれた守衛所と門・傾いた看板 ----
+  r(10, 60, 3, 22, T('#5a4632')); r(9, 58, 2, 3, T('#7a6248')); r(12, 57, 2, 4, T('#7a6248'));   // 折れた幹
+  { const lc = ['#4e7a36', '#3a6228', '#5e8c42'].map(T); for (let i = 0; i < 70; i++) { const x = 14 + ((rs() * 26) | 0), y = 76 + ((rs() * 6) | 0); r(x, y, 1, 1, lc[i % 3]); } r(14, 79, 22, 2, T('#5a4632')); }   // 倒れた枝と葉
+  r(206, 52, 2, 30, T('#5a4632')); for (let i = 0; i < 18; i++) r(204 + ((rs() * 10) | 0), 50 + ((rs() * 10) | 0), 1, 1, T('#4e7a36'));   // 葉が飛ばされた木
+  beam(236, 81, 250, 62, T('#5a4632'));   // 根こそぎ傾いた木
+  beam(170, 80, 186, 56, T('#c8cacc')); beam(176, 80, 198, 66, T('#c8cacc')); r(182, 50, 1, 30, T('#c8cacc')); r(183, 51, 4, 2, T('#e8e8e8')); r(185, 53, 2, 1, T('#e8e8e8'));   // 倒れた旗ざおと、ちぎれた旗
+  r(150, 75, 18, 7, T('#6e7074')); for (let i = 0; i < 14; i++) r(151 + i, 76 + (i >> 2), 1, 4, T('#d8d8d6')); r(152, 76, 3, 2, T('#a81822'));   // 傾いた石の看板
+  // 守衛所:屋根がめくれ、窓とガラスが割れた
+  r(1, 64, 21, 18, T('#d4d2cc')); r(1, 79, 21, 3, T('#9a9a96'));
+  for (let i = 0; i < 24; i++) r(-2 + i, 56 + Math.round(i * 0.35), 1, 2, T('#5a5e64'));   // めくれて傾いた屋根
+  r(3, 66, 11, 7, T('#2a2c30')); for (const [x, y] of [[4, 67], [6, 70], [10, 68], [12, 71]]) r(x, y, 1, 1, T('#a8c0d4'));   // 割れた窓
+  r(15, 67, 5, 12, T('#1e2024'));   // とびらがない
+  // 門:門柱は残り、伸縮門は倒れている
+  for (const px of [25, 50]) { r(px, 68, 4, 14, T('#a8a6a0')); r(px + 3, 68, 1, 14, T('#86847e')); }
+  for (let x = 30; x < 48; x++) r(x, 80 + ((x % 4) < 2 ? 0 : 1), 1, 1, T('#c4c8cc'));
+  // 炎上:がれきの中から火の手
+  BLD_FIRE.length = 0;
+  if (fire) for (const [x, y, w] of [[112, 76, 10], [140, 66, 12], [166, 60, 14], [190, 64, 12], [80, 40, 8], [96, 50, 8], [44, 60, 7]]) { BLD_FIRE.push([x, y, w]); glowAt(x + w / 2, y, 18, '#ff7030', 0.4); }
+  if (sn) {
+    // 雪:残った床・はりの上、がれきの山の上、側面の崩れたふちと各階の床、守衛所のめくれた屋根
+    const sw = T0('#f4f8ff'), ss = T0('#c8d4e8');
+    for (let x = 60; x <= 198; x++) {
+      const u = (x - 60) / 138, top = 3 + u * 38.5, bot = 79.3 - u * 5.6, hgt = bot - top, st = standTop(u);
+      for (const f of FL) if (f >= st && fr(x * 1.3 + f * 50) < 0.85) r(x, Math.round(top + hgt * f) - 1, 1, 1, sw);
+      if (u < 0.22) r(x, Math.ceil(top) - 2, 1, 2, sw);
+      else if (st < 1) r(x, Math.round(top + hgt * Math.max(st, 0.02)) - 1, 1, 1, sw);
+    }
+    for (let x = 104; x < 216; x++) { const y = pile(x); r(x, y - 1, 1, 2, sw); if (fr(x * 2.1) < 0.4) r(x, y + 1, 1, 1, ss); }
+    for (let x = 26; x < 60; x++) { const top = 38.7 - (x - 26) / 34 * 35.7, bot = 75.8 + (x - 26) / 34 * 3.5; const base = x < 37 ? 0.5 : x < 48 ? 0.33 : 0.035; r(x, Math.round(top + (bot - top) * base) - 1, 1, 1, sw); for (const f of [0.68, 0.86]) if (f > base) r(x, Math.round(top + (bot - top) * f) - 1, 1, 1, sw); }
+    for (let i = 0; i < 24; i++) r(-2 + i, 55 + Math.round(i * 0.35), 1, 1, sw);
+    for (let x = 20; x < 66; x++) { const h = Math.max(0, Math.round(Math.sin(Math.PI * (x - 20) / 46) * 9)); if (h > 1) r(x, 82 - h - 1, 1, 1, sw); }
+  }
+  // ---- 地面:ひび割れた舗装・水たまり・散らばったがれき・ガラス・枝 ----
+  const pave = (sn ? ['#d8dee8', '#dee4ec', '#e4e8f0', '#e8ecf2', '#eceff4'] : ['#54565a', '#5a5c60', '#606266', '#66686c', '#6c6e72']).map(T);
+  r(0, 82, W, 4, T(sn ? '#f0f4f8' : '#9a968e')); for (let x = 0; x < W; x += 6) r(x, 82, 1, 4, T('#7e7a74'));
+  pave.forEach((c, i) => r(0, 86 + i * 7, W, 7, c)); r(0, 86, W, 1, T('#3e4044'));
+  const debris = (q, y0, y1, n, seed) => {
+    const rd = rng(seed);
+    for (let i = 0; i < n; i++) {
+      const x = (rd() * W) | 0, y = y0 + ((rd() * (y1 - y0)) | 0), k = rd();
+      if (k < 0.35) { q(x, y, 2 + ((rd() * 3) | 0), 2, T(['#8e8c86', '#a4a29a', '#6e6c66'][i % 3])); q(x, y + 2, 3, 1, T('#3e3c38')); }   // コンクリート片
+      else if (k < 0.5) q(x, y, 1, 1, '#d8ecff');   // ガラスのかけら(光る)
+      else if (k < 0.62) { q(x, y, 6, 1, T('#5a4632')); q(x + 2, y - 1, 1, 1, T('#4e7a36')); }   // 枝
+      else if (k < 0.7) { q(x, y, 7, 2, T('#c6beaa')); q(x + 1, y + 2, 6, 1, T('#8a8270')); }   // 外壁の板
+      else if (k < 0.76) q(x, y, 8, 1, rust);   // 鉄の棒
+      else q(x, y, 1, 1, T(rd() < 0.5 ? '#46484c' : '#8a8c90'));
+    }
+  };
+  const puddles = (q, y0, y1, n, seed) => { const rp = rng(seed); for (let i = 0; i < n; i++) { const y = y0 + ((rp() * (y1 - y0)) | 0), x = (rp() * (W - 30)) | 0, w = 16 + ((rp() * 26) | 0); const pc = mixC(sky[2], '#2a3040', 0.35), ph = mixC(sky[4], '#ffffff', 0.2); q(x + 3, y, w - 6, 1, pc); q(x, y + 1, w, 2, pc); q(x + 3, y + 3, w - 6, 1, pc); q(x + 4, y + 1, w / 3, 1, ph); } };
+  if (!sn) puddles(r, 88, 116, 7, 517);
+  debris(r, 86, 119, 150, 519);
+  for (const [x0, y0, len] of [[30, 90, 26], [140, 100, 34], [200, 92, 22]]) { let x = x0, y = y0; for (let i = 0; i < len; i++) { r(x, y, 1, 1, T('#36383c')); x += 1; y += fr(x0 + i) < 0.3 ? 1 : fr(x0 + i * 2) < 0.3 ? -1 : 0; } }   // 舗装のひび
+  {   // 窓の下(120〜178)
+    const q = lowR(r);
+    q(0, 120, W, H - 120, pave[4]);
+    if (!sn) puddles(q, 122, 172, 9, 521);
+    debris(q, 120, 177, 260, 523);
+    for (const [x0, y0, len] of [[60, 140, 40], [180, 160, 30]]) { let x = x0, y = y0; for (let i = 0; i < len; i++) { q(x, y, 1, 1, T('#36383c')); x += 1; y += fr(x0 + i) < 0.3 ? 1 : fr(x0 + i * 2) < 0.3 ? -1 : 0; } }
+  }
+}
+const RUIN_DRIP = [];
+const skyAt0 = (sky, y) => sky[Math.max(0, Math.min(sky.length - 1, Math.floor(y / 7)))];
 
 // ===== 砂漠(重なる砂丘と、半ば埋もれた古い石柱)。形はオリジナル。シリアス寄りの色 =====
 function drawDesert(b, r, glowAt, T, sky, WX) {
@@ -267,6 +752,15 @@ function drawDesert(b, r, glowAt, T, sky, WX) {
   for (let i = 0; i < 120; i++) { const y = 84 + ((rs() * 35) | 0), x = (rs() * W) | 0; r(x, y, rs() < 0.6 ? 1 : 2, 1, Td(sn ? '#f4f6fa' : rs() < 0.5 ? '#c8a478' : '#6e543a')); }
   for (const [x, y] of [[24, 112], [96, 90], [176, 116], [232, 94]]) { r(x, y, 4, 2, Td('#6a6058')); r(x + 1, y - 1, 2, 1, Td('#8a8076')); r(x, y + 2, 5, 1, Td('#4a3e30')); }
   for (const [x, y] of [[140, 92], [12, 96], [214, 110]]) { const c = Td(sn ? '#5a5048' : '#5e4a32'); r(x, y, 1, 1, c); r(x - 1, y - 1, 1, 1, c); r(x - 2, y - 2, 1, 1, c); r(x + 1, y - 1, 1, 1, c); r(x + 2, y - 3, 1, 1, c); r(x, y - 2, 1, 1, c); r(x, y - 3, 1, 1, c); }
+  {   // v1.9.9:窓の下の砂地(風紋・小石・枯れ草が手前へ続く)
+    const q = lowR(r);
+    q(0, 120, W, H - 120, sand[4]);
+    for (let y = 120; y < H; y += 3) for (let x = 0; x < W; x++) { const yy = y + Math.round(Math.sin(x / (6 + Math.min(36, y - 84) / 6) + y) * 1.3); if (fr(x * 0.9 + y) > 0.3) q(x, yy, 1, 1, Td(sn ? '#c0c6d0' : '#a07a52')); }
+    const rl = rng(163);
+    for (let i = 0; i < 200; i++) { const y = 120 + ((rl() * 58) | 0), x = (rl() * W) | 0; q(x, y, rl() < 0.6 ? 1 : 2, 1, Td(sn ? '#f4f6fa' : rl() < 0.5 ? '#c8a478' : '#6e543a')); }
+    for (const [x, y] of [[58, 136], [150, 160], [226, 142], [8, 168], [104, 172]]) { q(x, y, 5, 2, Td('#6a6058')); q(x + 1, y - 1, 3, 1, Td('#8a8076')); q(x, y + 2, 6, 1, Td('#4a3e30')); }
+    for (const [x, y] of [[36, 150], [188, 132], [246, 164], [124, 146]]) { const c = Td(sn ? '#5a5048' : '#5e4a32'); q(x, y, 1, 1, c); q(x - 1, y - 1, 1, 1, c); q(x - 2, y - 2, 1, 1, c); q(x + 1, y - 1, 1, 1, c); q(x + 2, y - 3, 1, 1, c); q(x, y - 2, 1, 1, c); q(x, y - 3, 1, 1, c); }
+  }
 }
 function drawBG() {
   const b = bg.getContext('2d');
@@ -286,7 +780,7 @@ function drawBG() {
   if (stage === 'throne') { drawThrone(b, r, glowAt); FLAGCOL = null; return; }   // 屋内:空・天候なし
   const rand = rng(7);
   let sky = m.sky || ['#1c2458', '#25306c', '#2f3e82', '#3b4f98', '#4a62ad'];
-  if (WX) sky = WX.sky.map((c, i) => (m.tint ? mixC(c, timeOfDay === 'night' ? '#060a1c' : mixC(m.sky[i], '#000000', 0.25), timeOfDay === 'night' ? 0.8 : 0.55) : c));
+  if (WX) sky = WX.sky.map((c, i) => (m.tint && timeOfDay !== 'morning' ? mixC(c, timeOfDay === 'night' ? '#060a1c' : mixC(m.sky[i], '#000000', 0.25), timeOfDay === 'night' ? 0.8 : 0.55) : c));
   sky.forEach((c, i) => r(0, i * 7, W, 7, c));
   for (let i = 1; i < sky.length; i++) for (let x = 0; x < W; x += 2) r(x + (i % 2), i * 7 - 1, 1, 1, sky[i]);
   if (WX && WX.clouds) {
@@ -302,6 +796,13 @@ function drawBG() {
     const cloud = (x, y, w) => { r(x + 3, y, w - 6, 1, '#f0a070'); r(x, y + 1, w, 2, '#a85468'); r(x + 2, y + 3, w - 4, 1, '#ffc080'); };
     cloud(20, 9, 34); cloud(62, 6, 22); cloud(118, 13, 40); cloud(214, 8, 30); cloud(160, 20, 18);
   }
+  if (!WX && timeOfDay === 'morning') {
+    // 昇ったばかりの太陽(左の低いところ)と、うすい朝もや・淡い桃色の雲
+    glowAt(38, 30, 24, '#fff0c0', 0.4);
+    for (let y = -7; y <= 7; y++) { const w = Math.round(Math.sqrt(49 - y * y)) * 2; r(38 - w / 2, 30 + y, w, 1, y < -3 ? '#fff8e0' : '#ffe8b0'); }
+    const cloud = (x, y, w) => { r(x + 3, y, w - 6, 1, '#fbe8e0'); r(x, y + 1, w, 2, '#e8c8c8'); r(x + 2, y + 3, w - 4, 1, '#fff4e8'); };
+    cloud(70, 8, 30); cloud(140, 14, 44); cloud(206, 6, 26);
+  }
   if (!WX && timeOfDay === 'night') {
     // 月(左上)と星
     glowAt(46, 12, 14, '#8aa0e0', 0.35);
@@ -309,7 +810,16 @@ function drawBG() {
     r(43, 10, 2, 2, '#d8d4b8'); r(48, 14, 2, 1, '#d8d4b8'); r(47, 8, 1, 1, '#d8d4b8');
     for (const [x, y, s] of STARS) if (Math.abs(x - 46) > 9 || y > 20) r(x, y, 1, 1, s === 2 ? '#ffffff' : '#9aa8d8');
   }
-  if (stage === 'desert') {
+  if (stage === 'outside') {
+    drawOutside(b, r, glowAt, T, T0, sky, WX);
+    FLAGCOL = null;
+  } else if (stage === 'building') {
+    drawBuilding(b, r, glowAt, T, T0, sky, WX);
+    FLAGCOL = null;
+  } else if (stage === 'ruin') {
+    drawRuin(b, r, glowAt, T, T0, sky, WX);
+    FLAGCOL = null;
+  } else if (stage === 'desert') {
     drawDesert(b, r, glowAt, T, sky, WX);
     FLAGCOL = null;
   } else if (stage === 'canyon') {
@@ -392,6 +902,13 @@ function drawBG() {
       r(cx, cy + rad - 1, 1, 3, Tg('#4a3424'));
       for (let y = -rad; y <= rad; y++) { const w = Math.round(Math.sqrt(rad * rad - y * y) * 1.2); for (let x = -w; x < w; x++) r(cx + x, cy + y, 1, 1, leaf[y < -rad / 3 ? 2 : (x + y) % 3 === 0 ? 1 : 0]); }
     }
+    {   // v1.9.9:窓の下の草地(手前へ続く)と小石・草むら
+      const q = lowR(r), rl = rng(331);
+      q(0, 120, W, H - 120, grass[5]);
+      for (let i = 0; i < 260; i++) { const y = 120 + ((rl() * 58) | 0), x = (rl() * W) | 0, w = 3 + ((rl() * 8) | 0); q(x, y, w, 1, Tg(sn ? (rl() < 0.5 ? '#c4ccd8' : '#ffffff') : rl() < 0.5 ? '#36502a' : '#6a8a4a')); }
+      for (const [x, y] of [[40, 132], [196, 150], [100, 166], [244, 128], [150, 174]]) { q(x, y, 4, 2, Tg('#8a8478')); q(x + 1, y - 1, 2, 1, Tg('#a8a294')); q(x, y + 2, 5, 1, Tg('#5a564e')); }
+      for (const [cx, cy, rad] of [[8, 150, 5], [16, 153, 4], [250, 166, 5]]) for (let y = -rad; y <= rad; y++) { const w = Math.round(Math.sqrt(rad * rad - y * y) * 1.2); for (let x = -w; x < w; x++) q(cx + x, cy + y, 1, 1, leaf[y < -rad / 3 ? 2 : (x + y) % 3 === 0 ? 1 : 0]); }
+    }
     FLAGCOL = null;
   } else if (stage === 'beach') {
     // ===== 海沿いの砂浜。形はオリジナル =====
@@ -469,6 +986,15 @@ function drawBG() {
       for (const [x, y, c] of [[22, 100, '#d8d0c8'], [66, 112, '#c8c0b8'], [148, 116, '#d8d0c8'], [236, 104, '#c8c0b8']]) { r(x, y, 3, 1, Tg(c)); r(x + 1, y - 1, 1, 1, Tg(c)); }
       r(30, 92, 16, 2, Tg('#5a4a3a')); r(28, 93, 3, 1, Tg('#3e3228')); r(44, 91, 3, 1, Tg('#3e3228'));
     }
+    {   // v1.9.9:窓の下の砂浜(手前へ続く)と貝がら・流木
+      const q = lowR(r), rl = rng(333);
+      q(0, 120, W, H - 120, sand[4]);
+      for (let i = 0; i < 440; i++) { const y = 120 + ((rl() * 58) | 0), x = (rl() * W) | 0; q(x, y, 1, 1, Tg(sn ? (rl() < 0.5 ? '#c8d0dc' : '#ffffff') : rl() < 0.5 ? '#8a7c66' : '#c8bca4')); }
+      if (!sn) {
+        for (const [x, y, c] of [[48, 134, '#d8d0c8'], [120, 158, '#c8c0b8'], [204, 140, '#d8d0c8'], [242, 170, '#c8c0b8'], [12, 164, '#d8d0c8']]) { q(x, y, 3, 1, Tg(c)); q(x + 1, y - 1, 1, 1, Tg(c)); }
+        q(170, 162, 20, 2, Tg('#5a4a3a')); q(168, 163, 3, 1, Tg('#3e3228')); q(188, 161, 3, 1, Tg('#3e3228'));
+      }
+    }
     FLAGCOL = null;
   } else if (stage === 'plains') {
     // ===== 草原(奥に山)。形はオリジナル =====
@@ -541,6 +1067,13 @@ function drawBG() {
     if (!sn) { const rf = rng(97); for (let i = 0; i < 12; i++) { const x = (rf() * W) | 0, y = 84 + ((rf() * 34) | 0); r(x, y, 1, 1, Tg(['#c8c070', '#d0d0c8', '#9080a8'][i % 3])); } }
     // 岩
     for (const [x, y, w] of [[12, 88, 9], [232, 92, 11], [150, 84, 5]]) { r(x + 1, y, w - 2, 1, Tg('#9a9a90')); r(x, y + 1, w, 3, Tg('#7a7a72')); r(x + 1, y + 1, (w >> 1), 1, Tg('#b4b4aa')); if (sn) r(x + 1, y, w - 2, 1, T0('#f4f8ff')); }
+    {   // v1.9.9:窓の下の草原(手前ほど少し濃く)・草・花・岩
+      const q = lowR(r), rl = rng(335);
+      for (let i = 0; i < 8; i++) q(0, 120 + i * 8, W, 8, sn ? grass[4] : mixC(grass[4], '#000000', Math.min(0.2, i * 0.03)));
+      for (let i = 0; i < 520; i++) { const y = 121 + ((rl() * 57) | 0), x = (rl() * W) | 0; q(x, y - 1, 1, 2, Tg(sn ? (rl() < 0.5 ? '#b8c4d4' : '#ffffff') : (rl() < 0.5 ? '#183a18' : '#4a7c3c'))); }
+      if (!sn) for (let i = 0; i < 20; i++) { const x = (rl() * W) | 0, y = 122 + ((rl() * 54) | 0); q(x, y, 1, 1, Tg(['#c8c070', '#d0d0c8', '#9080a8'][i % 3])); }
+      for (const [x, y, w] of [[60, 140, 12], [196, 160, 9], [118, 170, 7]]) { q(x + 1, y, w - 2, 1, Tg('#9a9a90')); q(x, y + 1, w, 3, Tg('#7a7a72')); q(x + 1, y + 1, (w >> 1), 1, Tg('#b4b4aa')); if (sn) q(x + 1, y, w - 2, 1, T0('#f4f8ff')); }
+    }
     FLAGCOL = null;
   } else if (stage === 'village') {
     // ===== 村(民家のある野外)。形はオリジナル =====
@@ -627,6 +1160,13 @@ function drawBG() {
       r(x, y, 1, 1, T(onPath ? (rand() < 0.5 ? '#8a6c44' : '#c8ae80') : sn ? (rand() < 0.5 ? '#b8c4d4' : '#ffffff') : (rand() < 0.5 ? '#4a7a30' : '#8cbc5a')));
     }
     if (!sn) { const rf = rng(77); for (let i = 0; i < 26; i++) { const x = (rf() * W) | 0, y = 83 + ((rf() * 11) | 0) + (rf() < 0.4 ? 33 : 0); if (y < 120) r(x, y, 1, 1, T(['#f0e060', '#ffffff', '#e070a0', '#80a0f0'][i % 4])); } }
+    {   // v1.9.9:窓の下の草地(手前へ続く)・花・石
+      const q = lowR(r), rl = rng(337);
+      q(0, 120, W, H - 120, grass[4]);
+      for (let i = 0; i < 380; i++) { const y = 120 + ((rl() * 58) | 0), x = (rl() * W) | 0; q(x, y, 1, 1, T(sn ? (rl() < 0.5 ? '#b8c4d4' : '#ffffff') : (rl() < 0.5 ? '#4a7a30' : '#8cbc5a'))); }
+      if (!sn) for (let i = 0; i < 40; i++) { const x = (rl() * W) | 0, y = 121 + ((rl() * 56) | 0); q(x, y, 1, 1, T(['#f0e060', '#ffffff', '#e070a0', '#80a0f0'][i % 4])); }
+      for (const [x, y] of [[30, 146], [176, 136], [220, 168], [96, 162]]) { q(x, y, 4, 2, T('#8a8478')); q(x + 1, y - 1, 2, 1, T('#a8a294')); q(x, y + 2, 5, 1, T('#5a564e')); }
+    }
     FLAGCOL = null;
   } else {
   if (weather === 'sakura' || weather === 'leaves') {
@@ -662,6 +1202,12 @@ function drawBG() {
   for (let i = 0; i < 260; i++) {
     const y = 84 + ((rand() * 36) | 0), x = (rand() * W) | 0;
     r(x, y, rand() < 0.5 ? 2 : 1, 1, T(rand() < 0.5 ? '#9c7848' : '#e4c494'));
+  }
+  {   // v1.9.9:窓の下の砂地(手前へ続く)
+    const q = lowR(r), rl = rng(339);
+    q(0, 120, W, H - 120, sand[4]);
+    for (let i = 0; i < 440; i++) { const y = 120 + ((rl() * 58) | 0), x = (rl() * W) | 0; q(x, y, rl() < 0.5 ? 2 : 1, 1, T(rl() < 0.5 ? '#9c7848' : '#e4c494')); }
+    for (const [x, y] of [[44, 140], [160, 166], [230, 132], [100, 150]]) { q(x, y, 4, 2, T('#8a7a66')); q(x + 1, y - 1, 2, 1, T('#a8987e')); q(x, y + 2, 5, 1, T('#6a5a46')); }
   }
   }   // 闘技場ここまで
   if (!WX && timeOfDay === 'evening') {
@@ -732,6 +1278,36 @@ function drawBG() {
     for (let i = 0; i < 6; i++) { b.globalAlpha = 0.24 - i * 0.03; r(0, 82 + i * 6, W, 6, fg); }
     b.globalAlpha = 1;
   }
+  if (weather === 'fire') {
+    // 炎上:地平から立ちのぼる煙の柱、地平の赤い照り返し、地面の焦げあと
+    const rs = rng(301);
+    for (const [sx, wd] of [[10, 12], [62, 10], [118, 16], [176, 12], [232, 14]]) for (let y = 80; y >= 0; y--) {
+      const k = (80 - y) / 80, w = Math.round(wd + k * 34), x = sx + Math.round(Math.sin(y / 9 + sx) * 4 + k * 26);
+      b.globalAlpha = 0.45 - k * 0.2; r(x - (w >> 1), y, w, 1, timeOfDay === 'night' ? '#120a0c' : '#2a1c1c');
+    }
+    for (let i = 0; i < 12; i++) { b.globalAlpha = 0.04 + i * 0.03; r(0, 34 + i * 4, W, 4, i > 8 ? '#ffa040' : '#ff5a18'); }
+    b.globalAlpha = 1;
+    for (let i = 0; i < 26; i++) { const y = 84 + ((rs() * 34) | 0), x = (rs() * W) | 0, w = 3 + ((rs() * 8) | 0); r(x, y, w, 1, '#1e1412'); if (rs() < 0.3) r(x + 1, y, 1, 1, '#ff7a28'); }
+  }
+  drawLowerWeather(b, lowR(r), T0);
+}
+// v1.9.9:窓の下(120〜178)の地面の天候(積もった雪・水たまり・落ちた花びらや葉)
+function drawLowerWeather(b, q, T0) {
+  if (weather === 'fire') { const rs = rng(303); for (let i = 0; i < 40; i++) { const y = 120 + ((rs() * 58) | 0), x = (rs() * W) | 0, w = 3 + ((rs() * 10) | 0); q(x, y, w, 1, '#1e1412'); if (rs() < 0.3) q(x + 1, y, 1, 1, '#ff7a28'); } }
+  if (weather === 'snow') {
+    const sw = T0('#f4f8ff'), ss = T0('#c8d4e8');
+    if (stage === 'arena') { b.globalAlpha = 0.28; q(0, 120, W, H - 120, sw); b.globalAlpha = 1; }
+    const rs = rng(221);
+    for (let i = 0; i < 120; i++) { const y = 120 + ((rs() * 58) | 0), x = (rs() * W) | 0, w = 3 + ((rs() * 12) | 0); q(x, y, w, 1, rs() < 0.7 ? sw : ss); if (rs() < 0.5) q(x + 1, y + 1, w - 2, 1, ss); }
+  }
+  if (weather === 'rain' || weather === 'storm') {
+    const rs = rng(223), pw = T0('#7a8496'), ph = T0('#a8b4c4');
+    for (let i = 0; i < 12; i++) { const y = 122 + ((rs() * 52) | 0), x = (rs() * (W - 40)) | 0, w = 18 + ((rs() * 22) | 0); q(x + 2, y, w - 4, 1, pw); q(x, y + 1, w, 2, pw); q(x + 2, y + 3, w - 4, 1, pw); q(x + 3, y + 1, w / 3, 1, ph); }
+  }
+  if (weather === 'sakura' || weather === 'leaves') {
+    const rs = rng(229), cols = weather === 'sakura' ? ['#ffd0dc', '#f8a8c0', '#ffe8ee'] : ['#d84a20', '#e88a28', '#e8c040', '#a83418'];
+    for (let i = 0; i < (weather === 'sakura' ? 150 : 120); i++) { const y = 120 + ((rs() * 58) | 0), x = (rs() * W) | 0, c = T0(cols[(rs() * cols.length) | 0]); q(x, y, weather === 'leaves' && rs() < 0.5 ? 2 : 1, 1, c); }
+  }
 }
 drawBG();
 // 動く部分(たいまつの炎・星のまたたき)。背景の上、キャラの下に毎コマ描く
@@ -754,7 +1330,7 @@ function drawBGFx() {
     for (let x = 0; x < W; x += 2) { const y = Math.round(edge + Math.sin(x / 9 + T / 25) * 1.2); R(x, y, 2, 1, foam); if ((x + (T >> 2)) % 14 < 3) R(x, y + 1, 2, 1, foam); }
     if (sw < -0.3) { ctx.globalAlpha = (-sw - 0.3); for (let x = 3; x < W; x += 7) R(x, 89 + (x % 3), 3, 1, 'rgba(120,100,70,0.5)'); ctx.globalAlpha = 1; }   // 引いたあとのぬれた跡
     for (let i = 0; i < (rough ? 30 : 18); i++) { const y = 52 + ((i * 17) % 30), x = ((i * 53 + T * (0.2 + (i % 3) * 0.1)) % (W + 10)) - 5, ph = (T + i * 11) % 40; if (ph < 14) R(x, y, ph < 7 ? 2 : 3, 1, rough ? 'rgba(220,230,240,0.7)' : night ? 'rgba(200,210,255,0.6)' : 'rgba(255,255,255,0.8)'); }
-    if (!night && weather !== 'storm' && weather !== 'rain' && weather !== 'snow') for (let i = 0; i < 2; i++) { const x = ((T * 0.45 + i * 120) % (W + 40)) - 20, y = 22 + i * 8 + Math.sin(T / 15 + i) * 3, f = ((T >> 3) + i) % 2; const c = '#f8f8f8'; R(x, y, 1, 1, c); R(x - 1 - f, y - 1 + f, 1, 1, c); R(x + 1 + f, y - 1 + f, 1, 1, c); R(x - 2, y - f, 1, 1, '#5a6070'); R(x + 2, y - f, 1, 1, '#5a6070'); }
+    if (!night && weather !== 'storm' && weather !== 'rain' && weather !== 'snow' && weather !== 'fire') for (let i = 0; i < 2; i++) { const x = ((T * 0.45 + i * 120) % (W + 40)) - 20, y = 22 + i * 8 + Math.sin(T / 15 + i) * 3, f = ((T >> 3) + i) % 2; const c = '#f8f8f8'; R(x, y, 1, 1, c); R(x - 1 - f, y - 1 + f, 1, 1, c); R(x + 1 + f, y - 1 + f, 1, 1, c); R(x - 2, y - f, 1, 1, '#5a6070'); R(x + 2, y - f, 1, 1, '#5a6070'); }
   }
   if (stage === 'plains' || stage === 'canyon') {
     // 風にゆれる草の株
@@ -789,6 +1365,29 @@ function drawBGFx() {
     const c = timeOfDay === 'night' ? 'rgba(150,140,130,0.45)' : 'rgba(240,220,180,0.55)';
     for (let i = 0; i < 24; i++) { const [x0, y0, a] = WXP[i + 20]; const ph = (T * (0.4 + a * 0.3) + i * 17) % 40, x = (x0 + ph * 1.2) % W, y = 60 + (i % 3) * 9 + Math.sin(x / 20) * 2 - ph * 0.15; if (ph < 30) R(x, y, ph < 15 ? 2 : 1, 1, c); }
   }
+  if (stage === 'ruin' && (weather === 'rain' || weather === 'storm')) {
+    // 倒壊した鉄骨から水滴がしたたる:ふくらむ → 落ちる(だんだん速く) → 下のはり・がれきで小さくはねる
+    const c = timeOfDay === 'night' ? 'rgba(160,185,220,0.9)' : 'rgba(215,232,250,0.95)', hi = timeOfDay === 'night' ? '#b8d0f0' : '#ffffff';
+    const fast = weather === 'storm' ? 0.7 : 1;
+    for (let i = 0; i < RUIN_DRIP.length; i++) {
+      const [x, y0, y1] = RUIN_DRIP[i], P = Math.round((34 + (i * 13) % 34) * fast), t = (T + i * 23) % P, grow = Math.round(16 * fast);
+      R(x, y0 - 1, 1, 1, c);   // はりの下にたまった水
+      if (t < grow) { const big = t > grow * 0.5; R(x, y0, 1, big ? 2 : 1, c); if (big) { R(x - 1, y0 + 1, 3, 1, c); R(x, y0 + 1, 1, 1, hi); } continue; }   // ふくらむ水滴
+      const k = t - grow, y = y0 + 2 + 0.09 * k * k;
+      if (y < y1 - 1) { const yy = Math.round(y); R(x, yy - 2, 1, 2, 'rgba(215,232,250,0.45)'); R(x, yy, 1, 2, c); R(x, yy + 1, 1, 1, hi); continue; }   // 落ちる(うすい尾を引く)
+      const land = k - Math.sqrt((y1 - y0) / 0.09);
+      if (land < 6) { const d = Math.ceil(land); const yy = y1 - 1 - (d < 3 ? 2 : d < 5 ? 1 : 0); R(x - 1 - d, yy, 1, 1, hi); R(x + 1 + d, yy, 1, 1, hi); if (d < 2) R(x - 1, y1 - 1, 3, 1, c); }   // はねる
+    }
+  }
+  if (stage === 'outside' && (timeOfDay === 'night' || timeOfDay === 'evening')) {
+    // 闘技場（OP）:たいまつの炎
+    for (let i = 0; i < OUT_TORCH.length; i++) {
+      const [tx, ty] = OUT_TORCH[i], f = ((T >> 2) + i * 3) % 4, big = tx > 200 ? 1 : 0, h = [5, 6, 5, 4][f] + big * 2, sway = [0, 1, 0, -1][f];
+      R(tx - 1, ty - 1, 4, 2, '#c84a20'); R(tx, ty - h + 1, 2 + big, h - 1, '#ff8a30'); R(tx + sway + 1, ty - h - 1, 1, 2, '#ffd060'); R(tx + 1, ty - 3, 1, 2, '#fff4b0');
+      if (f === 1) R(tx + sway + 1, ty - h - 3, 1, 1, '#ffb040');
+    }
+  }
+  if ((stage === 'building' || stage === 'ruin' || stage === 'outside') && weather === 'fire') for (let i = 0; i < BLD_FIRE.length; i++) { const [x, y, w] = BLD_FIRE[i]; flame(x, y, w || 4, i * 3, 1.6); }
   if (timeOfDay === 'night' && stage === 'arena') {
     if (!WXDEF[weather]) for (const [x, y, s, ph] of STARS) if ((T + ph) % 90 < 6 && (Math.abs(x - 46) > 9 || y > 20)) R(x, y, 1, 1, '#2a3260');
     for (let i = 0; i < TORCH_X.length; i++) {
@@ -820,18 +1419,19 @@ function drawWeatherFx() {
     const c = timeOfDay === 'night' ? 'rgba(150,170,210,0.55)' : 'rgba(200,215,235,0.6)';
     for (let i = 0; i < WXP.length; i++) {
       const [x0, y0, a, z] = WXP[i], sp = (st ? 9 : 7) + z * 4;
-      const y = (y0 + T * sp) % 124 - 4, x = ((x0 - T * sp * (st ? 0.4 : 0.25)) % W + W) % W;
+      const y0b = (y0 + T * sp) % 124 - 4, x = ((x0 - T * sp * (st ? 0.4 : 0.25)) % W + W) % W;
       const len = z < 0.5 ? 4 : 7;
-      const h1 = len >> 1; R(x, y - h1 + 1, 1, h1, c); R(x + 1, y - len + 1, 1, len - h1, c);   // 斜めの線を2本の短い線で(軽くするため)
+      for (const oy of OY(124)) { const y = y0b + oy; if (y - len > H) continue; const h1 = len >> 1; R(x, y - h1 + 1, 1, h1, c); R(x + 1, y - len + 1, 1, len - h1, c); }   // 斜めの線を2本の短い線で(軽くするため)
       // 地面に落ちたところで小さくはねる
       if (i % 3 === 0) { const ph = (T + i * 7) % 18; if (ph < 4) { const sx = (i * 37) % W, sy = 86 + (i * 13) % 32; R(sx - 1 - (ph >> 1), sy - (ph < 2 ? 1 : 0), 1, 1, c); R(sx + 1 + (ph >> 1), sy - (ph < 2 ? 1 : 0), 1, 1, c); } }
+      if (hudOff && i % 3 === 1) { const ph = (T + i * 7) % 18; if (ph < 4) { const sx = (i * 41) % W, sy = 122 + (i * 17) % 54; R(sx - 1 - (ph >> 1), sy - (ph < 2 ? 1 : 0), 1, 1, c); R(sx + 1 + (ph >> 1), sy - (ph < 2 ? 1 : 0), 1, 1, c); } }   // v1.9.9:窓の下の地面でも
     }
   } else if (weather === 'snow') {
     const c = timeOfDay === 'night' ? '#c8d4f0' : '#ffffff';
     for (let i = 0; i < 70; i++) {
       const [x0, y0, a, z] = WXP[i], sp = 0.35 + z * 0.5;
       const y = (y0 + T * sp) % 124 - 4, x = ((x0 + Math.sin((T + a * 200) / 22) * 4 - T * 0.15) % W + W) % W;
-      R(x, y, z > 0.75 ? 2 : 1, z > 0.75 ? 2 : 1, c);
+      for (const oy of OY(124)) if (y + oy < H) R(x, y + oy, z > 0.75 ? 2 : 1, z > 0.75 ? 2 : 1, c);
     }
   } else if (weather === 'sandstorm') {
     // 旗が強くはためく(布が波打って横に伸びる)
@@ -845,12 +1445,14 @@ function drawWeatherFx() {
     }
     const cols = timeOfDay === 'night' ? ['rgba(170,145,110,0.7)', 'rgba(70,55,40,0.6)'] : ['rgba(250,230,180,0.85)', 'rgba(130,90,50,0.6)'];
     // 風のすじ(長くうすい線)
-    for (let i = 0; i < 10; i++) { const [x0, y0, a, z] = WXP[i + 100]; const x = (x0 * 2 + T * (10 + z * 6)) % (W + 40) - 40, y = 10 + (y0 % 104); R(x, y, 18 + ((z * 20) | 0), 1, 'rgba(240,215,160,0.3)'); }
+    for (let i = 0; i < 10; i++) { const [x0, y0, a, z] = WXP[i + 100]; const x = (x0 * 2 + T * (10 + z * 6)) % (W + 40) - 40, y = 10 + (y0 % 104); R(x, y, 18 + ((z * 20) | 0), 1, 'rgba(240,215,160,0.3)'); if (hudOff && y < 68) R(x, y + 110, 18 + ((z * 20) | 0), 1, 'rgba(240,215,160,0.3)'); }
     for (let i = 0; i < 100; i++) {
       const [x0, y0, a, z] = WXP[i], sp = 5 + z * 6;
       const x = (x0 + T * sp) % (W + 10) - 10, y = (y0 + Math.sin((T + a * 300) / 9) * 2 + T * 0.3) % 120;
-      R(x, y, 2 + ((z * 4) | 0), 1, cols[i & 1]);
+      for (const oy of OY(120)) if (y + oy < H) R(x, y + oy, 2 + ((z * 4) | 0), 1, cols[i & 1]);
     }
+  } else if (weather === 'fire') {
+    fireFx();
   } else if (weather === 'sakura' || weather === 'leaves') {
     leafFx(0, 60);
   }
@@ -863,14 +1465,42 @@ function leafFx(from, to) {
   ctx.globalAlpha = dim;
   for (let i = from; i < to; i++) {
     const [x0, y0, a, z] = WXP[i], sp = (sak ? 0.45 : 0.55) + z * 0.5;
-    const y = (y0 + T * sp) % 124 - 4, x = ((x0 + Math.sin((T + a * 300) / (sak ? 16 : 24)) * (sak ? 6 : 9) + T * (sak ? 0.5 : 0.2)) % W + W) % W;
+    const y0b = (y0 + T * sp) % 124 - 4, x = ((x0 + Math.sin((T + a * 300) / (sak ? 16 : 24)) * (sak ? 6 : 9) + T * (sak ? 0.5 : 0.2)) % W + W) % W;
     const f = ((T >> 3) + i) % 4, c = cols[i % cols.length];
-    if (sak) { if (f === 0) R(x, y, 2, 1, c); else if (f === 2) R(x, y, 1, 2, c); else R(x, y, 1, 1, c); }
-    else { if (f === 0) { R(x, y, 3, 1, c); R(x + 1, y + 1, 1, 1, c); } else if (f === 2) { R(x, y, 1, 3, c); R(x + 1, y + 1, 1, 1, c); } else R(x, y, 2, 2, c); }
+    for (const oy of OY(124)) {
+      const y = y0b + oy; if (y >= H) continue;
+      if (sak) { if (f === 0) R(x, y, 2, 1, c); else if (f === 2) R(x, y, 1, 2, c); else R(x, y, 1, 1, c); }
+      else { if (f === 0) { R(x, y, 3, 1, c); R(x + 1, y + 1, 1, 1, c); } else if (f === 2) { R(x, y, 1, 3, c); R(x + 1, y + 1, 1, 1, c); } else R(x, y, 2, 2, c); }
+    }
   }
   ctx.globalAlpha = 1;
 }
 // キャラの手前に描く天気(手前のもや・砂・花びら・稲光の白い光)
+// 炎上:奥の地面でゆれる炎と、舞い上がる火の粉
+const FIRE_SPOT = [[-4, 86, 18], [16, 84, 10], [60, 83, 8], [96, 82, 7], [140, 83, 8], [168, 82, 9], [200, 84, 10], [222, 85, 14], [240, 86, 18]];
+function flame(x, y, w, ph, tall = 2.2) {
+  // 炎の舌:ゆらゆら横にゆれながら、上へいくほど細く。外から 暗い赤→赤→だいだい→黄→白っぽい芯
+  for (let k = 0; k < w; k++) {
+    const base = (w / 2 - Math.abs(k - w / 2 + 0.5)) / (w / 2);
+    const h = Math.round(base * w * tall * (0.75 + 0.25 * Math.sin((T + ph * 7 + k * 5) / 3.5)) + Math.sin((T * 1.7 + ph * 13 + k * 9) / 5) * 2.5);
+    if (h <= 0) continue;
+    const sway = Math.round(Math.sin((T + ph * 5) / 6) * Math.min(3, h / 6));
+    const col = (f, c) => { const hh = Math.round(h * f); if (hh > 0) R(x + k + Math.round(sway * f), y - hh, 1, hh, c); };
+    col(1, '#8a1a10'); col(0.88, '#d8381a'); col(0.66, '#ff7a28'); col(0.42, '#ffc040'); if (h > 6) col(0.2, '#fff0b0');
+  }
+  if (((T + ph * 17) % 9) < 2) R(x + (ph * 7 % Math.max(1, w)), y - Math.round(w * tall) - 3, 1, 1, '#ffd060');   // ちぎれて飛ぶ炎のかけら
+}
+function fireFx() {
+  FIRE_SPOT.forEach(([x, y, w], i) => flame(x, y, w, i));
+  const vh = VH();
+  if (hudOff) [[-6, 179, 22], [30, 179, 12], [214, 179, 14], [238, 179, 24]].forEach(([x, y, w], i) => flame(x, y, w, i + 20, 2.6));   // 窓を閉じているときは画面の下の手前にも炎
+  for (let i = 0; i < 140; i++) {
+    const [x0, y0, a, z] = WXP[i], sp = 0.4 + z * 0.6;
+    const y = vh - ((y0 * vh / 120 + T * sp) % (vh + 6)), x = ((x0 + Math.sin((T + a * 300) / 14) * 5 + T * 0.15) % W + W) % W;
+    const on = ((T + i * 11) % 40) < 30;
+    if (on) R(x, y, z > 0.85 ? 2 : 1, z > 0.85 ? 2 : 1, z > 0.6 ? '#ffd060' : z > 0.3 ? '#ffa030' : '#ff5a18');
+  }
+}
 function drawWeatherFront() {
   if (weather === 'fog') {
     // ゆっくり流れる白いもや(手前の低いところ)
@@ -880,14 +1510,22 @@ function drawWeatherFront() {
       ctx.fillStyle = `rgba(${fc},${0.10 + (i & 1) * 0.04})`;
       R(x + 10, y, w - 20, 3, ctx.fillStyle); R(x, y + 3, w, 6, ctx.fillStyle); R(x + 14, y + 9, w - 28, 3, ctx.fillStyle);
     }
+    if (hudOff) for (let i = 4; i < 9; i++) {   // v1.9.9:窓を閉じているときは、窓の下にももや
+      const w = 150 + (i - 4) * 30, x = ((T * (0.15 + (i - 4) * 0.06) + i * 70) % (W + w)) - w, y = 70 + i * 11;
+      ctx.fillStyle = `rgba(${fc},${0.10 + (i & 1) * 0.04})`;
+      R(x + 10, y, w - 20, 3, ctx.fillStyle); R(x, y + 3, w, 6, ctx.fillStyle); R(x + 14, y + 9, w - 28, 3, ctx.fillStyle);
+    }
   } else if (weather === 'sandstorm') {
     const c = timeOfDay === 'night' ? 'rgba(110,90,70,0.5)' : 'rgba(225,190,130,0.55)';
-    for (let i = 130; i < 150; i++) { const [x0, y0, a, z] = WXP[i]; const x = (x0 + T * (8 + z * 4)) % (W + 10) - 10, y = 60 + (y0 % 58); R(x, y, 4 + ((z * 4) | 0), 1, c); }
-    const ph = (T % 160) / 160; ctx.fillStyle = `rgba(200,160,100,${0.10 + 0.08 * Math.sin(ph * Math.PI * 2)})`; ctx.fillRect(0, 0, cv.width, 120 * S);   // 強い風が来るたびに砂っぽくなる
+    for (let i = 130; i < 150; i++) { const [x0, y0, a, z] = WXP[i]; const x = (x0 + T * (8 + z * 4)) % (W + 10) - 10, y = 60 + (y0 % 58); R(x, y, 4 + ((z * 4) | 0), 1, c); if (hudOff) R(x - 30, y + 58, 4 + ((z * 4) | 0), 1, c); }
+    const ph = (T % 160) / 160; ctx.fillStyle = `rgba(200,160,100,${0.10 + 0.08 * Math.sin(ph * Math.PI * 2)})`; ctx.fillRect(0, 0, cv.width, VH() * S);   // 強い風が来るたびに砂っぽくなる
+  } else if (weather === 'fire') {
+    const ph = Math.sin(T / 11) * 0.5 + Math.sin(T / 5) * 0.3; ctx.fillStyle = `rgba(255,90,24,${0.11 + 0.05 * ph})`; ctx.fillRect(0, 0, cv.width, VH() * S);   // 炎の照り返しがゆらぐ
+    const vh = VH(); for (let i = 0; i < 10; i++) { ctx.fillStyle = `rgba(255,${60 + i * 8},20,${(0.06 - i * 0.005) * (1 + 0.3 * ph)})`; ctx.fillRect(0, (vh - 4 - i * 4) * S, cv.width, 4 * S); ctx.fillRect(0, 0, (20 - i * 2) * S, vh * S); ctx.fillRect((W - 20 + i * 2) * S, 0, (20 - i * 2) * S, vh * S); }   // 画面のふちが赤く燃える
   } else if (weather === 'sakura' || weather === 'leaves') {
     leafFx(60, 75);
   } else if (weather === 'storm') {
-    const ba = boltA(); if (ba) { ctx.fillStyle = `rgba(255,255,255,${0.35 * ba})`; ctx.fillRect(0, 0, cv.width, 120 * S); }
+    const ba = boltA(); if (ba) { ctx.fillStyle = `rgba(255,255,255,${0.35 * ba})`; ctx.fillRect(0, 0, cv.width, VH() * S); }
   }
 }
 function setTime(mode) { timeOfDay = TOD[mode] ? mode : 'day'; drawBG(); }
@@ -900,12 +1538,12 @@ function setScene(sc) {
   weather = WEATHERS.includes(sc.weather) && !INDOOR.includes(stage) ? sc.weather : 'none';
   drawBG();
 }
-const TIMES = ['day', 'evening', 'night'];
+const TIMES = ['morning', 'day', 'evening', 'night'];
 // 設定の名前(画面に出す)
 const SCENE_LABELS = {
-  stage: { arena: '闘技場', village: '村', plains: '草原', beach: '砂浜', canyon: '渓谷', desert: '砂漠', throne: '玉座の間' },
-  time: { day: '昼', evening: '夕方', night: '夜' },
-  weather: { none: 'なし', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧', sandstorm: '砂嵐', sakura: '花吹雪', leaves: '落ち葉' },
+  stage: { arena: '闘技場', outside: '闘技場（OP）', village: '村', plains: '草原', beach: '砂浜', canyon: '渓谷', desert: '砂漠', throne: '玉座の間', building: '？？？', ruin: '？？？(倒壊)' },
+  time: { morning: '朝', day: '昼', evening: '夕方', night: '夜' },
+  weather: { none: 'なし', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧', sandstorm: '砂嵐', sakura: '花吹雪', leaves: '落ち葉', fire: '炎上' },
 };
 // 設定(random を含む)から、実際に使う背景を決める。天候のランダムは「なし」が出やすい(3回に1回)
 function resolveScene(pref, rnd) {
@@ -925,7 +1563,7 @@ function previewScene(sc, canvas) {
   setScene(sc);
   const c = canvas.getContext('2d'); c.imageSmoothingEnabled = false;
   c.clearRect(0, 0, canvas.width, canvas.height);
-  c.drawImage(bg, 0, 0, bg.width, bg.height, 0, 0, canvas.width, canvas.height);
+  c.drawImage(bg, 0, 0, bg.width, 120 * S, 0, 0, canvas.width, canvas.height);   // 見本は窓の上の部分(今までと同じ)
   setScene(keep);
 }
 function setWeather(w) { weather = WEATHERS.includes(w) && !INDOOR.includes(stage) ? w : 'none'; drawBG(); }
@@ -1222,7 +1860,7 @@ function draw() {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.drawImage(bg, camX * S, camY * S);
   if (!ougiBg) { drawBGFx(); drawWeatherFx(); }
-  if (darkA > 0.01) { ctx.fillStyle = `rgba(10,6,30,${darkA})`; ctx.fillRect(0, 0, cv.width, 120 * S); }
+  if (darkA > 0.01) { ctx.fillStyle = `rgba(10,6,30,${darkA})`; ctx.fillRect(0, 0, cv.width, VH() * S); }
   if (ougiBg) drawOugiBg();
   if (darkA > 0.3 && !ougiBg) for (let i = 0; i < 14; i++) R(((i * 53 + T * 11) % W), (i * 37 + T * 5) % 116, 10 + (i % 3) * 6, 1, 'rgba(255,230,150,0.35)');
   // 地割れ・斬撃の跡
@@ -1253,7 +1891,7 @@ function draw() {
   camX = 0; camY = 0;
   if (!cut) for (const u of Object.values(units)) { drawBonus(u); } // v1.8.3:補正の表示(v1.9.5:状態異常は頭の上ではなく、パネルのすぐ上 drawAilBar)
   if (cut) drawCutIn();
-  drawHUD();
+  if (!hudOff) drawHUD();   // v1.9.9:情報ウィンドウを閉じているときは描かない(隠れていた背景が見える)
   for (const t of texts) {
     const rise = Math.min(t.t, 10), bounce = t.t < 6 ? -Math.round(Math.sin(t.t / 6 * Math.PI) * 3) : 0;
     ctx.globalAlpha = t.life < 10 ? t.life / 10 : 1;
@@ -3817,7 +4455,7 @@ const midY = u => FLOOR + u.dy + (u.land || 0) - 20;   // 体のまん中の高�
 // アリーナ全体に重ねる背景
 function drawOugiBg() {
   const t = ougiBg.t, k = ougiBg.k;
-  const veil = (c) => { ctx.fillStyle = c; ctx.fillRect(0, 0, cv.width, 120 * S); };
+  const veil = (c) => { ctx.fillStyle = c; ctx.fillRect(0, 0, cv.width, VH() * S); };
   const disc = (mx, my, r, inner, edge) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) R(mx + x, my + y, 1, 1, x * x + y * y > (r - 2) * (r - 2) ? edge : inner); };
   const rays = (mx, my, n, len, col, spin) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + t / spin; for (let q = 12; q < len; q++) R(mx + Math.cos(a) * q, my + Math.sin(a) * q, 1, 1, `rgba(${col},${0.45 - q / (len * 2.2)})`); } };
   if (k === 'meteor') {          // 緑の星が降りそそぐ
@@ -3834,7 +4472,7 @@ function drawOugiBg() {
       const cres = (x + 5) * (x + 5) + (y - 2) * (y - 2) < (r - 2) * (r - 2);
       R(mx + x, my + y, 1, 1, cres ? 'rgba(160,200,255,0.25)' : (x * x + y * y > (r - 1) * (r - 1) ? '#a8d0ff' : '#e8f4ff'));
     }
-    for (let i = 0; i < 6; i++) { const x = 40 + i * 36 + Math.round(Math.sin((t + i * 9) / 10) * 4); ctx.fillStyle = `rgba(150,200,255,${0.10 + 0.05 * Math.sin((t + i * 7) / 6)})`; ctx.fillRect(x * S, 0, 10 * S, 120 * S); }
+    for (let i = 0; i < 6; i++) { const x = 40 + i * 36 + Math.round(Math.sin((t + i * 9) / 10) * 4); ctx.fillStyle = `rgba(150,200,255,${0.10 + 0.05 * Math.sin((t + i * 7) / 6)})`; ctx.fillRect(x * S, 0, 10 * S, VH() * S); }
   } else if (k === 'sol' || k === 'aether') {   // 黄色い太陽と回る光（天空は太陽 → 月光）
     veil(k === 'aether' ? 'rgba(70,40,120,0.30)' : 'rgba(120,80,10,0.25)');
     rays(128, 26, 12, 60, '255,220,100', 30);
@@ -3863,7 +4501,7 @@ function drawOugiBg() {
     for (let i = 0; i < 14; i++) R((i * 41 + 7) % W, 118 - ((t * 1.5 + i * 17) % 110), 1, 3, 'rgba(150,240,120,0.45)');
   } else if (k === 'sky') {      // 空が明るく開け、光の羽が舞う
     veil('rgba(120,200,255,0.25)');
-    for (let i = 0; i < 6; i++) { const x = 30 + i * 40; ctx.fillStyle = 'rgba(220,245,255,0.12)'; ctx.fillRect(x * S, 0, 12 * S, 120 * S); }
+    for (let i = 0; i < 6; i++) { const x = 30 + i * 40; ctx.fillStyle = 'rgba(220,245,255,0.12)'; ctx.fillRect(x * S, 0, 12 * S, VH() * S); }
     for (let i = 0; i < 12; i++) { const x = (i * 43 + Math.sin((t + i * 10) / 12) * 8) % W, y = ((i * 23 + t) % 120); R(x, y, 2, 1, '#ffffff'); R(x + 1, y + 1, 1, 1, '#c8ecff'); }
   }
 }
@@ -4946,8 +5584,11 @@ global.BattleAnim = {
   onKo: (f) => { onKo = f || null; }, // v1.8.1:HPが0になった瞬間に呼ぶ(side)
   onGuard: (f) => { onGuard = f || null; }, // v1.8.5:大盾・翼の守護・影・キャンセルで防いだ瞬間に呼ぶ(rec)
   setSpeed: (s) => { speed = s || 1; },
+  // v1.9.9:情報ウィンドウ(下の名前・HP・ATKなどのパネルと状態異常の札)を閉じる/開く
+  setHud: (on) => { hudOff = !on; }, getHud: () => !hudOff,
   isFast: () => fast,
   // テスト用
+  _bg: () => bg, // v1.9.9:背景の絵(テスト用)
   _units: () => units, _hpLayout: hpLayout, _turbo: (n) => { maxSteps = n || 6; }, _step: (n = 1) => { for (let i = 0; i < n; i++) step(); }, _sprites: () => Object.keys(SPR), _frames: (id) => Object.keys((SPR[id] || {}).frames || {}), _follow: (id) => FOLLOW.has(id), _hairKeys: (id) => HAIR_KEYS_BY[id], _chars: CHARS, _ougi: OUGI_ORDER,
 };
 })(window);
