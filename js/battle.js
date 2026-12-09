@@ -44,6 +44,7 @@
       equip: weapon,      // 元の武器(疾風の刃・武器破壊で weapon が入れ替わっても、名前の判定に使う)
       cancelNext: 0,
       laguz: null,
+      holy: char.holyWater ? C.holyWater.amount : 0, // v2.0.0:聖水(魔防+7、ラウンドごとに-1)
     };
     // ラグズ(v1.3.0):最初は化身前。化身ゲージの初期値は幸運(上限20)
     if (char.race === "ラグズ" && char.statsHuman) {
@@ -104,7 +105,8 @@
     return u.skill === name || u.weapon.weaponSkill === name || DB.weaponSkillsOf(u.weapon).includes(name) || !!(u.extraSkills && u.extraSkills.includes(name));
   }
 
-  // v1.6.4:『衝撃』の麻痺。麻痺している間は、スキル(武器スキルも)が働かない(兵種スキルは働く)
+  // v1.6.4:『衝撃』の麻痺。麻痺している間は、スキル(武器スキルも)が働かない
+  // v2.0.0(ガトー指示):麻痺はそのラウンドの終わりまで、兵種スキルも含めてすべてのスキルを無効にする
   // v1.9.6:バトル準備で『手加減』のスイッチを OFF にすると、その戦いでは手加減が働かない(mercyDisabled)
   const owns = (u, name) => !u.paralysis && !(name === "手加減" && u.mercyDisabled) && isSkillOwner(u, name);
 
@@ -173,8 +175,9 @@
 
   const isHuman = (u) => !!(u.laguz && !u.laguz.transformed);
 
-  // v1.4.5:兵種スキルの効果(俊足:回避+20・速さ+3)。見切りでは消えない(兵種スキルは常に有効)
+  // v1.4.5:兵種スキルの効果(俊足:回避+20・速さ+3)。見切りでは消えない(v2.0.0:麻痺の間は消える)
   function classEffect(u) {
+    if (u.paralysis) return {}; // v2.0.0:麻痺の間は兵種スキルも働かない
     const name = DB.classSkillOf(u.className, u); // v1.9.6:炎特化の魔道士はクラスチェンジしても俊足。アイクモード1・2体目のバンデットはなし
     return (name && C.classSkillEffects && C.classSkillEffects[name]) || {};
   }
@@ -212,6 +215,7 @@
       const m = braveRate(u);
       for (const k of ["str", "skl", "spd"]) s[k] = Math.floor(s[k] * m);
     }
+    if (u.holy > 0) s.res += u.holy; // v2.0.0:聖水(アイテムなので麻痺でも消えない)
     // v1.6.5:『盗む』で盗んだドーピングアイテム(戦闘中ずっと)
     for (const [k, v] of Object.entries(u.buff || {})) s[k] = (s[k] || 0) + v;
     if (!hasSkill(u, enemy, "安定")) { // v1.4.3:安定は下がった能力を受けない
@@ -766,13 +770,13 @@
         // v1.6.4:『衝撃』の追加効果。当たったとき、幸運÷2の確率で相手を麻痺させる(次のラウンドの終わりまで、スキルが働かない)
         // v1.9.3:幸運÷2 → 幸運の確率(ガトー指示)
         if (shock && def.hp > 0 && !def.paralysis && rng.percent(curStats(att, def).lck) && !earthWard(def, att)) {
-          def.paralysis = { turns: C.paralysis.turns, round };
+          def.paralysis = { round };
           def.rageSet = {}; def.rageOn = false;
           push({ type: "paralyze", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は麻痺した!スキルが働かない` });
         }
         // v1.9.6:トロン・〇〇の大剣。当たったとき、技の確率で相手を麻痺させる(衝撃の麻痺と同じ。ダメージ0でも当たれば)
         if (att.weapon.paralyzeOnHit && def.hp > 0 && !def.paralysis && rng.percent(curStats(att, def).skl) && !earthWard(def, att)) {
-          def.paralysis = { turns: C.paralysis.turns, round };
+          def.paralysis = { round };
           def.rageSet = {}; def.rageOn = false;
           push({ type: "paralyze", actor: att.side, target: def.side, byWeapon: att.weapon.name, forecast: fc(), text: `${att.weapon.name}の効果!${def.name}は麻痺した!スキルが働かない` });
         }
@@ -1254,7 +1258,7 @@
           }
           // v1.9.6:『咆哮』の追加効果。相手を麻痺させる(地の祝福は受けない。麻痺したラウンドは数えず、次のラウンドの終わりに治る)
           if (foe.hp > 0 && !foe.paralysis && !earthWard(foe, u)) {
-            foe.paralysis = { turns: C.paralysis.turns, round };
+            foe.paralysis = { round };
             foe.rageSet = {}; foe.rageOn = false;
             push({ type: "paralyze", actor: u.side, target: foe.side, forecast: fc(), text: `${foe.name}は麻痺した!スキルが働かない` });
           }
@@ -1287,7 +1291,7 @@
       //   傷薬(HP10回復・70%)/特効薬(HP全回復・15%)/ドーピングアイテム(力・技・幸運・守備のどれか+2・15%)
       for (const u of [first, second]) {
         const foe = other(u);
-        if (dead() || u.sleep || DB.classSkillOf(u.className, u) !== "盗む") continue;
+        if (dead() || u.sleep || u.paralysis || DB.classSkillOf(u.className, u) !== "盗む") continue; // v2.0.0:麻痺の間は働かない
         if (curStats(u, foe).spd - curStats(foe, u).spd < C.steal.spdGap || !rng.percent(curStats(u, foe).lck)) continue;
         const items = C.steal.items;
         let r = rng.int(0, items.reduce((a, it) => a + it.percent, 0) - 1);
@@ -1321,7 +1325,7 @@
       // v1.8.6:『杖』(神官・司祭の兵種スキル)。ラウンドの終わりに幸運%で、6つのうち意味のあるものから1つ
       for (const u of [first, second]) {
         const foe = other(u);
-        if (dead() || u.sleep || DB.classSkillOf(u.className, u) !== "杖" || !rateRoll(u, curStats(u, foe).lck)) continue;
+        if (dead() || u.sleep || u.paralysis || DB.classSkillOf(u.className, u) !== "杖" || !rateRoll(u, curStats(u, foe).lck)) continue;
         const sick = !!(u.status || u.paralysis || u.confusion || u.silence);
         const list = [
           !foe.sleep && "睡眠", !foe.paralysis && "麻痺", !foe.confusion && "混乱", sick && "状態異常回復",
@@ -1346,7 +1350,7 @@
           foe.sleep = { turns: C.sleep.turns, round };
           push({ type: "sleep", actor: u.side, target: foe.side, forecast: fc(), text: `${foe.name}は眠ってしまった!` });
         } else if (eff === "麻痺") {
-          foe.paralysis = { turns: C.paralysis.turns, round };
+          foe.paralysis = { round: round + 1 }; // v2.0.0:ラウンドの終わりの杖の麻痺は、次のラウンドの終わりまで
           foe.rageSet = {}; foe.rageOn = false;
           push({ type: "paralyze", actor: u.side, target: foe.side, forecast: fc(), text: `${foe.name}は麻痺した!スキルが働かない` });
         } else if (eff === "混乱") {
@@ -1377,10 +1381,12 @@
         }
       }
 
-      // v1.6.4:麻痺(衝撃)。麻痺したラウンドは数えず、次のラウンドの終わりに治る
+      // v2.0.0:聖水の魔防+は、ラウンドの終わりごとに-1
+      for (const u of [first, second]) if (!dead() && u.holy > 0) u.holy = Math.max(0, u.holy - C.holyWater.decay);
+      // v1.6.4:麻痺(衝撃)。v2.0.0:麻痺したラウンドの終わりに治る(ラウンドの終わりの杖でかかったときは次のラウンドの終わり)
       for (const u of [first, second]) {
-        if (dead() || !u.paralysis || u.paralysis.round === round) continue;
-        if (--u.paralysis.turns <= 0) {
+        if (dead() || !u.paralysis || (u.paralysis.round || 0) > round) continue;
+        {
           u.paralysis = null;
           push({ type: "wake", actor: u.side, paralysis: true, forecast: fc(), text: `${u.name}の麻痺が治った` });
         }

@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=1.9.9">
+<link rel="stylesheet" href="css/style.css?v=2.0.0">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=1.9.9">
-<link rel="stylesheet" href="css/portrait.css?v=1.9.9">
+<link rel="stylesheet" href="css/portrait_auto.css?v=2.0.0">
+<link rel="stylesheet" href="css/portrait.css?v=2.0.0">
 </head>
 <body>
 
@@ -46,7 +46,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v1.9.9</p>
+          <p class="version">v2.0.0</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -318,7 +318,7 @@
             <li>スキルの色:<span class="hs-chip">紫</span>抽選のスキル、<span class="hs-chip ws">緑の枠</span>武器についたスキル、<span class="hs-chip cs">オレンジ</span>兵種スキル(剣士・ソードマスター・バンデットの必殺+5、アーチャー・スナイパーの命中+10、魔道士(炎特化・男)の俊足(クラスチェンジしても持ったまま)、バーサーカーの必殺+10、シーフ・アサシンの盗む)。</li>
             <li>『流星』『天空』などの<b>奥義</b>は、発動すると大きな演出が出ます。『女神の加護』はスキルルーレットには出ません(スキル選択では選べます)。</li>
             <li>『見切り』は相手のスキルを、『能力勝負』はお互いのスキル・バイオリズム・属性を無効にします(『能力勝負』と相手の『見切り』は相殺)。</li>
-            <li>『ぶちかまし』(体格×1.5%で、攻撃のあとに体格分のダメージをもう一撃)、『エリート』(ベオクだけ。ラウンドの始めに幸運の確率で上級職になって戦う。アーケードでは成長率+10%。ふつうのアーケードはイナ戦までクラスチェンジしない)、『大器晩成』(5ラウンド目から体格以外の能力値+5)、『地の祝福』(状態異常を受けず、ラウンドのはじめに下がった能力を元に戻す)、『衝撃』(当たると、幸運÷2の確率で相手を麻痺させてスキルを止める)。</li>
+            <li>『ぶちかまし』(体格×1.5%で、攻撃のあとに体格分のダメージをもう一撃)、『エリート』(ベオクだけ。ラウンドの始めに幸運の確率で上級職になって戦う。アーケードでは成長率+10%。ふつうのアーケードはイナ戦までクラスチェンジしない)、『大器晩成』(5ラウンド目から体格以外の能力値+5)、『地の祝福』(状態異常を受けず、ラウンドのはじめに下がった能力を元に戻す)、『衝撃』(当たると、幸運の確率で相手を麻痺させ、そのラウンドの終わりまで相手のすべてのスキルを止める)。</li>
             <li>スキルの効果は、タイトルの<b>データ集</b>でいつでも確かめられます。</li>
             <li>武器スキルと同じスキルは、抽選に出ません。</li>
           </ul>
@@ -726,23 +726,23 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=1.9.9"></script>
-  <script src="js/config.js?v=1.9.9"></script>
-  <script src="js/rng.js?v=1.9.9"></script>
-  <script src="js/gamedb.js?v=1.9.9"></script>
-  <script src="js/generator.js?v=1.9.9"></script>
-  <script src="js/randomchar.js?v=1.9.9"></script>
-  <script src="js/battle.js?v=1.9.9"></script>
-  <script src="js/tournament.js?v=1.9.9"></script>
-  <script src="js/arcade.js?v=1.9.9"></script>
-  <script src="js/teambattle.js?v=1.9.9"></script>
-  <script src="js/knockout.js?v=1.9.9"></script>
-  <script src="js/storage.js?v=1.9.9"></script>
-  <script src="js/ui.js?v=1.9.9"></script>
-  <script src="js/updates.js?v=1.9.9"></script>
+  <script src="js/gamedata.js?v=2.0.0"></script>
+  <script src="js/config.js?v=2.0.0"></script>
+  <script src="js/rng.js?v=2.0.0"></script>
+  <script src="js/gamedb.js?v=2.0.0"></script>
+  <script src="js/generator.js?v=2.0.0"></script>
+  <script src="js/randomchar.js?v=2.0.0"></script>
+  <script src="js/battle.js?v=2.0.0"></script>
+  <script src="js/tournament.js?v=2.0.0"></script>
+  <script src="js/arcade.js?v=2.0.0"></script>
+  <script src="js/teambattle.js?v=2.0.0"></script>
+  <script src="js/knockout.js?v=2.0.0"></script>
+  <script src="js/storage.js?v=2.0.0"></script>
+  <script src="js/ui.js?v=2.0.0"></script>
+  <script src="js/updates.js?v=2.0.0"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=1.9.9"></script>
-  <script src="js/battleanim.js?v=1.9.9"></script>
-  <script src="js/main.js?v=1.9.9"></script>
+  <script src="js/battleanim_sprites.js?v=2.0.0"></script>
+  <script src="js/battleanim.js?v=2.0.0"></script>
+  <script src="js/main.js?v=2.0.0"></script>
 </body>
 </html>

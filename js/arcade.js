@@ -128,6 +128,20 @@
   const PRAYER_STAGE = 9, PRAYER_SWORD = "sword:祈りの剣";
   // ラグネル以外の武器は4つまで。5つ目を手に入れるときは1つ手放す
   const WEAPON_LIMIT = 4;
+  // v2.0.0(ガトー指示):ふつうのアーケードの1対1で、5体目を倒すと店。お金はなし
+  //   ベオク:武器屋。使える武器種の★4以下からランダムに4つ並び、1つだけもらえる。錬成(★2以下だけ)も1本だけ(キャラ作成の錬成と同じ範囲のランダム)
+  //   ラグズ:道具屋。聖水・女神の像・化身の石(2回分)・天使の羽衣から1つ
+  const SHOP = {
+    STAGE: 5, SIZE: 4, MAX_STARS: 4, FORGE_MAX_STARS: 2, BUY_LIMIT: 1, FORGE_LIMIT: 1,
+    LIMIT: 4, // 持てる武器は4つまで(5つ目をもらうときは1つ手放す)
+  };
+  const SHOP_ITEMS = {
+    holywater: { name: "聖水", desc: "使うと、その試合は魔防+7から始まり、ラウンドごとに-1(試合が終わると切れる)。3回分", holy: 3 },
+    statue: { name: "女神の像", desc: "幸運+2(手に入れたときに使う)", stat: "lck", n: 2 },
+    stone2: { name: "化身の石(2回分)", desc: "使うと、その試合は化身ゲージ20(化身した状態)から始まる。2回分", stone: 2 },
+    robe: { name: "天使の羽衣", desc: "最大HP+7(手に入れたときに使う)", stat: "hp", n: 7 },
+  };
+  const SHOP_ITEM_IDS = Object.keys(SHOP_ITEMS);
   // 7〜9体目の上級職の敵は守備(素の値)が15まで
   const IKE_DEF_CAP = { from: 7, to: 9, def: 15 };
   // v1.6.5:3〜6体目の敵は守備(素の値)が10まで(敵が固く、アイクの攻撃が通らなかったため。ガトー指示)
@@ -603,6 +617,7 @@
     } else {
       c.stats = { ...state.stats, con };
     }
+    if (state.useHoly && (state.holyLeft || 0) > 0) c.holyWater = true; // v2.0.0:聖水を使う試合
     return c;
   }
   // v1.9.0:アイテムを選ぶ(id は ITEMS のキー)。女神の像はその場で使う(幸運+2)
@@ -619,6 +634,12 @@
       return true;
     }
     state.pending.shift();
+    return true;
+  }
+  // v2.0.0:聖水を使って試合を始めたら、残りの回数を減らす
+  function consumeHoly(state) {
+    if (!state.useHoly || !(state.holyLeft > 0)) return false;
+    state.holyLeft--; state.useHoly = false;
     return true;
   }
   // v1.9.0:化身の石を使って試合を始めたら、残りの回数を減らす
@@ -768,6 +789,11 @@
       }
       const tw = enemy && !Array.isArray(enemy) ? tradeWeaponOf(state, saved, enemy) : null;
       if (tw) state.pending.push({ type: "trade", weapon: tw, mark: (enemy.marks && enemy.marks[tw]) || null, from: enemy.name });
+      // v2.0.0:店(1対1だけ。ベオクは武器屋・ラグズは道具屋)
+      if (!isTeam(state) && !state.plus && stage === SHOP.STAGE) {
+        state.pending.push(isLaguz(saved) ? { type: "shop", laguz: true, options: SHOP_ITEM_IDS.slice(), sold: [] }
+          : { type: "shop", options: shopOptions(state, saved), sold: [], forged: [] });
+      }
     }
     if (state.skillMode === "carry") {
       const have = state.skills.slice();
@@ -1040,6 +1066,87 @@
     state.pending.shift();
     return true;
   }
+  // ================= v2.0.0:店(ふつうのアーケードの1対1、5体目を倒したあと) =================
+  // 並べる武器:自分の職業で使える武器種の★1〜★4(専用・隠し・名前だけの武器、持っている武器は除く)からランダムに4つ(同じアーケードなら同じ)
+  function shopOptions(state, saved) {
+    const held = heldWeapons(state, saved);
+    const pool = Object.values(DB.weapons).filter((w) => !w.exclusive && !w.hidden && !w.nameOnly && !isTraining(w.id)
+      && DB.weaponStars(w) >= 1 && DB.weaponStars(w) <= SHOP.MAX_STARS && canWield(state, saved, w.id) && !held.includes(w.id)).map((w) => w.id).sort();
+    const rng = global.Rng.createSeededRng(`${state.seed}|shop${state.stage}`);
+    const out = [];
+    while (out.length < SHOP.SIZE && pool.length) out.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
+    return out;
+  }
+  const shopMarks = (state, saved) => ({ ...(state.marks || (state.weapons ? {} : saved.marks) || {}) });
+  // 錬成できる武器:持っている★2以下の武器で、まだ錬成されていないもの(暗殺者のダガーなど錬成の除外は除く)
+  function canForge(state, saved, id) {
+    const w = DB.weapons[id];
+    if (!w || isLaguz(saved) || !heldWeapons(state, saved).includes(id)) return false;
+    const st = DB.weaponStars(w);
+    if (st < 1 || st > SHOP.FORGE_MAX_STARS || (global.Config.weaponMark.exclude || []).includes(w.name)) return false;
+    return !shopMarks(state, saved)[id];
+  }
+  // 買う。give:手放す武器(持ち物が4つのときだけ必要)
+  function buyWeapon(state, saved, id, give) {
+    const p = state.pending[0];
+    if (!p || p.type !== "shop" || p.laguz || !p.options.includes(id) || p.sold.length >= SHOP.BUY_LIMIT) return false;
+    const held = heldWeapons(state, saved);
+    if (held.includes(id)) return false;
+    const marks = shopMarks(state, saved);
+    if (held.length >= WEAPON_LIMIT) {
+      const i = held.indexOf(give);
+      if (i < 0) return false;
+      held[i] = id; delete marks[give];
+      if (state.weapon === give) state.weapon = id;
+    } else held.push(id);
+    delete marks[id];
+    state.weapons = held; state.marks = marks;
+    p.sold.push(id);
+    return true;
+  }
+  // 錬成する。数値はキャラ作成の錬成と同じ範囲からランダム(すべて0は引き直し)。結果の印を返す
+  function forgeWeapon(state, saved, id) {
+    const p = state.pending[0];
+    if (!p || p.type !== "shop" || p.laguz || p.forged.length >= SHOP.FORGE_LIMIT || !canForge(state, saved, id)) return null;
+    const M = global.Config.weaponMark;
+    const rng = global.Rng.createSeededRng(`${state.seed}|forge|${id}`);
+    let m;
+    do { m = { might: rng.pick(M.might), hit: rng.pick(M.hit), crit: rng.pick(M.crit), weight: rng.pick(M.weight) }; } while (!m.might && !m.hit && !m.crit && !m.weight);
+    const marks = shopMarks(state, saved);
+    marks[id] = m;
+    state.weapons = heldWeapons(state, saved); state.marks = marks;
+    p.forged.push(id);
+    return m;
+  }
+  // ラグズの道具屋:1つ選ぶ。能力値のアイテムはその場で使い(上限まで)、化身の石は使える回数+2。結果を見せて店を出る
+  function buyShopItem(state, id) {
+    const p = state.pending[0];
+    if (!p || p.type !== "shop" || !p.laguz || !p.options.includes(id)) return false;
+    const it = SHOP_ITEMS[id];
+    if (it.holy) {
+      const h0 = state.holyLeft || 0;
+      state.holyLeft = h0 + it.holy; state.useHoly = false;
+      state.pending[0] = { type: "boost", item: it.name, holy: true, shop: true, from: h0, to: state.holyLeft, chosen: true };
+      return true;
+    }
+    if (it.stone) {
+      const s0 = state.stoneLeft || 0;
+      state.stoneLeft = s0 + it.stone; state.useStone = false;
+      state.pending[0] = { type: "boost", item: it.name, stone: true, shop: true, from: s0, to: state.stoneLeft, chosen: true };
+      return true;
+    }
+    const before = state.stats[it.stat];
+    state.stats[it.stat] = Math.min(before + it.n, (capOf(state) || {})[it.stat] || 99);
+    state.pending[0] = { type: "boost", item: it.name, stat: it.stat, shop: true, from: before, to: state.stats[it.stat], chosen: true };
+    return true;
+  }
+  function leaveShop(state) {
+    const p = state.pending[0];
+    if (!p || p.type !== "shop") return false;
+    state.pending.shift();
+    return true;
+  }
+
   // v1.9.0:EXTRA PLUS の前に交換できる★5の武器(自分で使える・専用でない・まだ持っていない)。ラグズはなし
   function star5Options(state, saved) {
     if (isLaguz(saved)) return [];
@@ -1093,6 +1200,7 @@
     ashnard, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,
     TEAM_SIZE, isTeam, createTeam, makeTeamEnemies, winTeam, teamSkillMode, teamCanTake, chooseTeamSkill, usable,
     ADD_SKILL_STAGE_NORMAL, addSkillStage, NO_FORGE_UNTIL, STRONG_WEAPON_FROM, EARLY_NO_CLASSES, MIN_LEVEL_GAINS, ensureMinGains,
+    SHOP, SHOP_ITEMS, consumeHoly, shopOptions, canForge, buyWeapon, forgeWeapon, buyShopItem, leaveShop, // v2.0.0
     PLUS, isPlusMode, plusIke, plusLeft, star5Options, chooseStar5, ITEM_STAGE, ITEMS, ITEM_IDS, chooseItem, consumeStone, VALKYRIE, heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
     makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName,
   };

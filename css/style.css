@@ -2868,3 +2868,7 @@ body:has(#screen-title.active) .topbar { background: none; }
 
 /* v1.9.9:戦闘アニメの情報ウィンドウを閉じる/開くボタン。スマホ縦はアニメの右上の小さいボタン(css/portrait.css) */
 .arena .ba-hud-tab { display: none; }
+/* 剣士(男)の戦闘アニメの見た目(新/旧)。キャラ一覧の「くわしく」 */
+.oldsword-row { align-items: center; justify-content: flex-start; gap: 6px; margin: 8px 0 2px; }
+.oldsword-row .bo-btn { flex: 0 0 auto; min-width: 64px; }
+.oldsword-row .bo-label { font-size: .85rem; opacity: .85; }

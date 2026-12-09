@@ -199,8 +199,62 @@ def _rolls(fr, ch=None):
 _rolls(FRAMES_M)
 FRAMES_F = build_frames(FEMALE)
 _rolls(FRAMES_F, FEMALE)   # v1.9.7:必殺の最後の回転ジャンプ
+# 必殺の最後の突きの構え(剣を顔の横まで引いて刃を水平に、奥の手を刃先に添える。ガトー指示)
+import fighter as _f
+FRAMES_F['gatotsu'] = _f.frame(FEMALE, 'low', (-8, -21), 0, lean=1, hy=1, back=(10, -19), arm_behind=True, hair='flow')
+# 分身の前のポーズ(相手に背を向け、剣を顔の前に立てる。ガトー指示)
+FRAMES_F['backpose'] = _f.frame(FEMALE, 'stand', (5, -19), -90, back=(-3, -14))
+# 分身の突き:剣先を相手に向ける(斜め上から突き下ろす角度ごと。0度はふつうの thrust を使う)
+for _a, (_h, _l) in {27: ((13, -17), 4), 45: ((11, -17), 4), 63: ((8, -20), 3), 90: ((5, -22), 1)}.items():
+    FRAMES_F['cthr%d' % _a] = _f.frame(FEMALE, 'run2', _h, _a, lean=_l, back=(-6, -18), hair='flow')
 
 if __name__ == '__main__':
     import sys
     from fighter import preview
     preview([(MALE, FRAMES_M), (FEMALE, FRAMES_F)], sys.argv[1] if len(sys.argv) > 1 else 'preview.png')
+
+# ---------------- 旧剣士(男) ----------------
+# v1.9.6 までの剣士(男)の見た目(短髪・鉢巻・青い服)。戦闘アニメの設定「旧剣士(男)」がONのとき使う(ガトー指示)。
+# ふだんの動きも v1.9.6 のまま。流星・追撃の必殺だけ新しい動き(回転のコマ roll1〜4 を追加)
+MALE_OLD = {
+    'name': 'male',
+    'pal': {
+        'K': '#4a2414', 'H': '#7a3e1c', 'h': '#b0642c',
+        'S': '#f4c89c', 's': '#d08e64', 'E': '#1e1a2a', 'e': '#ffffff',
+        'B': '#3a64c8', 'b': '#26428e', 'L': '#7aa0f0',
+        'P': '#4a4468', 'p': '#2c2842', 'Q': '#1e1a2e', 'W': '#8a5632', 'w': '#4a2a18', 'V': '#3a2414',
+        'Y': '#e0b040', 'y': '#9a6e20', 'R': '#d03440', 'r': '#80202c',
+        'M': '#f4f8ff', 'm': '#b0bcd4', 'n': '#6a7690', 'G': '#f0c850', 'g': '#a07820', 'U': '#5a3018',
+    },
+    'blade': 14, 'thin': False,
+    'head': [
+        ".....KKKKK...",
+        "...KKHHHhhK..",
+        "..KHHHHHHhhK.",
+        "..KHHHHHHHhhK",
+        "rRRRRRRRRRRRK",
+        "r.RKHHSSSSSS.",
+        "...KHSSSSSES.",
+        "...KHSSSSSEs.",
+        "...KHsSSSSSSS",
+        "....KssSSSSs.",
+        ".....sssSss..",
+        ".......ss....",
+    ],
+    'torso': [
+        "..rRbBBBBLLB",
+        ".rRbbBBBBBLB",
+        ".rRbbBBBBBBB",
+        "rRRbbBBBBBBB",
+        "rR.bbBBBBBBB",
+        "r..bbBBBBBBb",
+        "r..yYYYYYYYy",
+        "...bbBBBBBbb",
+        "...bbBBBBBb.",
+        "...pbbBBbbb.",
+        "...ppPPPPpp.",
+    ],
+}
+
+FRAMES_M_OLD = build_frames(MALE_OLD)
+_rolls(FRAMES_M_OLD, MALE_OLD)

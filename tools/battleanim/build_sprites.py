@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
-import chars, classes, fighter, mounted, flyer, laguz, birds, throw, bosses  # noqa: E402
+import chars, classes, fighter, mounted, flyer, laguz, birds, throw, bosses  # noqa: E402  (bosses が kuro.py を読む)
 
 throw.add_all()
 
@@ -37,7 +37,8 @@ def pack(ch, frames):
 
 
 def main():
-    data = {'allen': pack(chars.MALE, chars.FRAMES_M), 'shizuka': pack(chars.FEMALE, chars.FRAMES_F)}
+    data = {'allen': pack(chars.MALE, chars.FRAMES_M), 'shizuka': pack(chars.FEMALE, chars.FRAMES_F),
+            'allen_old': pack(chars.MALE_OLD, chars.FRAMES_M_OLD)}   # 旧剣士(男)
     for k, (ch, fr) in (list(classes.FRAMES.items()) + list(mounted.FRAMES.items()) + list(flyer.FRAMES.items())
                         + list(laguz.FRAMES.items()) + list(birds.FRAMES.items())
                         + list(bosses.FRAMES.items()) + list(bosses.MFRAMES.items())):  # v1.9.0

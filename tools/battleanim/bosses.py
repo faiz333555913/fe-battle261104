@@ -64,30 +64,32 @@ def frames_lord(ch):
 SPIN = [(3, -31, a) for a in (0, -45, -90, -135, 180, 135, 90, 45)]
 
 
-def frames_great(ch):
+def frames_great(ch, flow=False):
     import math
     wh, wa = (8, -16), -45
+    # v1.9.10:flow=True(漆黒の騎士)は動くコマでマントとマフラーが後ろへなびく。アシュナードは今のまま
+    fl = {'hair': 'flow'} if flow else {}
     f = {
         # 待機:腰を落とし、大剣を体の前で斜め上に構える(両手持ち)
         'idle':  frame(ch, 'low', (8, -17), -63, hy=0),
         # 重いので走らずに歩く
-        'run1':  frame(ch, 'run1', wh, wa, lean=1),
-        'run2':  frame(ch, 'stand', wh, wa, lean=1, hy=1),
-        'run3':  frame(ch, 'run3', wh, wa, lean=1),
-        'run4':  frame(ch, 'stand', wh, wa, lean=1, hy=1),
+        'run1':  frame(ch, 'run1', wh, wa, lean=1, **fl),
+        'run2':  frame(ch, 'stand', wh, wa, lean=1, hy=1, **fl),
+        'run3':  frame(ch, 'run3', wh, wa, lean=1, **fl),
+        'run4':  frame(ch, 'stand', wh, wa, lean=1, hy=1, **fl),
         # 頭の上へ大きく振りかぶる → 体重をのせて叩き下ろす
         'raise': frame(ch, 'stand', (-1, -37), -117, lean=-2),
-        'swing': frame(ch, 'lunge', (13, -18), 27, lean=4),
-        'follow': frame(ch, 'lunge', (12, -21), 45, lean=4),
-        'hurt':  frame(ch, 'back', (6, -15), -27, lean=-3),
-        'dodge': frame(ch, 'back', (4, -17), -63, lean=-4),
+        'swing': frame(ch, 'lunge', (13, -18), 27, lean=4, **fl),
+        'follow': frame(ch, 'lunge', (12, -21), 45, lean=4, **fl),
+        'hurt':  frame(ch, 'back', (6, -15), -27, lean=-3, **fl),
+        'dodge': frame(ch, 'back', (4, -17), -63, lean=-4, **fl),
         'crouch': frame(ch, 'crouch', (9, -15), -27, lean=2),
         # 追撃:下段から斬り上げる
-        'low':   frame(ch, 'crouch', (10, -14), 27, lean=3),
-        'upcut': frame(ch, 'lunge', (10, -31), -63, lean=2, hy=-1),
+        'low':   frame(ch, 'crouch', (10, -14), 27, lean=3, **fl),
+        'upcut': frame(ch, 'lunge', (10, -31), -63, lean=2, hy=-1, **fl),
         # 必殺:跳び上がって頭上に → 落ちながら叩き下ろす
-        'leap':  frame(ch, 'run2', (0, -38), -90, lean=0),
-        'dive':  frame(ch, 'lunge', (12, -24), 45, lean=4),
+        'leap':  frame(ch, 'run2', (0, -38), -90, lean=0, **fl),
+        'dive':  frame(ch, 'lunge', (12, -24), 45, lean=4, **fl),
     }
     # 月光(漆黒の騎士):大剣を体の前で、ゆっくり縦に回す 8 コマ(45度ずつ)
     for i, (cx, cy, a) in enumerate(SPIN):
@@ -96,8 +98,8 @@ def frames_great(ch):
     return f
 
 
-# 漆黒の騎士:黒い全身鎧・赤い目の細いすき間・黒紫のマント
-KURO = {
+# v1.9.9までの漆黒の騎士(丸い黒鎧・黒紫のマント)。アシュナードはこれをもとにしているので残す
+KURO_V19 = {
     'name': 'kuro', 'weapon': 'sword', 'blade': 20, 'thin': False, 'two_hand': 3, 'arm': ('I', 'i'),
     'pal': {
         'I': '#3c3c50', 'i': '#1c1c28', 'e': '#7a7a9a', 'U': '#34344a', 'u': '#18181f', 'v': '#6a6a8a', 'k': '#08080c',
@@ -139,9 +141,12 @@ KURO = {
     'cape': classes.RANGER['cape'],
 }
 
-# アシュナード:金の冠のかぶと・赤い髪とひげ・赤黒の鎧・深紅のマント
-ASHNARD = dict(KURO, name='ashnard', blade=22,
-    pal=dict(KURO['pal'], **{
+from kuro import KURO, frames_kuro  # noqa: E402  v1.9.10:新しい漆黒の騎士(kuro.py)
+
+# v1.9.9までのアシュナード(地上・両手の大剣):金の冠のかぶと・赤い髪とひげ・赤黒の鎧・深紅のマント
+#   v1.9.10 で黒い竜に乗る絵(ashnard.py)に変えた。頭と胴はそちらでも使う
+ASHNARD_V19 = dict(KURO_V19, name='ashnard', blade=22,
+    pal=dict(KURO_V19['pal'], **{
         'I': '#6a1a22', 'i': '#34080e', 'e': '#b04a4a',
         'K': '#3a0a0a', 'H': '#9a2a1a', 'h': '#d0502a',
         'S': '#e0a888', 's': '#a86a50', 'E': '#ffd040',
@@ -205,12 +210,15 @@ VALKYRIE = dict(mounted.SWORD_KNIGHT_F, name='valkyrie',
         "....K..sss...",
     ])
 
+from ike import IKE, IKE_SWORD, frames_ike  # noqa: E402  v1.9.10:アイク(ロード)を専用の絵に(旧は LORD / frames_lord で残す)
 FRAMES = {
-    'lord': (LORD, frames_lord(LORD)),
-    'kuro': (KURO, frames_great(KURO)),
-    'ashnard': (ASHNARD, frames_great(ASHNARD)),
+    'lord': (IKE, frames_ike(IKE)),
+    'lord_sword': (IKE_SWORD, frames_lord(IKE_SWORD)),   # ラグネル以外の剣(これまでの動き)
+    'kuro': (KURO, frames_kuro(KURO)),
 }
+from ashnard import ASHNARD, frames_ashnard  # noqa: E402  v1.9.10:黒い竜に乗るアシュナード
 MFRAMES = {
+    'ashnard': (ASHNARD, frames_ashnard(ASHNARD)),
     'valkyrie': (VALKYRIE, mounted.frames_sknight(VALKYRIE)),
 }
 

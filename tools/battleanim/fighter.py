@@ -511,8 +511,11 @@ def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='
             # 二刀流：奥の手にもう1本（体の後ろなので、はみ出した刃だけが見える）
             sword_arm(cv, ch, bx, by, back[0] + lean, back[1] + hy2, back_ang, arm=False)
     knees = [(fk[0], fk[1] + up), (nk[0], nk[1] + up)]
-    leg(cv, (-1 + lean // 2, -13 + hy2), knees[0], (ff[0], ff[1] + min(up, 0)), False)
-    leg(cv, (1 + lean // 2, -13 + hy2), knees[1], (nf[0], nf[1] + min(up, 0)), True)
+    lfn = ch.get('leg_fn', leg)            # v1.9.10:漆黒の騎士は鎧の太い脚(bosses.py)
+    lfn(cv, (-1 + lean // 2, -13 + hy2), knees[0], (ff[0], ff[1] + min(up, 0)), False)
+    lfn(cv, (1 + lean // 2, -13 + hy2), knees[1], (nf[0], nf[1] + min(up, 0)), True)
+    if ch.get('hip_fn'):
+        ch['hip_fn'](cv, -13 + hy2, knees, lean)   # v1.9.10:腰の草摺り(脚の上に重ねる)
     if ch.get('robe'):
         robe(cv, ch, -13 + hy2, knees, lean)
     if ch.get('skirt'):
@@ -522,7 +525,7 @@ def frame(ch, legs, hand, ang, lean=0, hy=0, arm_behind=False, back=None, hair='
     if arm_behind:
         A, a = ch.get('arm', ('B', 'b'))
         cv.line(sx, sy, hand[0] + lean, hand[1] + hy2, A, a, 3)
-    cv.stamp(ch['head'], -6 + lean, -35 + hy2)
+    cv.stamp(ch['head'], -6 + lean, -35 + hy2 + ch.get('head_dy', 0))   # v1.9.10:head_dy=背の高い兜(漆黒の騎士)
     if shield:
         # 大盾：奥の腕で体の前に構える（体より手前に描き、その上に槍を通す）
         cv.stamp(ch['shield'], shield[0] + lean, shield[1] + hy2)

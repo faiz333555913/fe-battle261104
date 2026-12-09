@@ -561,7 +561,7 @@
       [mark("ポイズン", "毒", "#8a3cc8", "#e8c8ff"), `武器:${ws("ポイズン").join("・")}`, `ラウンドの終わりに最大HPの${pct.ポイズン}%のダメージ`, `${turns}ラウンド(チーム戦は${teamTurns})。かかっているときに当てられると延びる`],
       [mark("燃焼", "炎", "#e0601c", "#ffe0b0"), `武器:${ws("燃焼").join("・")}`, `ラウンドの終わりに最大HPの${pct.燃焼}%のダメージ`, `${turns}ラウンド(チーム戦は${teamTurns})。かかっているときに当てられると延びる`],
       [mark("睡眠", "眠", "#3a62d0", "#d0e0ff"), `スキル『狙撃』(技÷${C.sleep.chanceDiv}%)・兵種スキル『杖』`, "攻撃できない・回避0", `${C.sleep.turns}ラウンド`],
-      [mark("麻痺", "麻", "#c8a010", "#fff6b0"), "スキル『衝撃』(幸運%)・『咆哮』・兵種スキル『杖』・武器(トロン・大剣。技%)", "スキル(武器スキルも)が働かない。兵種スキルは働く", "次のラウンドの終わりまで(かかったラウンドは数えない)"],
+      [mark("麻痺", "麻", "#c8a010", "#fff6b0"), "スキル『衝撃』(幸運%)・『咆哮』・兵種スキル『杖』・武器(トロン・大剣。技%)", "すべてのスキル(武器スキル・兵種スキルも)が働かない", "かかったラウンドの終わりまで(ラウンドの終わりの『杖』でかかったときは次のラウンドの終わりまで)"],
       [mark("混乱", "混", "#d04a90", "#ffd0ea"), "兵種スキル『杖』", `攻撃のたびに${C.staff.confusePercent}%で、相手に与えるはずのダメージを自分が受ける`, `${C.staff.confuseTurns}ラウンド(かかったラウンドは数えない)`],
       [mark("沈黙", "沈", "#5a6070", "#e0e4ec"), "兵種スキル『杖』(魔法の武器を持つ相手だけ)", "魔法の武器で攻撃できない", `${C.staff.silenceTurns}ラウンド(かかったラウンドは数えない)`],
     ];
@@ -668,6 +668,23 @@
   let listTab = "status"; // くわしくのページ:"status"(能力値)/"record"(戦績)
 
   // ================= キャラ一覧(左:リスト / 右:詳細) =================
+  // 剣士(男)の戦闘アニメの見た目(新/旧)。キャラ一覧の「くわしく」でキャラごとに切りかえ(ガトー指示)。
+  //   旧 = v1.9.6 までの剣士(短髪・鉢巻・青い服)と その動き(流星・追撃の必殺だけ新しい動き)。ブラウザに覚えておく(キャラのデータは変えない)
+  const OLDSW_KEY = "arenaBattle.animOldSword";
+  let oldSwordIds = {};
+  try { const v = JSON.parse(global.localStorage.getItem(OLDSW_KEY) || "{}"); oldSwordIds = v && typeof v === "object" ? v : {}; } catch (e) { oldSwordIds = {}; }
+  const isOldSword = (id) => !!(id && oldSwordIds[id]);
+  function setOldSword(id, on) {
+    if (on) oldSwordIds[id] = 1; else delete oldSwordIds[id];
+    try { global.localStorage.setItem(OLDSW_KEY, JSON.stringify(oldSwordIds)); } catch (e) { /* 保存できなくても動く */ }
+  }
+  const isSwordM = (c) => /剣士|ソードマスター/.test(c.className || "") && c.gender === "男";
+  function oldSwordRow(c) {
+    if (!isSwordM(c)) return "";
+    const old = isOldSword(c.id);
+    const b = (v, t) => `<button type="button" class="bo-btn${old === v ? " on" : ""}" data-oldsword="${v ? 1 : 0}" aria-pressed="${old === v}">${t}</button>`;
+    return `<div class="bo-row oldsword-row" role="group" aria-label="戦闘アニメの見た目"><span class="bo-label">戦闘アニメの見た目</span>${b(false, "新")}${b(true, "旧")}</div>`;
+  }
   let selectedId = null;
   // v1.4.3:並び順。"new"=新着(保存した順・これまでと同じ)/"class"=クラス順/"c:職業名"=そのクラスだけ
   let listSort = "new";
@@ -739,7 +756,7 @@
     // v1.8.4:そのキャラで闘技場(1対1)・アーケード(1対1)へ行けるボタン。スマホ縦では、下の能力値パネルの「くわしく」でこの詳細が開く(閉じるボタンつき)
     const go = sel && !isBanned(sel) ? `<button type="button" class="btn btn-main" data-golist="arena">このキャラで闘技場(1対1)</button><button type="button" class="btn btn-main" data-golist="arcade">このキャラでアーケード(1対1)</button>` : "";
     $("#char-detail").innerHTML = sel
-      ? `<button type="button" class="btn pk-detail-close">✕ 閉じる</button>${detailTabs()}${listTab === "record" ? `<div class="card rec-card">${UI.fighterHeader(sel, {})}${recordHtml(sel)}</div>` : UI.charCard(sel, "", { lv1Toggle: true, lv1: listLv1 })}<div class="card-actions list-go">${go}</div><div class="card-actions"><button type="button" class="btn btn-danger" id="btn-delete" data-id="${UI.esc(sel.id)}">このキャラを削除</button></div>`
+      ? `<button type="button" class="btn pk-detail-close">✕ 閉じる</button>${detailTabs()}${oldSwordRow(sel)}${listTab === "record" ? `<div class="card rec-card">${UI.fighterHeader(sel, {})}${recordHtml(sel)}</div>` : UI.charCard(sel, "", { lv1Toggle: true, lv1: listLv1 })}<div class="card-actions list-go">${go}</div><div class="card-actions"><button type="button" class="btn btn-danger" id="btn-delete" data-id="${UI.esc(sel.id)}">このキャラを削除</button></div>`
       : "";
     pkRefresh();
   }
@@ -771,6 +788,8 @@
     if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); selectedId = li.dataset.id; renderList(); }
   });
   $("#char-detail").addEventListener("click", (e) => {
+    const ob = e.target.closest("[data-oldsword]");
+    if (ob) { setOldSword(selectedId, ob.dataset.oldsword === "1"); renderList(); return; }
     const tb = e.target.closest("[data-listtab]"); // v1.9.5
     if (tb) { listTab = tb.dataset.listtab; renderList(); return; }
     const go = e.target.closest("[data-golist]");
@@ -1468,6 +1487,7 @@
     const ai = e.target.closest("[data-arcitem]");
     if (ai && arcMatch && arcState) {
       if (ai.dataset.arcitem === "stone") arcState.useStone = !arcState.useStone;
+      if (ai.dataset.arcitem === "holy") arcState.useHoly = !arcState.useHoly; // v2.0.0
       if (ai.dataset.arcitem === "bracelet") arcState.braceletOn = !arcState.braceletOn;
       const lag = charFor("left");
       if (lag.alwaysTransformed || lag.gaugeStart >= 20) prep.left.view = "transformed";
@@ -1799,6 +1819,7 @@
     hudRender();
   }
 
+  const oldSwordId = (id, c) => (id === "allen" && c && isOldSword(c.id) ? "allen_old" : id);
   // 画面に出ているキャラ枠から、アニメの2人を作る(HP・威力・命中・必殺は画面の数字のまま)
   function animDesc(side) {
     const u = side === "left" ? battle.L : battle.R;
@@ -1811,7 +1832,7 @@
     const moveType = u.moveType || c.moveType || (DB.classByName[className] || {}).moveType || "";
     return {
       // v1.8.6:ちくわソードはどの職業も持てるので、見た目は職業のいつもの武器で決める(槍の騎馬が剣の騎馬に変わらない)
-      id: BA.spriteFor({ special: c.blackKnight ? "kuro" : c.ashnard ? "ashnard" : "", className, gender: c.gender, race: c.race, category: w.chikuwa ? ((DB.classByName[className] || {}).weaponCategories || [w.category])[0] : w.category, moveType }),
+      id: oldSwordId(BA.spriteFor({ special: c.blackKnight ? "kuro" : c.ashnard ? "ashnard" : "", className, gender: c.gender, race: c.race, category: w.chikuwa ? ((DB.classByName[className] || {}).weaponCategories || [w.category])[0] : w.category, moveType }), c),
       name: u.name, cls: className, wpn: w.name || "",
       hp: num(".hp-cur", u.hp), max: (battle.maxHp && battle.maxHp[side]) || u.maxHp,
       st: { dmg: num('[data-k="damage"] .n', 0), hit: num('[data-k="hit"] .n', 0), crt: num('[data-k="crit"] .n', 0), times: animTimes(el), eff: animEff(side) },
@@ -2207,6 +2228,7 @@
     let first = B.decideFirst(L, R, battleRng);
     const arcNow = arc ? { ...arcMatch } : null;
     if (arc && A_.consumeStone(arcState)) saveArc(); // v1.9.0:化身の石を使った
+    if (arc && A_.consumeHoly(arcState)) saveArc(); // v2.0.0:聖水を使った
     // v1.6.2:20体目の前のイベント(イナと漆黒の騎士・アイクと漆黒の騎士の会話)は削除。戦いの前の会話だけ残す(下の arcOpening)
     if (arc) {
       // v1.6.1:アーケードは、先攻・後攻を選ぶ権利を決める(演出OFFでも選ぶ画面は出す)
@@ -3930,6 +3952,7 @@
     if (head && head.type === "trade") { renderArcTrade(st, head); return; } // v1.8.6
     if (head && head.type === "itempick") { renderArcItemPick(st, head); return; } // v1.9.0
     if (head && head.type === "star5") { renderArcStar5(st, head); return; } // v1.9.0
+    if (head && head.type === "shop") { renderArcShop(st, head); return; } // v2.0.0
     // v1.8.6:ふつうのアーケード(1対1)は、スキルを選ぶ前に、次の敵のステータスを確認する
     if (head && arcScoutFirst(st)) { renderArcNext(st, true); return; }
     if (head) { renderSkillChoice(st); return; }
@@ -4146,9 +4169,9 @@
   // v1.6.1:能力値が上がるアイテム(天使の羽衣・エナジーの雫・女神の像・竜の盾)
   function renderArcBoost(st, p) {
     // v1.9.3:ラグズがイナを倒すと化身の石 → v1.9.4:9体目を倒すと(エナジーの雫も)
-    if (p.stone) {
+    if (p.stone || p.holy) {
       $("#arc-main").innerHTML = `<p class="tn-head">${UI.esc(p.item)}を手に入れた!</p>
-        <p class="arc-note">${A_.LAGUZ_GIFT_STAGE}体目を倒した!化身の石を手に入れました(バトル準備の武器の下の「アイテム」で使えます)。</p>
+        <p class="arc-note">${p.shop ? "道具屋で" : `${A_.LAGUZ_GIFT_STAGE}体目を倒した!`}${p.holy ? "聖水" : "化身の石"}を手に入れました(バトル準備の武器の下の「アイテム」で使えます)。</p>
         <div class="arc-boost"><span>残り</span><b>${p.from}回</b><span>→</span><b class="up">${p.to}回</b></div>
         <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-item">次へ</button></div>`;
       return;
@@ -4208,11 +4231,62 @@
       rows.push(`<div class="arc-item-row"><b>${UI.esc(it.name)}</b>${ctl}<p class="arc-item-desc">${UI.esc(it.desc)}</p></div>`);
     }
     if (st.item === "stone" || st.stoneLeft != null) rows.push(stoneRow());
+    // v2.0.0:聖水(道具屋)
+    if (st.holyLeft != null) {
+      const h = A_.SHOP_ITEMS.holywater;
+      const ctl = st.holyLeft > 0
+        ? `<button type="button" class="btn btn-small${st.useHoly ? " on" : ""}" data-arcitem="holy">${st.useHoly ? "この試合で使う ✓" : "使う"}</button><small>残り${st.holyLeft}回</small>`
+        : `<small class="muted">使い切りました</small>`;
+      rows.push(`<div class="arc-item-row"><b>${UI.esc(h.name)}</b>${ctl}<p class="arc-item-desc">${UI.esc(h.desc)}</p></div>`);
+    }
     if (!rows.length) return "";
     return `<h4 class="sub item-head">アイテム</h4>${rows.join("")}`;
   }
   // v1.8.6:倒した敵の武器と、持っている武器を交換する(手放す武器を選ぶ。受け取らなくてもよい)
   let arcGive = null;
+  // v2.0.0:店(ふつうのアーケードの1対1、5体目を倒したあと)。買い物と錬成
+  let arcBuy = null, shopMsg = "";
+  function renderArcShop(st, p) {
+    // ラグズは道具屋(4つから1つ)
+    if (p.laguz) {
+      const cards = p.options.map((id) => {
+        const it = A_.SHOP_ITEMS[id];
+        return `<button type="button" class="arc-skill arc-itempick" data-shopitem="${id}"><span class="as-top"><b class="dope-name">${UI.esc(it.name)}</b><small>${it.stone ? "2回分" : it.holy ? "3回分" : "すぐ使う"}</small></span>
+          <span class="as-desc">${UI.esc(it.desc)}</span></button>`;
+      }).join("");
+      $("#arc-main").innerHTML = `<p class="tn-head">道具屋<span>${A_.SHOP.STAGE}体目を倒した!</span></p>
+        <p class="arc-note">4つの品物から1つだけ選んで手に入れられます(お金はいりません)。</p>
+        <div class="arc-skills arc-items4">${cards}</div>`;
+      return;
+    }
+    const pc = arcPlayer(), saved = arcSaved();
+    const full = pc.weapons.length >= A_.SHOP.LIMIT, bought = p.sold.length >= A_.SHOP.BUY_LIMIT, forged = p.forged.length >= A_.SHOP.FORGE_LIMIT;
+    if (!p.options.includes(arcBuy) || bought) arcBuy = null;
+    const held = pc.weapons.slice();
+    if (!held.includes(arcGive)) arcGive = null;
+    const opt = (id) => {
+      const x = DB.weapons[id], sold = p.sold.includes(id);
+      return `<button type="button" class="arc-discard${arcBuy === id ? " on" : ""}" data-buy="${UI.esc(id)}"${bought ? " disabled" : ""}>${x ? UI.weaponCard(x) : ""}${sold ? "<small>手に入れました</small>" : ""}</button>`;
+    };
+    const card = (id) => { const x = UI.charWeapon(pc, id) || DB.weapons[id]; return `<button type="button" class="arc-discard${arcGive === id ? " on" : ""}" data-give="${UI.esc(id)}">${x ? UI.weaponCard(x) : ""}</button>`; };
+    const forgeCard = (id) => {
+      const x = UI.charWeapon(pc, id) || DB.weapons[id], ok = A_.canForge(st, saved, id) && !forged;
+      const why = p.forged.includes(id) ? "錬成しました" : (pc.marks || {})[id] ? "錬成ずみ" : DB.weaponStars(DB.weapons[id]) > A_.SHOP.FORGE_MAX_STARS ? "★3以上は錬成できません" : !A_.canForge(st, saved, id) ? "錬成できません" : forged ? "" : "錬成する";
+      return `<button type="button" class="arc-discard" data-forge="${UI.esc(id)}"${ok ? "" : " disabled"}>${x ? UI.weaponCard(x) : ""}${why ? `<small>${why}</small>` : ""}</button>`;
+    };
+    const canBuy = arcBuy && !bought && (!full || arcGive);
+    $("#arc-main").innerHTML = `<p class="tn-head">武器屋<span>${A_.SHOP.STAGE}体目を倒した!</span></p>
+      <p class="arc-note">4つの武器から1つだけもらえます。錬成も1本だけできます(お金はいりません)。手に入れた武器・錬成はアーケードの中だけです(キャラ一覧の武器は変わりません)。</p>
+      ${shopMsg ? `<p class="tn-msg">${shopMsg}</p>` : ""}
+      <h4 class="sub">買い物(4つから1つ)</h4>
+      <div class="arc-discards">${p.options.map(opt).join("") || '<p class="arc-note">並べる武器がありません。</p>'}</div>
+      ${full && !bought ? `<h4 class="sub">手放す武器(持てる武器は${A_.SHOP.LIMIT}つまで)</h4><div class="arc-discards">${held.map(card).join("")}</div>` : ""}
+      ${bought ? "" : `<div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-buy"${canBuy ? "" : " disabled"}>${!arcBuy ? "もらう武器を選んでください" : full && !arcGive ? "手放す武器を選んでください" : "これにする"}</button></div>`}
+      <h4 class="sub">錬成(★2以下の武器を1本だけ。威力+0〜5・命中+0〜25・必殺+0〜10・重さ-0〜5がランダムに決まる)</h4>
+      <div class="arc-discards">${held.map(forgeCard).join("")}</div>
+      <div class="card-actions tn-buttons"><button type="button" class="btn" id="btn-arc-shopout">店を出る</button></div>`;
+  }
+
   function renderArcTrade(st, p) {
     const pc = arcPlayer();
     const w = (p.mark ? DB.withMark(DB.weapons[p.weapon], p.mark) : DB.weapons[p.weapon]);
@@ -4630,6 +4704,34 @@
         arcMsg = take ? `${UI.esc((DB.weapons[give] || {}).name || "")}を手放して、${UI.esc((DB.weapons[take] || {}).name || "")}を手に入れました。` : "武器はそのままです。";
         arcTake5 = null; arcGive = null; saveArc(); renderArcade();
       }
+      return;
+    }
+    // v2.0.0:店
+    const buy = t.closest("[data-buy]");
+    if (buy) { if (!buy.disabled) { arcBuy = buy.dataset.buy; renderArcade(); } return; }
+    if (t.id === "btn-arc-buy") {
+      const id = arcBuy, name = (DB.weapons[id] || {}).name || "", gname = arcGive ? (DB.weapons[arcGive] || {}).name : "";
+      const full = arcPlayer().weapons.length >= A_.SHOP.LIMIT;
+      if (A_.buyWeapon(arcState, arcSaved(), id, full ? arcGive : null)) {
+        shopMsg = full ? `${UI.esc(gname)}を手放して、${UI.esc(name)}を手に入れました。` : `${UI.esc(name)}を手に入れました。`;
+        arcBuy = null; arcGive = null; saveArc(); renderArcade();
+      }
+      return;
+    }
+    const si = t.closest("[data-shopitem]");
+    if (si) { if (A_.buyShopItem(arcState, si.dataset.shopitem)) { saveArc(); renderArcade(); } return; }
+    const fg = t.closest("[data-forge]");
+    if (fg) {
+      const id = fg.dataset.forge, m = A_.forgeWeapon(arcState, arcSaved(), id);
+      if (m) {
+        const parts = [m.might && `威力+${m.might}`, m.hit && `命中+${m.hit}`, m.crit && `必殺+${m.crit}`, m.weight && `重さ${m.weight}`].filter(Boolean).join("・");
+        shopMsg = `${UI.esc((DB.weapons[id] || {}).name || "")}を錬成しました(${parts})。`;
+        saveArc(); renderArcade();
+      }
+      return;
+    }
+    if (t.id === "btn-arc-shopout") {
+      if (A_.leaveShop(arcState)) { arcMsg = shopMsg || ""; shopMsg = ""; arcBuy = null; arcGive = null; saveArc(); renderArcade(); }
       return;
     }
     const ip = t.closest("[data-itempick]"); // v1.9.0
