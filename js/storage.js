@@ -66,6 +66,17 @@
     return true;
   }
 
+  // v2.0.1:占い屋の答え(5つ)を保存する。あなたスキルは答えとキャラの入力から決まる(結果は保存しない)
+  function setYourSkill(id, answers) {
+    const arr = list();
+    const c = arr.find((x) => x.id === id);
+    if (!c) return false;
+    c.yourSkill = { answers: answers.map(String), at: new Date().toISOString() };
+    write(arr);
+    setUnexported(true);
+    return true;
+  }
+
   function remove(id) {
     write(list().filter((c) => c.id !== id));
   }
@@ -134,5 +145,5 @@
     return { added, skipped };
   }
 
-  global.Storage_ = { list, find, save, remove, markArcade, exportJson, importJson, importPlan, hasUnexported };
+  global.Storage_ = { list, find, save, remove, markArcade, setYourSkill, exportJson, importJson, importPlan, hasUnexported };
 })(window);

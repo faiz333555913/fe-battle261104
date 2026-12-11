@@ -46,6 +46,7 @@
     arcStatsSync(); // v1.8.2
     if (name === "howto") $("#screen-howto").scrollTop = 0;
     if (name === "data") renderData(); // v1.6.4
+    if (global.Fortune) { if (name === "fortune") global.Fortune.enter(() => goto("title")); else global.Fortune.exit(); } // v2.0.1:占い屋
     $("#screen-list").classList.remove("pk-detail-open");
     if (typeof pkRefresh === "function") pkRefresh(); // v1.8.4:スマホ縦の能力値パネル
     window.scrollTo(0, 0);
@@ -1120,6 +1121,7 @@
   // 予測用のユニット:ラグズは切り替えボタンの表示(化身前/化身後)に合わせる
   function viewUnit(u, side) {
     const c = B.cloneUnit(u);
+    if (prep[side] && prep[side].ys === false) c.ys = null; // v2.0.1:あなたスキルを OFF にしたら、戦闘予測にも入れない
     if (c.laguz) c.laguz.transformed = prep[side].view === "transformed";
     // v1.9.2:エリート・手加減のスイッチが ON なら、戦闘予測も発動したあと(エリートはクラスチェンジ後・手加減はHP+5)で出す(ガトー指示)
     //   (技・速さ+5 は手加減を持っていればいつも予測に入っている)。戦闘そのものは変わらない
@@ -1177,6 +1179,16 @@
       <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">${label}</span></label>`;
   }
 
+  // v2.0.1:あなたスキル(占い屋で決めたキャラだけ)。バトル準備でキャラごとに ON/OFF(最初は ON。OFF のときだけ prep[side].ys === false)
+  const ysOn = (side) => !!prep[side] && prep[side].ys !== false;
+  function ysPrepHtml(side, u) {
+    const y = global.YourSkill && global.YourSkill.ofChar(u.char);
+    if (!y) return "";
+    const on = ysOn(side);
+    return `<div class="ys-prep${on ? "" : " off"}"><h4 class="sub ys-head">あなたスキル<label class="form-switch ys-switch" title="この対戦であなたスキルを使うか">
+      <span class="fs-l">OFF</span><input type="checkbox" class="ys-check" data-side="${side}" ${on ? "checked" : ""} aria-label="あなたスキルを使う">
+      <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">ON</span></label></h4>${UI.ysLines(y)}</div>`;
+  }
   function renderPrepSides() {
     const chars = S.list();
     const { L, R } = prepUnits();
@@ -1209,7 +1221,7 @@
           ${UI.statGrid(shown, { element: true, form: view, foeElement: foe.char.element, afterElement: formToggle(side, char), compare: shown !== char ? char : null })}
           <h4 class="sub weapon-head">この対戦で使う武器<span class="wtype${Array.from(UI.weaponTypeLabel(char, me.weapon.id)).length > 1 ? " w2" : ""}" title="武器の種類">${UI.esc(UI.weaponTypeLabel(char, me.weapon.id))}</span></h4>
           <div class="weapon-list">${weapons}</div>${arcItemHtml(side)}
-          ${skillPickHtml(side, me)}${carrySkillHtml(me)}
+          ${skillPickHtml(side, me)}${carrySkillHtml(me)}${ysPrepHtml(side, me)}
         </div>`;
     }
     // 予測:ラグズは切り替えボタンの表示(化身前/化身後)で計算する
@@ -1285,7 +1297,10 @@
   }
 
   $("#prep-body").addEventListener("change", (e) => {
-    if (e.target.matches(".boost-check")) { // v1.8.6:エリート・手加減のあとの能力値
+    if (e.target.matches(".ys-check")) { // v2.0.1:あなたスキルの ON/OFF
+      prep[e.target.dataset.side].ys = e.target.checked;
+      renderPrepSides(); // 戦闘予測も変わる
+    } else if (e.target.matches(".boost-check")) { // v1.8.6:エリート・手加減のあとの能力値
       prep[e.target.dataset.side].boost = e.target.checked;
       renderPrepSides();
     } else if (e.target.matches(".form-check")) {
@@ -1997,9 +2012,12 @@
       case "spd-down": BA.popAt(e.target, e.label || `速さ-${e.amount}`, "#ff9080", 8); break;
       case "cancel": BA.popAt(e.actor, "無効", "#a8d8ff", 9); break;
       case "rage": if (e.on) BA.glow(e.actor, 60); break;
+      case "ys": BA.popAt(e.actor, ysTag(e), /裏目/.test(e.text) ? "#ff9080" : /働かない/.test(e.text) ? "#c0c0c8" : "#ffd860", 8); break; // v2.0.1
       default: break;
     }
   }
+  // v2.0.1:あなたスキルの短い札
+  const ysTag = (e) => /裏目/.test(e.text) ? "裏目……" : /働かない/.test(e.text) ? "あなたスキル無効" : "あなたスキル";
   // v1.8.5:『キャンセル』で無効にされた攻撃:攻撃の動き → 当たる瞬間に「無効」
   async function animCancel(e, token) {
     const T = e.actor === "left" ? "right" : "left";
@@ -2221,6 +2239,7 @@
     // v1.9.6:『手加減』はバトル準備のスイッチで ON/OFF。OFF なら、この戦いでは手加減が働かない
     for (const [u, side] of [[L, "left"], [R, "right"]]) {
       if (prep[side] && prep[side].boost === false && boostSkillsOf(u).includes("手加減")) u.mercyDisabled = true;
+      if (!ysOn(side)) u.ys = null; // v2.0.1:あなたスキルを OFF にした
     }
     $("#btn-start").disabled = true;
     $$(".btn-rematch").forEach((b) => (b.disabled = true));
@@ -2917,6 +2936,10 @@
         floatText(e.target, e.label || `速さ-${e.amount}`, "debuff"); // v1.6.5:長弓などは下がった能力の名前
         return 650;
       case "gauge": return 200;
+      case "ys": // v2.0.1:あなたスキル(金色の文字)
+        if (!/裏目|働かない/.test(e.text)) flash(fighterEl(e.actor), "skill");
+        floatText(e.actor, ysTag(e), /裏目|働かない/.test(e.text) ? "debuff" : "elite");
+        return 800;
       default: return 300;
     }
   }
@@ -4299,6 +4322,12 @@
       <div class="arc-discards">${held.map(card).join("")}</div>
       <div class="card-actions tn-buttons"><button type="button" class="btn" id="btn-arc-notrade">交換しない</button><button type="button" class="btn btn-main" id="btn-arc-trade"${arcGive ? "" : " disabled"}>${arcGive ? "交換して手に入れる" : "手放す武器を選んでください"}</button></div>`;
   }
+  // v2.0.1:アーケードで★を取ったら、★の数だけ占い券(占い屋で使う)。1回のアーケードで1度だけ
+  function arcTickets(st) {
+    if (!st || A_.isIke(st) || !st.stars || !global.YourSkill) return "";
+    if (!st.ysTickets) { st.ysTickets = st.stars; global.YourSkill.addTickets(st.stars); saveArc(); }
+    return `<p class="arc-note ys-ticket-note">占い券を${st.ysTickets}枚手に入れた!(タイトルの「占い屋」であなたスキルを占えます)</p>`;
+  }
   function renderArcResult(st) {
     if (A_.isTeam(st)) { renderArcTeamResult(st); return; } // v1.7.1
     const c = arcSaved(st);
@@ -4324,8 +4353,8 @@
     }
     box.innerHTML = `<p class="tn-head">アーケード終了</p>
       <div class="tn-champ arc-champ"><div class="arc-champ-icons">${UI.charIcon(c, "large")}</div><div><small>${title}</small><b>${UI.esc(c.name)}</b><span>${st.stars ? `<i class="arc-mark${st.stars >= 3 ? " arc-plus" : st.stars >= 2 ? " arc-full" : ""}">${"★".repeat(st.stars)}</i> ` : ""}<em class="nw">${st.cleared}体を倒した</em> ・ <em class="nw">コンティニュー${st.continues}回</em></span></div></div>
-      <p class="arc-note">${text}</p>
-      <div class="card-actions"><button type="button" class="btn btn-main" id="btn-arc-new">新しいアーケード</button></div>`;
+      <p class="arc-note">${text}</p>${arcTickets(st)}
+      <div class="card-actions"><button type="button" class="btn btn-main" id="btn-arc-new">新しいアーケード</button>${st.ysTickets ? '<button type="button" class="btn" data-goto="fortune">占い屋へ</button>' : ""}</div>`;
   }
 
   // ================= v1.7.1:アーケードの3on3(画面) =================
@@ -4426,8 +4455,8 @@
           : `${A_.stageName(st.stage, st)}であきらめました(${st.cleared}体目まで勝った)。`;
     box.innerHTML = `<p class="tn-head">アーケード終了(チーム戦)</p>
       <div class="tn-champ arc-champ team"><div class="arc-champ-icons">${saved.map((c) => UI.charIcon(c, "large")).join("")}</div><div><small>${title}</small><b>${saved.map((c) => `<em class="nw">${UI.esc(c.name)}</em>`).join("・")}</b><span>${st.stars ? `<i class="arc-mark${st.stars >= 2 ? " arc-full" : ""}">${"★".repeat(st.stars)}</i> ` : ""}<em class="nw">${st.cleared}体目まで勝った</em> ・ <em class="nw">コンティニュー${st.continues}回</em></span></div></div>
-      <p class="arc-note">${text}</p>
-      <div class="card-actions"><button type="button" class="btn btn-main" id="btn-arc-new">新しいアーケード</button></div>`;
+      <p class="arc-note">${text}</p>${arcTickets(st)}
+      <div class="card-actions"><button type="button" class="btn btn-main" id="btn-arc-new">新しいアーケード</button>${st.ysTickets ? '<button type="button" class="btn" data-goto="fortune">占い屋へ</button>' : ""}</div>`;
   }
   function arcTeamApply(k, slot) {
     const saved = arcTeamSaved(arcState)[k];

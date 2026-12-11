@@ -20,6 +20,12 @@ sys.dont_write_bytecode = True
 import chars, classes, fighter, mounted, flyer, laguz, birds, throw, bosses  # noqa: E402  (bosses が kuro.py を読む)
 
 throw.add_all()
+import mage  # noqa: E402  v2.0.1:魔道士(男女)の新しいモーションのコマ(見本v31)
+mage.add_all()
+import armor  # noqa: E402  v2.0.1:重歩兵の新しいモーションのコマ(見本v33)
+armor.add_all()
+import cat  # noqa: E402  v2.0.1:猫(化身)の新しい通常攻撃・追撃のコマ(見本v34)
+cat.add_all()
 
 
 def rle(row):

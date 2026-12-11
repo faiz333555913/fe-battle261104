@@ -520,6 +520,12 @@
       for (let i = 0; i < 40 && (!s2 || s2 === e.skill); i++) s2 = global.Battle.drawSkill(unit, rng, noSkills);
       if (s2 && s2 !== e.skill) e.extraSkills = [s2];
     }
+    // v2.0.1:ふつうのアーケードの5体目からのランダムの敵は、あなたスキルを持つ(占いの答えはランダム。敵の入力と面で決まる。
+    //   アーケードの乱数(rng)は使わないので、ほかの決まり方は変わらない)
+    if (!ike && stage >= SKILL_FROM && global.YourSkill && e.inputs) {
+      const r = global.Rng.createSeededRng(`ysEnemy|${e.inputs.name}|${e.inputs.birthdate}|${stage}`);
+      e.yourSkill = { answers: global.YourSkill.randomAnswers(r.next) };
+    }
     return e;
   }
 
@@ -656,8 +662,12 @@
   const eliteLocked = (root) => !!root && !isIke(root) && typeof root.stage === "number" && root.stage < EXTRA;
   const hasElite = (st) => !!(st && st.skills && st.skills.includes("エリート"));
   const growthOf = (state, saved) => {
-    if (!hasElite(state) || isIke(state) || !saved.growth) return saved.growth;
-    return Object.fromEntries(Object.entries(saved.growth).map(([k, v]) => [k, v + ELITE.growth]));
+    let g = saved.growth;
+    if (hasElite(state) && !isIke(state) && g) g = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v + ELITE.growth]));
+    // v2.0.1:あなたスキル「アーケードでレベルが上がるとき、〇〇の成長率+10%」
+    const y = global.YourSkill && g ? global.YourSkill.ofChar(saved) : null;
+    if (y && y.eff === "grow" && y.param && g[y.param] != null) g = { ...g, [y.param]: g[y.param] + y.val };
+    return g;
   };
   function levelUps(state, saved, n, rng, minGains = false) {
     for (let i = 0; i < n; i++) {
@@ -1202,6 +1212,6 @@
     ADD_SKILL_STAGE_NORMAL, addSkillStage, NO_FORGE_UNTIL, STRONG_WEAPON_FROM, EARLY_NO_CLASSES, MIN_LEVEL_GAINS, ensureMinGains,
     SHOP, SHOP_ITEMS, consumeHoly, shopOptions, canForge, buyWeapon, forgeWeapon, buyShopItem, leaveShop, // v2.0.0
     PLUS, isPlusMode, plusIke, plusLeft, star5Options, chooseStar5, ITEM_STAGE, ITEMS, ITEM_IDS, chooseItem, consumeStone, VALKYRIE, heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
-    makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName,
+    makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName, growthOf,
   };
 })(window);

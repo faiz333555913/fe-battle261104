@@ -1665,7 +1665,7 @@ const CHARS = {
              beast: 'rdragon_fb', bst: { hit: 82, dmg: 15, crt: 3 }, brange: 80 }, // v1.9.5:化身は薄い赤
   // v1.9.0:ロード(アイク)・ワルキューレ・漆黒の騎士・アシュナード
   lord:    { name: 'アイク', cls: 'ロード', wpn: 'ラグネル', hp: 30, st: { hit: 88, dmg: 12, crt: 10 }, range: 34, accent: '#2a4a8a', tint: '#a8c0ff', skill: '蒼天一閃', style: 'ike' }, // v1.9.10:専用の動き(大剣ラグネル)
-  lord_sword: { name: 'アイク', cls: 'ロード', wpn: 'リガルソード', hp: 30, st: { hit: 88, dmg: 12, crt: 10 }, range: 30, accent: '#2a4a8a', tint: '#a8c0ff', skill: '烈空斬', style: 'hero' }, // v1.9.10:ラグネル以外の剣(これまでの動き)
+  lord_sword: { name: 'アイク', cls: 'ロード', wpn: 'リガルソード', hp: 30, st: { hit: 88, dmg: 12, crt: 10 }, range: 34, accent: '#2a4a8a', tint: '#a8c0ff', skill: '蒼天一閃', style: 'ike' }, // v1.9.10:ラグネル以外の剣。v2.0.1:ラグネルと同じ動き(衝撃波だけはラグネルのとき)
   valkyrie: { name: 'ワルキューレ', cls: 'ワルキューレ', wpn: 'ソニックソード', hp: 26, st: { hit: 86, dmg: 10, crt: 8 }, range: 34, accent: '#3a6ab0', tint: '#fff2a8', skill: '疾風の騎馬斬り', style: 'cav_sword' },
   kuro:    { name: '漆黒の騎士', cls: 'ジェネラル', wpn: 'エタルド', hp: 40, st: { hit: 90, dmg: 16, crt: 5 }, range: 36, accent: '#a01820', tint: '#b8a8ff', skill: '闇の大剣', style: 'kuro' },
   ashnard: { name: 'アシュナード', cls: 'ディン国王', wpn: 'グルグラント', hp: 42, st: { hit: 88, dmg: 17, crt: 5 }, range: 38, accent: '#9a1420', tint: '#ffb080', skill: '紅蓮の大剣', style: 'ash' },
@@ -1680,7 +1680,7 @@ const units = { s: null, a: null };
 // 追撃（2回攻撃の2撃目）のモーションがあるキャラ
 // ラグズの種類（男女で別のキャラでも、同じ種類なら同じ動き）
 const kin = u => CHARS[u.base].kin || u.base;
-const FOLLOW = new Set(['archer', 'archer_f', 'allen', 'allen_old', 'shizuka', 'soldier', 'soldier_f', 'warrior', 'thief', 'thief_f', 'ranger', 'cat', 'cat_m', 'tiger', 'tiger_f', 'hawk', 'hawk_f', 'crow', 'crow_m', 'rdragon', 'rdragon_f', 'lord', 'lord_sword', 'kuro', 'ashnard']);
+const FOLLOW = new Set(['archer', 'archer_f', 'allen', 'allen_old', 'shizuka', 'soldier', 'soldier_f', 'warrior', 'thief', 'thief_f', 'ranger', 'cat', 'cat_m', 'tiger', 'tiger_f', 'hawk', 'hawk_f', 'crow', 'crow_m', 'rdragon', 'rdragon_f', 'lord', 'lord_sword', 'kuro', 'ashnard', 'armor']); // v33見本:重歩兵にも追撃
 let T = 0;
 const GLOW = ['#fff6a0', '#ffc040', '#ff7030'];
 function drawSprite(u, x, y, alpha, opt = {}) {
@@ -1917,7 +1917,9 @@ function draw() {
   for (const u of Object.values(units)) for (const g of u.ghosts) drawSprite(u, g.x, FLOOR + g.dy, g.a * u.alpha, { ghost: true, pose: g.pose, tint: u.tint, dir: g.dir });
   for (const c of clones) drawSprite(c.u, c.x, FLOOR + c.dy, c.a, { ghost: true, pose: c.pose, dir: c.dir, tint: c.tint || null });
   const order = Object.values(units).sort((a, b) => (a.front ? 1 : 0) - (b.front ? 1 : 0));
+  for (const u of order) if (u.mcircle && u.alpha > 0) { u.mcircle.t++; drawMageCircle(u); } // v31見本
   for (const u of order) drawUnit(u, u.x, u.alpha);
+  for (const u of order) if (u.fbook && u.alpha > 0) drawFloatBook(u);
   if (!ougiBg) drawWeatherFront();
   for (const f of projs) f();
   for (const p of fx) {
@@ -2277,15 +2279,26 @@ async function resolve0(a, d, o, impX, impY) {
     const away = Math.sign(d.x - a.x) || -d.dir;   // 攻撃した側から離れる向きへ飛ぶ
     for (let i = 0; i < kb; i++) { d.x += away; if (o.crit && i < 5) d.dy = -Math.round(Math.sin(i / 5 * Math.PI) * 4); await frame(); }
     d.dy = 0;
+  } else if (ARMOR_NEW_ON && d.base === 'armor' && SPR[d.kind] && SPR[d.kind].frames.block) {
+    // v33見本(2回目・ガトー指示):重歩兵は跳ばずに、腰を落として盾で受け止める(火花・少しだけ押し下げられる)
+    d.pose = 'block';
+    popText(rec && rec.lost ? '見失った' : 'MISS', d.x - d.dir * 6, FLOOR - 44, '#a8d8ff', 9);
+    const sx = d.x + d.dir * 12, sy = FLOOR - 26;
+    for (let i = 0; i < 12; i++) { const g = (Math.random() - 0.5) * 2.2 + (d.dir > 0 ? 0 : Math.PI); addPx(sx, sy, 10, ['#ffffff', '#c8e0ff', '#7aa0e0'], Math.cos(g) * 2.2, Math.sin(g) * 1.6 - 0.4); }
+    shake = Math.max(shake, 4); shakeAmp = 1;
+    for (let i = 0; i < 5; i++) { d.x -= d.dir; if (i % 2 === 0) dust(d.x - d.dir * 4, 2, 0.6); await frame(); }
+    await wait(18);
   } else {
     // 回避：残像を残して後ろへ跳ぶ
     d.pose = 'dodge';
     popText(rec && rec.lost ? '見失った' : 'MISS', d.x - d.dir * 6, FLOOR - 44, '#a8d8ff', 9); // v1.8.5:影
-    for (let i = 0; i < 7; i++) { d.ghosts.push({ x: d.x, dy: d.dy, a: 0.5, pose: 'dodge' }); d.x -= d.dir * 3; d.dy = -Math.round(Math.sin(i / 6 * Math.PI) * 4); await frame(); }
+    const bk = a.behind ? (Math.sign(d.x - a.x) || -d.dir) : -d.dir;   // 見本v34:猫が背後から攻撃したときは、猫から離れる向きへ
+    for (let i = 0; i < 7; i++) { d.ghosts.push({ x: d.x, dy: d.dy, a: 0.5, pose: 'dodge' }); d.x += bk * 3; d.dy = -Math.round(Math.sin(i / 6 * Math.PI) * 4); await frame(); }
     d.dy = 0;
   }
 }
 async function finish(a, d) {
+  if (ARMOR_NEW_ON && a.base === 'armor') return armorFinishAny(a, d);   // v33見本:重歩兵は跳ばずに踏みしめて戻る
   if (d.hp <= 0) {
     for (let i = 0; i < 40; i++) {
       d.flash = (i % 6 < 3) ? 2 : 0; d.alpha = 1 - i / 40;
@@ -3401,6 +3414,170 @@ async function armorCrit(a, d, o) {
   await armorFinish(a, d);
 }
 
+/* ----- v33見本:重歩兵の新しいモーション(ガトー:シリアスに・アーマーらしく重く) -----
+   一歩一歩 大地を踏みしめて歩く(漆黒の騎士と同じ脚の動き。少しだけ早足)。攻撃のあとは戻らず、その場で待機する。
+   通常=低い構えのまま腰を落として槍を引き、力を溜める → 踏み込んで下から突き上げる
+   追撃=盾で押し込んで体勢を崩す → 槍を低く構え直す → 下から突き上げる
+   必殺「鉄壁突撃」=片ひざをつき盾を地面に打ち据えて力をためる → 盾を構えて重い突進 → 激突 → 渾身の突きで貫く
+   ARMOR_NEW_ON=false(BattleAnim._armorNew(false))で今までの動き */
+let ARMOR_NEW_ON = true;
+const ARMOR_STEP = 16, ARMOR_PH = [4, 8, 12];
+async function armorWalk(u, tx) {
+  const dir = Math.sign(tx - u.x);
+  if (!dir) return;
+  const back = dir !== u.dir;   // 近すぎるときは前を向いたまま下がる
+  let leg = back ? 2 : 1;
+  while (u.x !== tx) {
+    const rem = Math.abs(tx - u.x), sc = Math.min(1, rem / ARMOR_STEP);
+    const x0 = u.x, ph = back ? [3, 2, 1] : [1, 2, 3], wt = [5, 7, 5];
+    for (let j = 0; j < 3; j++) {
+      const i = ph[j];
+      u.pose = 's' + leg + '_' + i;
+      const off = back ? ARMOR_STEP - ARMOR_PH[i - 1] : ARMOR_PH[i - 1];
+      u.x = x0 + dir * Math.round(off * sc);
+      await wait(wt[j]);
+    }
+    u.x = x0 + dir * Math.round(ARMOR_STEP * sc);
+    if (Math.abs(tx - u.x) < 1 || sc < 1) u.x = tx;
+    u.pose = back ? (leg === 1 ? 'stA' : 'stB') : (leg === 1 ? 'stB' : 'stA');
+    shake = Math.max(shake, 3); shakeAmp = 1;   // ずしん
+    dust(u.x + u.dir * (back ? -8 : 8), 5, 0.8);
+    await wait(9);
+    leg = leg === 1 ? 2 : 1;
+  }
+}
+// 攻撃のあと:元の場所へは戻らず、相手と間合いを取り直してその場で構える(漆黒の騎士に近い)
+async function armorStay(a, d) {
+  if (d.hp <= 0) {
+    for (let i = 0; i < 40; i++) { d.flash = (i % 6 < 3) ? 2 : 0; d.alpha = 1 - i / 40; koBubbles(d, i); await frame(); }
+    d.alpha = 0;
+  }
+  // 突きで踏み込んだぶん、前を向いたまま踏みしめて下がり、間合いを取り直す(そこを新しい立ち位置にする)。
+  //   相手はそのあとで元の位置へ戻る(重なって見えないように)
+  if (d.hp > 0) { d.pose = 'idle'; await armorWalk(a, d.home - a.dir * a.range); }
+  a.pose = 'idle'; a.home = a.x;
+  if (d.hp > 0) await moveTo(d, d.home, 2, false);
+  a.front = false;
+  await wait(12);
+}
+// 外れたとき:盾を高く構え直して、ひと呼吸
+async function armorRegroup(a, d) {
+  if (d.pose !== 'dodge') return;
+  a.pose = 'guard'; await wait(14);
+}
+// 通常の1段目(5回目・ガトー指示):歩きと同じ低い構えから、腰を深く落として槍を後ろへ引き、力を溜める → 踏み込んで下から突き上げる
+async function armorLowThrust(a, d, o) {
+  a.pose = 'tame'; shake = Math.max(shake, 3); shakeAmp = 1; dust(a.x - a.dir * 4, 6, 1);
+  const cols = ['#ffffff', '#c8d4f0', '#7a96e0'];
+  for (let i = 0; i < 24; i++) {          // 槍の穂先へ力が集まる
+    if (i % 2 === 0) { const g = Math.random() * Math.PI * 2; addPx(a.x + a.dir * 18 + Math.cos(g) * 12, FLOOR - 24 + Math.sin(g) * 9, 10, cols, -Math.cos(g) * 1.1, -Math.sin(g) * 0.8); }
+    if (i === 18) addPx(a.x + a.dir * 18, FLOOR - 24, 8, ['#ffffff']);
+    await frame();
+  }
+  a.pose = 'rise';
+  for (let i = 0; i < 4; i++) { a.x += a.dir * 3; a.ghosts.push({ x: a.x, dy: 0, a: 0.35, pose: 'rise' }); await frame(); }
+  dust(a.x - a.dir * 6, 8, 1.2); shake = Math.max(shake, 4); shakeAmp = 1;
+  for (let k = 0; k < 12; k++) addPx(d.x - d.dir * 6 + k * a.dir, FLOOR - 12 - k, 8, ['#ffffff', '#f0dcff', '#c8a0ff', '#8a50d0']);
+  await resolve(a, d, o, d.x + d.dir * 4, FLOOR - 24);
+}
+async function armorAttackNew(a, d, o) {
+  a.front = true;
+  await armorWalk(a, d.x - a.dir * a.range);
+  await armorLowThrust(a, d, o);
+  await wait(18);
+  await armorRegroup(a, d);
+  if (o.two && d.hp > 0) await armorFollow(a, d, o.two);
+  await wait(16);
+  await armorStay(a, d);
+}
+// 追撃:盾で押し込む → 低く構え直す → 下から突き上げる
+async function armorFollow(a, d, o) {
+  // 近すぎるときは、前を向いたまま踏みしめて下がり、間合いを取り直す
+  if (Math.abs(d.x - a.x) < a.range - 8) await armorWalk(a, d.x - a.dir * (a.range - 6));
+  a.pose = 'brace'; await wait(8);
+  a.pose = 'shove';
+  for (let i = 0; i < 4; i++) { a.x += a.dir * 2; await frame(); }
+  if (d.pose !== 'dodge') {
+    spark(d.x - d.dir * 6, FLOOR - 24, false); d.flash = 4; d.pose = 'hurt';
+    shake = 5; shakeAmp = 1;
+    for (let i = 0; i < 6; i++) { d.x += a.dir; await frame(); }
+  }
+  await wait(6);
+  a.pose = 'lowr';
+  for (let i = 0; i < 14; i++) { if (i % 3 === 0) addPx(a.x + a.dir * 16, FLOOR - 16, 8, ['#ffffff', '#c8d4f0'], -a.dir * 0.5, 0); await frame(); }
+  a.pose = 'upth';
+  for (let i = 0; i < 3; i++) { a.x += a.dir * 3; a.ghosts.push({ x: a.x, dy: 0, a: 0.3, pose: 'upth' }); await frame(); }
+  for (let k = 0; k < 10; k++) addPx(d.x - d.dir * 4 + k * a.dir, FLOOR - 14 - k, 8, o.crit ? HOT : ['#ffffff', '#f0dcff', '#c8a0ff']);
+  dust(a.x, 6, 1);
+  await resolve(a, d, Object.assign({}, o, { kb: o.crit ? 10 : 3 }), d.x + d.dir * 4, FLOOR - 24);
+  await wait(14);
+  await armorRegroup(a, d);
+  a.pose = 'idle';
+}
+// 必殺「鉄壁突撃」
+async function armorCritNew(a, d, o) {
+  a.front = true;
+  await armorWalk(a, d.x - a.dir * 72);
+  // 片ひざをつき、盾を地面に打ち据える(地面が割れて小石が跳ねる)→ 力をためる
+  a.pose = 'plant'; shake = 8; shakeAmp = 2; rocks(a.x + a.dir * 10, 8); dust(a.x + a.dir * 10, 12, 1.4);
+  await wait(10);
+  a.glow = 90; darkTarget = 0.65;
+  await cutIn(a, 'charge');
+  const cols = ['#ffffff', '#c8d4f0', '#7a96e0', '#3a5ab0'];
+  for (let i = 0; i < 26; i++) {
+    const g = Math.random() * Math.PI * 2;
+    addPx(a.x + a.dir * 10 + Math.cos(g) * 18, FLOOR - 12 + Math.sin(g) * 12, 10, cols, -Math.cos(g) * 1.4, -Math.sin(g) * 1.0);
+    await frame();
+  }
+  // 盾を構えて突進:重い足音がだんだん速くなる
+  a.pose = 'charge';
+  const tx = d.x - a.dir * 26;
+  let v = 1, t = 0;
+  while (a.x !== tx) {
+    a.x += a.dir * Math.min(Math.round(v), Math.abs(tx - a.x));
+    v = Math.min(7, v + 0.35); t++;
+    if (v > 3) a.ghosts.push({ x: a.x, dy: 0, a: 0.35, pose: 'charge' });
+    if (t % Math.max(3, 10 - Math.round(v)) === 0) { shake = Math.max(shake, 3); shakeAmp = 1; dust(a.x - a.dir * 6, 3, 1); }
+    await frame();
+  }
+  // 盾ごと激突:相手がよろける
+  spark(d.x - a.dir * 6, FLOOR - 24, true); shake = 12; shakeAmp = 2; d.flash = 8; flashA = 0.5;
+  d.pose = 'hurt';
+  for (let i = 0; i < 8; i++) { d.x += a.dir * 2; await frame(); }
+  a.pose = 'lowr'; await wait(6);
+  // 渾身の突き:槍が相手を貫き、光が背中へ抜ける
+  a.pose = 'drive';
+  for (let i = 0; i < 4; i++) { a.x += a.dir * 3; a.ghosts.push({ x: a.x, dy: 0, a: 0.4, pose: 'drive' }); await frame(); }
+  thrustLine(a.x + a.dir * 30, d.x + a.dir * 30, FLOOR - 18, true);
+  for (let k = 0; k < 14; k++) addPx(d.x, FLOOR - 18, 16, cols, a.dir * (1.5 + Math.random() * 2.5), Math.random() * 1.6 - 0.8, 2);
+  await resolve(a, d, o, d.x, FLOOR - 18);
+  darkTarget = 0; a.glow = 0;
+  await wait(24);
+  await armorRegroup(a, d);
+  if (o.two && d.hp > 0) await armorFollow(a, d, o.two);
+  await wait(12);
+  await armorStay(a, d);
+}
+// 7回目(ガトー「必殺や手槍モーションも今のアーマーと違和感なく」):手槍・魔法の槍・奥義など、ほかの動きのあと。
+//   跳んで戻らず、元の立ち位置の近くなら前を向いたまま踏みしめて下がり、遠くまで出ていたら間合いを取り直してそこで構える
+async function armorFinishAny(a, d) {
+  if (Math.abs(a.x - a.home) > 24) return armorStay(a, d);
+  if (d.hp <= 0) {
+    for (let i = 0; i < 40; i++) { d.flash = (i % 6 < 3) ? 2 : 0; d.alpha = 1 - i / 40; koBubbles(d, i); await frame(); }
+    d.alpha = 0;
+  }
+  const ret = d.hp > 0 ? (async () => { d.pose = 'idle'; await wait(6); await moveTo(d, d.home, 2, false); })() : null;
+  if (a.x !== a.home) await armorWalk(a, a.home);
+  a.pose = 'idle';
+  if (ret) await ret;
+  a.front = false;
+  await wait(12);
+}
+// 手槍などを投げる前:重く一歩踏み出す
+async function armorThrowStep(a) { await armorWalk(a, a.x + a.dir * ARMOR_STEP); }
+const armorAttackSel = (a, d, o) => (ARMOR_NEW_ON ? armorAttackNew : armorAttack)(a, d, o);
+const armorCritSel = (a, d, o) => (ARMOR_NEW_ON ? armorCritNew : armorCrit)(a, d, o);
+
 /* ----- バンデット（斧） ----- */
 // 通常攻撃：駆け寄って頭の上まで振りかぶり、全身で振り下ろす
 async function banditAttack(a, d, o) {
@@ -3658,7 +3835,7 @@ async function ikeWave(a, d, o, tall) {
 }
 async function ikeAttack(a, d, o) {
   a.front = true;
-  const wave = rangedFoe(d);
+  const wave = a.kind === 'lord' && rangedFoe(d);   // v2.0.1:衝撃波はラグネルだけ(ふつうの剣は近づいて薙ぐ)
   if (wave) { const far = d.x - a.dir * (a.range + 50); if ((far - a.x) * a.dir > 0) await moveTo(a, far, 5); }
   else await moveTo(a, d.x - a.dir * a.range, 5);
   a.pose = 'wind'; a.x -= a.dir * 2;
@@ -3685,7 +3862,7 @@ async function ikeFollow(a, d, o) {
   a.pose = 'upcut';
   slashArc(a.x + a.dir * 4, FLOOR - 24, a.dir, 28, false, 70, -100);
   await wait(2);
-  if (Math.abs(d.x - a.x) > a.range + 16 && rangedFoe(d)) await ikeWave(a, d, o, true);   // 離れているときは縦長の衝撃波
+  if (a.kind === 'lord' && Math.abs(d.x - a.x) > a.range + 16 && rangedFoe(d)) await ikeWave(a, d, o, true);   // 離れているときは縦長の衝撃波
   else await resolve(a, d, Object.assign({}, o, { kb: o.kb || 3 }), d.x + d.dir * 4, FLOOR - 28);
   a.pose = 'upcut2'; await wait(6);
   // バク転:後ろへ高く跳んで1回転(bflip1〜4)
@@ -3953,7 +4130,7 @@ async function ikeAether(a, d, o) {
   // 投げた剣:相手の前から回りながら真上へ
   const sw = { x: d.x - a.dir * 6, y: FLOOR - 30, ang: -Math.PI / 2, vy: -4.5, on: true };
   const fly = (async () => {
-    while (sw.on) { spinSword(sw.x, sw.y, sw.ang, a.style === 'ike' ? 24 : 17, a.style === 'ike'); sw.ang += 0.55 * a.dir; sw.y = Math.max(FLOOR - 104, sw.y + sw.vy); sw.vy = Math.min(sw.vy + 0.12, 2); await frame(); }
+    while (sw.on) { spinSword(sw.x, sw.y, sw.ang, a.kind === 'lord' ? 24 : 17, a.kind === 'lord'); sw.ang += 0.55 * a.dir; sw.y = Math.max(FLOOR - 104, sw.y + sw.vy); sw.vy = Math.min(sw.vy + 0.12, 2); await frame(); }
   })();
   ring(d.x, FLOOR - 30, 10, SUN, 18, 1.2);
   const got = await hit1(a, d, o, d.x + d.dir * 4, FLOOR - 30, { numCol: '#ffe070', kb: 2 });
@@ -4870,6 +5047,7 @@ async function laguzAttack(a, d, o) {
   }
   if (BIRDS.has(kin(a))) return birdAttack(a, d, o);
   if (kin(a) === 'rdragon') return dragonAttack(a, d, o);
+  if (kin(a) === 'cat' && CAT_NEW_ON) return catAttackNew(a, d, o);   // 見本v34
   const c = CHARS[a.base];
   await moveTo(a, d.x - a.dir * (c.brange + 22), 4);
   a.pose = 'crouch'; await wait(8);
@@ -4920,6 +5098,82 @@ async function tigerFollow(a, d, o) {
     await wait(2);
     await resolve(a, d, o, d.x, FLOOR - 24);
   }
+}
+/* ----- 見本v34:猫(化身)の新しい通常攻撃・追撃 -----
+   通常攻撃:身を伏せる → 低く跳んで相手の横をすり抜け、背後に着地 → 相手のほうへ振り向いて、跳びかかって爪で攻撃
+   追撃    :身を沈めて、もう一度跳びかかって下から上へ引っかく(2回目・ガトー指示)
+   攻撃のあと:相手の上を低く跳び越えて元の位置へ戻り、振り向いて構える
+   CAT_NEW_ON=false(BattleAnim._catNew(false))で今までの動き */
+let CAT_NEW_ON = true;
+// 振り向く(縮めたコマをはさんで向きを変える)
+async function catTurn(a) {
+  a.pose = 'crouch'; await wait(2);
+  a.pose = 'turn'; await wait(3);
+  a.dir = -a.dir; await wait(3);
+  a.pose = 'crouch'; dust(a.x, 4, 0.8); await wait(3);
+}
+async function catAttackNew(a, d, o) {
+  const c = CHARS[a.base], dir0 = a.dir;
+  a.dir0 = dir0;
+  await moveTo(a, d.x - a.dir * (c.brange + 16), 4);
+  a.pose = 'crouch'; await wait(9);
+  // 低く跳んで、相手の横をすり抜けて背後へ
+  const sx = a.x, n = 14;
+  a.pose = 'leap';
+  for (let i = 1; i <= n; i++) {
+    const tx = d.x + a.dir * 40;
+    a.x = Math.round(sx + (tx - sx) * i / n); a.dy = -Math.round(Math.sin(i / n * Math.PI) * 8);
+    if (i % 2) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.4, pose: a.pose });
+    await frame();
+  }
+  // 背後に着地して踏ん張る
+  a.dy = 0; a.pose = 'land'; dust(a.x, 8, 1.2);
+  for (let i = 0; i < 4; i++) { a.x += a.dir; await frame(); }
+  await wait(3);
+  a.behind = true;
+  await catTurn(a);                               // 相手のほうへ振り向いて
+  await catClaw(a, d, o, false);                  // 爪で攻撃
+  if (o.two && d.hp > 0) await catFollowNew(a, d, o.two);
+  await wait(14);
+  await catReturn(a, d);
+}
+// 背後から跳びかかって爪(up=下から上へ)
+async function catClaw(a, d, o, up) {
+  a.pose = 'swipe'; await wait(4);
+  const sx = a.x, tx = d.x - a.dir * 30, n = 5;
+  for (let i = 1; i <= n; i++) { a.x = Math.round(sx + (tx - sx) * i / n); a.dy = -Math.round(Math.sin(i / n * Math.PI) * 6); await frame(); }
+  a.dy = 0; a.pose = 'rake';
+  clawMarks(d.x + a.dir * 2, FLOOR - 26, a.dir, false, up);
+  await wait(2);
+  await resolve(a, d, o, d.x, FLOOR - 24);
+}
+// 追撃:いったん身を沈めて、もう一度跳びかかり下から上へ引っかく
+async function catFollowNew(a, d, o) {
+  await wait(3);
+  a.pose = 'crouch'; await wait(6);
+  await catClaw(a, d, o, true);
+}
+async function catReturn(a, d) {
+  if (d.hp <= 0) {
+    for (let i = 0; i < 40; i++) { d.flash = (i % 6 < 3) ? 2 : 0; d.alpha = 1 - i / 40; koBubbles(d, i); await frame(); }
+    d.alpha = 0;
+  }
+  const ret = d.hp > 0 ? (async () => { d.pose = 'idle'; await wait(6); await moveTo(d, d.home, 2, false); })() : null;
+  if ((a.home - a.x) * a.dir < 0) await catTurn(a);   // 元の位置のほうを向く
+  // 相手の上を低く跳び越えて戻る
+  const sx = a.x, n = Math.max(12, Math.round(Math.abs(a.home - sx) / 6));
+  a.pose = 'leap';
+  for (let i = 1; i <= n; i++) {
+    a.x = Math.round(sx + (a.home - sx) * i / n); a.dy = -Math.round(Math.sin(i / n * Math.PI) * 9);
+    if (i % 3 === 0) a.ghosts.push({ x: a.x, dy: a.dy, a: 0.3, pose: 'leap' });
+    await frame();
+  }
+  a.x = a.home; a.dy = 0; a.pose = 'land'; dust(a.x, 6, 1); await wait(5);
+  if (a.dir !== a.dir0) await catTurn(a);           // 相手のほうへ向き直る
+  a.pose = 'idle'; a.behind = false;
+  if (ret) await ret;
+  a.front = false;
+  await wait(12);
 }
 // 猫の追撃：引っかいた前足をそのまま返し、身を沈めてから下から上へ跳ね上げるように引っかく
 async function catFollow(a, d, o) {
@@ -5457,6 +5711,67 @@ const OUGI_SELF = {
 const frameTimers = [];
 function setTimeoutFrames(n, f) { frameTimers.push({ n, f }); }
 
+/* ===== v32見本(2回目):奥義「陽光」の前後の体の動き(魔道士 男女・クレリック・神官) =====
+   ガトー指示:当たる演出は今の陽光のまま、攻撃は手持ちの魔法。体の動きだけ変える。
+   本を掲げる → 足元に金色の魔法陣 → 空の太陽から光が本へ流れ込む → 手持ちの魔法を放つ(当たる瞬間は今の陽光) */
+const SUNC = ['#ffffff', '#fff6c8', '#ffd870', '#ffa040', '#e06018'];
+const SUN_CIRCLE = ['#ffffff', '#ffd040', '#e07a18'];
+// 太陽(背景のまん中の上)から本へ光が流れ込む。足元からも光の粒が立ちのぼる
+async function sunGather(a, n, at) {
+  for (let i = 0; i < n; i++) {
+    const [bx, by] = at();
+    if (i % 2 === 0) { const sx = 128 + Math.random() * 10 - 5, sy = 16 + Math.random() * 6, m = 16; addPx(sx, sy, m, SUNC, (bx - sx) / m, (by - sy) / m, 1); }
+    if (i % 3 === 0) addPx(a.x + Math.random() * 26 - 13, FLOOR, 22, SUNC, 0, -0.9, 1);
+    await frame();
+  }
+}
+const SUNRAY_STYLE = {
+  async pre(a, d, o) {
+    const neo = MAGE_NEW_ON && SPR[a.kind].frames.m_open;
+    a.glow = 160;
+    if (neo && a.base === 'mage') {
+      // すっと進んで本を開く → 本が手を離れて頭上へ昇る → 両手を広げ、足元に金色の魔法陣 → 太陽の光が本へ流れ込む → 本が手に戻る
+      a.pose = 'm_open'; for (let i = 0; i < 10; i++) { a.x += a.dir; await frame(); }
+      for (const p of ['m_flip1', 'm_flip2', 'm_open']) { a.pose = p; await wait(4); }
+      a.pose = 'm_release'; a.fbook = { dx: 11, dy: -26, open: true, flip: true };
+      await bookTo(a, 7, -58, 20);
+      a.pose = 'm_spread'; a.mcircle = { t: 0, r: 22, cols: SUN_CIRCLE };
+      await sunGather(a, 36, () => [a.x + a.dir * 7, FLOOR + a.dy - 58]);
+      ring(a.x + a.dir * 7, FLOOR - 58, 6, SUNC, 16, 1);
+      await bookTo(a, 7, -40, 10);
+      a.fbook = null; a.pose = 'm_catch'; await wait(6);
+      a.mCast = 'm_point'; a.castAt = [19, -23]; a.mRaise = 'm_pointup'; a.castAtUp = [15, -34];
+      return;
+    }
+    if (neo && a.base === 'mage_m') {
+      // 本が浮かんで頭上へ → 体ごと浮き、足元に金色の魔法陣 → 太陽の光が本へ → 目が光る → 本が胸の前へ降りる
+      a.pose = 'm_offer'; await wait(8);
+      a.fbook = { dx: 13, dy: -21, open: false }; a.pose = 'm_hover'; await bookTo(a, 16, -27, 10);
+      a.fbook.open = true; a.fbook.flip = true;
+      await bookTo(a, 8, -54, 14);
+      a.pose = 'm_levit'; a.mcircle = { t: 0, r: 24, cols: SUN_CIRCLE };
+      let i = 0;
+      await sunGather(a, 36, () => { a.dy = -Math.min(5, Math.round(i++ / 4)); return [a.x + a.dir * 8, FLOOR + a.dy - 54]; });
+      a.pose = 'm_levit_g'; ring(a.x + a.dir * 8, FLOOR + a.dy - 54, 6, SUNC, 16, 1); await wait(10);
+      await bookTo(a, 16, -27, 10);
+      a.mCast = 'm_reach_g'; a.castAt = [16, -27]; a.mRaise = 'm_reachup_g'; a.castAtUp = [16, -27];
+      return;
+    }
+    // クレリック・神官(と今までの魔道士):一歩出て本を掲げる → 足元に金色の魔法陣 → 太陽の光が本へ
+    await moveTo(a, a.x + a.dir * 10, 2);
+    a.pose = 'raise'; a.mcircle = { t: 0, r: 20, cols: SUN_CIRCLE };
+    await sunGather(a, 36, () => [a.x + a.dir * 6, FLOOR + a.dy - 46]);
+    ring(a.x + a.dir * 6, FLOOR - 46, 6, SUNC, 16, 1);
+    await wait(6);
+  },
+  async post(a, d, o) {
+    a.mcircle = null;
+    if (MAGE_NEW_ON && MAGE_STYLE[a.base]) return MAGE_STYLE[a.base].post(a, d, o);   // 本を閉じる・ゆっくり降りる(v31と同じ)
+    await wait(8);
+  },
+};
+const SUNRAY_KINDS = new Set(['mage', 'mage_m', 'cleric', 'priest']);
+
 async function ougiAct(a, d, k, o = {}) {
   const O = OUGI[k];
   ougiBg = { k, t: 0, phase: 1, x: a.x, y: midY(a) };
@@ -5478,6 +5793,7 @@ async function ougiAct(a, d, k, o = {}) {
     // v1.8.6:魔法を使うキャラ(魔道士・クレリックなど)の奥義は、装備している魔法の動きで(前はクラスのふだんの動き=ファイアーになっていた)
     const mv = a.move && !isBeast(a) ? moveFor(a.kind, a.wpn, a.move.category) : null;
     const oo = Object.assign({ hit: true, ougi: k }, o);
+    if (k === 'sunray' && SUNRAY_ON && SUNRAY_KINDS.has(a.kind)) oo.style = SUNRAY_STYLE;   // v32見本:陽光の前後の体の動き
     if (oo.dmg === undefined) oo.dmg = a.st.dmg;
     const done = mv && mv.kind === 'spell' ? spellAttack(a, d, Object.assign(oo, { sp: mv.key })) : act(a, d, oo);
     // 当たり終えたら背景を消す（帰る動きはクラスのまま）
@@ -5559,7 +5875,10 @@ function setHeldWeapon(u, w) {
 async function throwAttack(a, d, o) {
   const w = THROW_W[o.w || throwWeapon(a, 0)];
   a.front = true; setHeldWeapon(a, w);
-  a.pose = 'tw_ready'; await wait(14);
+  const heavy = ARMOR_NEW_ON && a.base === 'armor';   // v33見本:重歩兵は一歩踏み出し、腰を落として長めに引き絞る
+  if (heavy) await armorThrowStep(a);
+  a.pose = 'tw_ready'; await wait(heavy ? 22 : 14);
+  if (heavy) { dust(a.x + a.dir * 6, 6, 1); shake = Math.max(shake, 3); shakeAmp = 1; }
   a.pose = 'tw_rel';
   const p0 = handPos(a, 'tw_rel');
   const tgt = [d.x + d.dir * 2, chestY(d)];
@@ -5681,6 +6000,8 @@ async function mwAttack(a, d, o) {
     a.pose = 'nock'; await wait(5);
     pre = 'full'; act = 'shot2';
   }
+  // v33見本:重歩兵は一歩踏み出し、通常攻撃と同じく腰を落として力を溜め(tame)、下から突き上げる(rise)
+  if (ARMOR_NEW_ON && a.base === 'armor' && SPR[a.kind].frames.tame) { await armorThrowStep(a); pre = 'tame'; act = 'rise'; }
   const cols = { sonic: WIND, rune: RUNE, flance: FIRE, bolt: ZAP, bright: LIGHT }[k];
   // ためる：武器の先に魔力が集まる
   a.pose = pre;
@@ -5817,11 +6138,13 @@ const SKYZ = ['#ffffff', '#e0ffff', '#80f0ff', '#30b0e0', '#1060a0'];
 const STORM = ['#ffffff', '#d0f0e8', '#80c0b0', '#408878', '#20483e'];
 const HOLY = ['#ffffff', '#fffbe0', '#fff0a0', '#e8d070', '#b0a060'];
 const PINKL = ['#ffffff', '#ffe0f0', '#ffa0d0', '#e060a8', '#802058'];
+let SUNRAY_ON = true; // v32見本:false で今までの陽光
+let MAGE_NEW_ON = true; // v31見本:false で今までの魔道士の動き
 const SP_USERS = { fire: ['mage', 'mage_m'], thunder: ['mage', 'mage_m'], wind: ['mage', 'mage_m'], light: ['cleric', 'priest'] };
 const EL_COLS = { fire: FIRE, thunder: ZAP, wind: WIND, light: HOLY };
 const canSpell = (u, k) => SP_USERS[SPELLS[k].el].includes(u.base);
 const isCaster = u => Object.values(SP_USERS).some(l => l.includes(u.base));
-const bookOf = u => [u.x + u.dir * 17, FLOOR + u.dy - 24];
+const bookOf = (u, up) => { const c = up && u.castAtUp ? u.castAtUp : u.castAt; return c ? [u.x + u.dir * c[0], FLOOR + u.dy + c[1]] : [u.x + u.dir * 17, FLOOR + u.dy - 24]; }; // v31見本:魔道士の新しい動きは魔法の出る場所を変える
 function segL(p, q, w, c) { const n = Math.max(1, Math.ceil(Math.max(Math.abs(q[0] - p[0]), Math.abs(q[1] - p[1])))); for (let t = 0; t <= n; t++) { const X = p[0] + (q[0] - p[0]) * t / n, Y = p[1] + (q[1] - p[1]) * t / n; R(Math.round(X - (w >> 1)), Math.round(Y - (w >> 1)), w, w, c); } }
 function zigzag(x0, y0, x1, y1, step, amp) { const pts = [[x0, y0]], n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / step)); for (let i = 1; i < n; i++) { const t = i / n, nx = -(y1 - y0), ny = (x1 - x0), L = Math.hypot(nx, ny) || 1, o = (Math.random() * 2 - 1) * amp; pts.push([x0 + (x1 - x0) * t + nx / L * o, y0 + (y1 - y0) * t + ny / L * o]); } pts.push([x1, y1]); return pts; }
 function drawBolt(pts, w, cols) { for (let k = 0; k < cols.length; k++) for (let i = 1; i < pts.length; i++) segL(pts[i - 1], pts[i], Math.max(1, w - k * 2), cols[k]); }
@@ -5840,8 +6163,9 @@ async function flyShot(a, d, o, x0, y0, x1, y1, n, draw, trail) {
 // 相手の場所に落とす魔法：外れなら先によけさせて、元いた場所に落とす
 async function aimAt(a, d, o) { if (!o.hit) { resolve(a, d, o, 0, 0); await wait(10); return [d.home, chestY(d)]; } return [d.x, chestY(d)]; }
 async function charge(a, cols, n = 16, raise = false) {
-  a.pose = raise ? 'raise' : 'cast'; a.glow = n + 6;
-  for (let i = 0; i < n; i++) { const [bx, by] = bookOf(a); aura(bx, raise ? by - 12 : by, cols, 2, 12); await frame(); }
+  a.pose = raise ? (a.mRaise || 'raise') : (a.mCast || 'cast'); a.glow = n + 6;
+  mageChargeUp(a, raise);
+  for (let i = 0; i < n; i++) { const [bx, by] = bookOf(a, raise); aura(bx, raise && !a.castAtUp ? by - 12 : by, cols, 2, 12); await frame(); }
 }
 const SPELLS = {
   // ---------- 炎 ----------
@@ -6026,9 +6350,144 @@ const SPELLS = {
     projs.length = 0; await wait(10); } },
 };
 const SPELL_ORDER = Object.keys(SPELLS);
+/* ===== v31見本:魔道士(男女)の新しいモーション =====
+   2回目(ガトー「もう少しシリアスに」):はねる・くるっと回る・本を放り投げる・じたばた・本を抱く・セリフ(むー/…)をやめた。
+   リーネ(女)=凛として静か:すっと前へ進み、本を開いてページがめくれる → 空いた手で相手を指さし、指先から放つ。
+     追撃=本を開いたまま残像を残して後ろへ下がる → 踏み込みながら360度ターン → 両手で本を押し出して放つ(3回目)。
+     必殺=本が手を離れて光をまといながら頭上へ昇る → 両手を広げると足元に魔法陣 → 本が手に戻り、指さして放つ。
+     終わり=手を下ろして本を閉じ、構え直す。
+   ユーリ(男)=静かで不気味:歩かない。本を差し出すと手を離れて胸の前に浮かび、ページが勝手にめくれる → 手をかざして本から放つ。
+     追撃=フードの奥で目が光り、指を鳴らすと本が現れて放つ。必殺=本を頭上に浮かべ、体ごと少し浮いて足元に黒い魔法陣、目が光る。
+     終わり=本を閉じて手に戻す。
+   魔法そのもの(19種)は今までのまま。魔法の出る場所と、ためるときのポーズだけ差し替える(charge・bookOf) */
+const BOOK_O = ['XFF..FFX', 'XFfFFfFX', 'XFFFfFFX', 'XFfFFfFX', 'XXXxxXXX'];
+const BOOK_C = ['XXXXX', 'XZZZX', 'XZGZX', 'XZZZX', 'XXXXX', 'xxxxx'];
+const BOOK_E = ['XX', 'XZ', 'XG', 'XZ', 'XX', 'xx'];   // 回っている本(横から)
+function stampPx(rows, x0, y0, dir, pal) {
+  const pts = [];
+  rows.forEach((r, y) => { for (let i = 0; i < r.length; i++) if (r[i] !== '.') pts.push([dir > 0 ? i : r.length - 1 - i, y, r[i]]); });
+  for (const [x, y] of pts) for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) R(x0 + x + ox, y0 + y + oy, 1, 1, '#16121e');
+  for (const [x, y, c] of pts) R(x0 + x, y0 + y, 1, 1, pal[c] || '#ffffff');
+}
+// 浮かぶ本:u.fbook = { dx, dy, open, spin, flip }(dx は向きに合わせる)
+function drawFloatBook(u) {
+  const b = u.fbook, pal = SPR[u.kind].pal, x = u.x + u.dir * b.dx, y = FLOOR + u.dy + b.dy + Math.round(Math.sin(T / 9));
+  if (b.spin) { const k = ((T / 3) | 0) % 4; const rows = k === 1 || k === 3 ? BOOK_E : BOOK_C; stampPx(rows, x - (rows[0].length >> 1), y - 3, u.dir, pal); return; }
+  if (!b.open) { stampPx(BOOK_C, x - 2, y - 3, u.dir, pal); return; }
+  stampPx(BOOK_O, x - 4, y - 3, u.dir, pal);
+  if (b.flip) { const k = ((T / 4) | 0) % 3, px = x + (k - 1) * u.dir; R(px, y - 4, 1, 1, '#f4ecd4'); R(px, y - 5, 1, 1, '#f4ecd4'); if (k === 1) R(px, y - 6, 1, 1, '#ffffff'); }
+}
+// 足元の魔法陣(回る2重の輪と、まわりの文字の点)
+function drawMageCircle(u) {
+  const c = u.mcircle, r = Math.min(c.r, c.t * 1.5), cols = c.cols;
+  for (let k = 0; k < 48; k++) { const g = k / 48 * Math.PI * 2 + c.t * 0.04; R(u.x + Math.cos(g) * r, FLOOR + 1 + Math.sin(g) * r * 0.25, 1, 1, cols[k % 3 === 0 ? 0 : 1]); }
+  for (let k = 0; k < 24; k++) { const g = k / 24 * Math.PI * 2 - c.t * 0.07; R(u.x + Math.cos(g) * r * 0.6, FLOOR + 1 + Math.sin(g) * r * 0.15, 1, 1, cols[2]); }
+  for (let k = 0; k < 6; k++) { const g = k / 6 * Math.PI * 2 + c.t * 0.04; R(u.x + Math.cos(g) * r * 0.82, FLOOR + Math.sin(g) * r * 0.2, 2, 1, cols[0]); }
+}
+async function bookTo(u, dx, dy, n) {
+  const b = u.fbook, sx = b.dx, sy = b.dy;
+  for (let i = 1; i <= n; i++) { const t = i / n, e = t * t * (3 - 2 * t); b.dx = sx + (dx - sx) * e; b.dy = sy + (dy - sy) * e; await frame(); }
+}
+const MAGE_STYLE = {
+  // ---------- リーネ(女) ----------
+  mage: {
+    async pre(a, d, o) {
+      if (o.follow) {
+        // 本を開いたまま、残像を残してすっと後ろへ下がる → 間をおいて踏み込み、両手で本を押し出す
+        a.pose = 'm_open';
+        for (let i = 0; i < 10; i++) { a.ghosts.push({ x: a.x, dy: 0, a: 0.35, pose: 'm_open', dir: a.dir }); a.x -= a.dir * 2; await frame(); }
+        for (const p of ['m_flip1', 'm_flip2', 'm_open']) { a.pose = p; await wait(4); }
+        await wait(4);
+        // 3回目(ガトー指示):踏み込みながら360度ターン。ローブがひるがえり、本の光が輪を描く(前→背中→前)
+        const fd = a.dir, cx = a.x;
+        for (let i = 0; i < 18; i++) {
+          a.dir = i >= 5 && i < 13 ? -fd : fd;
+          a.pose = i >= 5 && i < 13 ? 'm_turn' : 'm_open';
+          a.x = Math.round(cx + fd * 8 * i / 18);
+          a.ghosts.push({ x: a.x, dy: 0, a: 0.3, pose: a.pose, dir: a.dir });
+          const g = i / 18 * Math.PI * 2; addPx(a.x + Math.cos(g) * 14 * fd, FLOOR - 22 + Math.sin(g) * 4, 12, ['#ffffff', '#fff0a0', '#ffb070'], 0, -0.2, 1);
+          await frame();
+        }
+        a.dir = fd;
+        a.pose = 'm_push'; a.x += a.dir * 4; for (let i = 0; i < 6; i++) addPx(a.x + a.dir * 18, FLOOR - 24 + Math.random() * 6 - 3, 10, ['#ffffff', '#d8f0ff'], a.dir * 0.6, 0, 1);
+        a.mCast = 'm_push'; a.castAt = [17, -22]; a.mRaise = 'm_catch'; a.castAtUp = [9, -40];
+        return;
+      }
+      // すっと前へ進み、本を開く → ページがめくれる
+      a.pose = 'm_open';
+      for (let i = 0; i < 12; i++) { a.x += a.dir; await frame(); }
+      await wait(6);
+      for (const p of ['m_flip1', 'm_flip2', 'm_flip1', 'm_open']) { a.pose = p; await wait(5); }
+      if (o.crit) {
+        // 本が手を離れ、光をまといながら頭上へゆっくり昇る → 両手を広げ、足元に魔法陣 → カットイン → 本が手に戻る
+        a.pose = 'm_release'; a.fbook = { dx: 11, dy: -26, open: true, flip: true };
+        await bookTo(a, 7, -60, 26);
+        a.pose = 'm_spread'; a.glow = 120; darkTarget = 0.65; a.mcircle = { t: 0, r: 22, cols: ['#ffffff', '#ffb070', '#c03a20'] };
+        for (let i = 0; i < 26; i++) { if (i % 2 === 0) addPx(a.x + a.dir * 7 + Math.random() * 12 - 6, FLOOR - 60 + Math.random() * 8, 14, FIRE, 0, 0.5, 1); await frame(); }
+        await cutIn(a, 'm_spread', { title: '必殺の一撃', sub: a.wpn });
+        await bookTo(a, 7, -40, 12);
+        a.fbook = null; a.pose = 'm_catch'; await wait(8);
+      }
+      a.mCast = 'm_point'; a.castAt = [19, -23]; a.mRaise = 'm_pointup'; a.castAtUp = [15, -34];
+    },
+    async post(a, d, o) {
+      a.mcircle = null; darkTarget = 0;
+      // 手を下ろし、本を閉じて静かに構え直す(当たっても外れても同じ)
+      await wait(8);
+      a.pose = 'm_close'; await wait(o.hit ? 10 : 18);
+    },
+  },
+  // ---------- ユーリ(男) ----------
+  mage_m: {
+    async pre(a, d, o) {
+      if (o.follow) {
+        // フードの奥で目が光る → 指を鳴らす(パチン)と、胸の前に本が現れる
+        a.pose = 'm_hover_g'; await wait(14);
+        a.pose = 'm_snap_g'; await wait(6);
+        ring(a.x + a.dir * 9, FLOOR - 35, 4, ['#ffffff', '#ffd040'], 10, 1.2);
+        a.fbook = { dx: 16, dy: -27, open: true, flip: true }; for (let i = 0; i < 10; i++) addPx(a.x + a.dir * 16, FLOOR - 27, 12, ['#ffffff', '#c890ff', '#8048e0'], Math.random() * 2 - 1, Math.random() * 2 - 1, 1);
+        await wait(10);
+        a.mCast = 'm_reach_g'; a.castAt = [16, -27]; a.mRaise = 'm_reachup_g'; a.castAtUp = [16, -27];
+        return;
+      }
+      // 本を差し出す → 手を離れて浮かぶ → ひとりでに開いてページがめくれる
+      a.pose = 'm_offer'; await wait(10);
+      a.fbook = { dx: 13, dy: -21, open: false };
+      a.pose = 'm_hover'; await bookTo(a, 16, -27, 14);
+      a.fbook.open = true; a.fbook.flip = true; addPx(a.x + a.dir * 16, FLOOR - 32, 10, ['#ffffff', '#f4ecd4'], 0, -0.4, 1);
+      if (o.crit) {
+        // 本は頭上へ。体ごと少し浮き、足元に黒い魔法陣、目が光る → カットイン → 本が胸の前へ降りる
+        await bookTo(a, 8, -52, 14);
+        a.pose = 'm_levit'; a.glow = 120; darkTarget = 0.7; a.mcircle = { t: 0, r: 24, cols: ['#ffffff', '#8048e0', '#3a1880'] };
+        for (let i = 0; i < 20; i++) { a.dy = -Math.round(i / 4); if (i % 2) addPx(a.x + Math.random() * 30 - 15, FLOOR - 2, 20, ['#c890ff', '#8048e0', '#3a1880'], 0, -0.8, 1); await frame(); }
+        a.pose = 'm_levit_g'; await wait(12);
+        await cutIn(a, 'm_levit_g', { title: '必殺の一撃', sub: a.wpn });
+        await bookTo(a, 16, -27, 10);
+        a.mCast = 'm_reach_g'; a.castAt = [16, -27]; a.mRaise = 'm_reachup_g'; a.castAtUp = [16, -27];
+        return;
+      }
+      await wait(10);
+      a.mCast = 'm_reach'; a.castAt = [16, -27]; a.mRaise = 'm_reachup'; a.castAtUp = [16, -27];
+    },
+    async post(a, d, o) {
+      a.mcircle = null; darkTarget = 0;
+      if (a.fbook) { a.fbook.open = false; a.fbook.flip = false; a.pose = 'm_hover'; await wait(6); await bookTo(a, 11, -21, 10); a.fbook = null; }
+      while (a.dy < 0) { a.dy++; a.pose = 'm_hover'; await wait(2); }
+      a.pose = 'idle'; await wait(o.hit ? 6 : 14);
+    },
+  },
+};
+// ユーリの大きい魔法(本を掲げる魔法):本を頭上へ上げる
+function mageChargeUp(a, raise) {
+  if (a.base === 'mage_m' && a.fbook && raise && !a._up) { a._up = true; a.castAtUp = [10, -46]; bookTo(a, 10, -46, 8); }
+}
 async function spellAttack(a, d, o) {
   a.front = true;
+  const ms = o.style || (MAGE_NEW_ON && MAGE_STYLE[a.base]);   // v32見本:陽光は SUNRAY_STYLE
+  if (ms) await ms.pre(a, d, o);
   await SPELLS[o.sp].run(a, d, o);
+  if (ms) await ms.post(a, d, o);
+  a.mCast = a.mRaise = a.castAt = a.castAtUp = a.fbook = a.mcircle = null; a._up = false;
   a.pose = 'idle'; a.glow = 0;
   await wait(12);
   await finish(a, d);
@@ -6036,7 +6495,7 @@ async function spellAttack(a, d, o) {
 const MOVES = {
   slash: [swordAttack, swordCrit], slash_old: [swordAttackOld, swordCritOld], thrust: [thrustAttack, thrustCrit],
   lance: [lanceAttack, lanceCrit], axe: [axeAttack, axeCrit], magic: [magicAttack, magicCrit],
-  armor: [armorAttack, armorCrit], bandit: [banditAttack, banditCrit], lance2: [lance2Attack, lance2Crit], fire2: [fire2Attack, fire2Crit],
+  armor: [armorAttackSel, armorCritSel], bandit: [banditAttack, banditCrit], lance2: [lance2Attack, lance2Crit], fire2: [fire2Attack, fire2Crit],
   bow: [bowAttack, bowCrit], knife: [knifeAttack, knifeCrit], light: [lightAttack, lightCrit],
   cav_sword: [cavSwordAttack, cavSwordCrit], cav_lance: [cavLanceAttack, cavLanceCrit],
   laguz: [laguzAttack, laguzCrit], hero: [heroAttack, heroCrit], fly_lance: [flyLanceAttack, flyLanceCrit], fly_axe: [flyAxeAttack, flyAxeCrit], cav_axe: [cavAxeAttack, cavAxeCrit], cav_bow: [cavBowAttack, cavBowCrit],
@@ -6271,7 +6730,8 @@ async function attack(side, plan) {
       return;
     }
     if (mv) {
-      if (first.crit) await cutIn(a, mv.kind === 'spell' ? 'cast' : 'idle', { title: '必殺の一撃', sub: a.wpn });
+      o.follow = plan.recs.length - q.length > 0 && !plan.noFollow; // v31見本:2回目の攻撃(追撃)
+      if (first.crit && !(mv.kind === 'spell' && MAGE_NEW_ON && MAGE_STYLE[a.base])) await cutIn(a, mv.kind === 'spell' ? 'cast' : 'idle', { title: '必殺の一撃', sub: a.wpn });
       if (mv.kind === 'throw') await throwAttack(a, d, Object.assign(o, { w: mv.key }));
       else if (mv.kind === 'mw') await mwAttack(a, d, Object.assign(o, { mw: mv.key }));
       else await spellAttack(a, d, Object.assign(o, { sp: mv.key }));
@@ -6381,6 +6841,6 @@ global.BattleAnim = {
   isFast: () => fast,
   // テスト用
   _bg: () => bg, // v1.9.9:背景の絵(テスト用)
-  _units: () => units, _hpLayout: hpLayout, _turbo: (n) => { maxSteps = n || 6; }, _step: (n = 1) => { for (let i = 0; i < n; i++) step(); }, _sprites: () => Object.keys(SPR), _frames: (id) => Object.keys((SPR[id] || {}).frames || {}), _follow: (id) => FOLLOW.has(id), _hairKeys: (id) => HAIR_KEYS_BY[id], _chars: CHARS, _ougi: OUGI_ORDER,
+  _units: () => units, _hpLayout: hpLayout, _turbo: (n) => { maxSteps = n || 6; }, _step: (n = 1) => { for (let i = 0; i < n; i++) step(); }, _catNew: (on) => { CAT_NEW_ON = !!on; }, _sprites: () => Object.keys(SPR), _frames: (id) => Object.keys((SPR[id] || {}).frames || {}), _follow: (id) => FOLLOW.has(id), _hairKeys: (id) => HAIR_KEYS_BY[id], _chars: CHARS, _ougi: OUGI_ORDER, _mageNew: (on) => { MAGE_NEW_ON = !!on; }, _sunray: (on) => { SUNRAY_ON = !!on; }, _armorNew: (on) => { ARMOR_NEW_ON = !!on; if (on) FOLLOW.add('armor'); else FOLLOW.delete('armor'); },
 };
 })(window);

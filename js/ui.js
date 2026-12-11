@@ -318,10 +318,23 @@
       ${sw}${/* v1.9.4:Lv1(基礎値)のときの説明文は削除(ガトー指示) */ ""}
       ${statTable(char, { lv1: !!(opts.lv1 && sw) })}
       ${weaponCards(char)}
+      ${ysCard(char, opts)}
       ${footer}
     </article>`;
   }
 
+  // v2.0.1:あなたスキル(占い屋で決まる)。条件・効果・デメリットを行で出す
+  const YS_TYPE = { 通常: "", 表裏: "表裏", トレードオフ: "トレードオフ", 特殊: "特殊" };
+  function ysLines(y) {
+    if (!y || !global.YourSkill) return "";
+    const t = YS_TYPE[y.type] ? `<span class="ys-type ys-${y.type === "表裏" ? "two" : y.type === "特殊" ? "sp" : "trade"}">${esc(YS_TYPE[y.type])}</span>` : "";
+    return `<dl class="ys-lines">${t ? `<dt>型</dt><dd>${t}</dd>` : ""}${global.YourSkill.lines(y).map((l) => `<dt>${esc(l.label)}</dt><dd class="${l.label === "デメリット" ? "ys-dem" : ""}">${esc(l.text)}</dd>`).join("")}</dl>`;
+  }
+  function ysCard(char, opts = {}) {
+    const y = global.YourSkill && global.YourSkill.ofChar(char);
+    if (y) return `<div class="ys-card"><h4 class="sub">あなたスキル</h4>${ysLines(y)}</div>`;
+    return opts.lv1Toggle && !char.enemy ? `<div class="ys-card none"><h4 class="sub">あなたスキル</h4><p class="muted">まだ占っていません(タイトルの「占い屋」で決まります)</p></div>` : "";
+  }
   // バイオリズムの波(好調=山、普通=中央、不調=谷に印)
   // v1.7.2:バイオリズムを矢印1文字で(3on3の選ぶ画面)。好調⤴・普通→・不調⤵
   const BIO_ARROW = { 好調: ["⤴", "bio-good"], 普通: ["→", "bio-normal"], 不調: ["⤵", "bio-bad"] };
@@ -440,6 +453,6 @@
     charWeapon, markBadge, classSkillChip, growthBonus,
     arcadeMark, esc, charIcon, weaponTypeLabel, formStats, weaponEffect, moveBadge, moveTypeOf, raceChip, fighterHeader, bonusText, bonusRow, elementBadge, elementText, elementChip, tagBadges, badges, genderMark, genderOnly,
     statGrid, statTable, triMark, weaponLine, weaponCard, weaponCards, charHeader, charCard,
-    bioWave, bioText, bioArrow, elementBadges, skillInfo, skillChip,
+    bioWave, bioText, bioArrow, elementBadges, skillInfo, skillChip, ysLines, ysCard,
   };
 })(window);

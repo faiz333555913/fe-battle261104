@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=2.0.0">
+<link rel="stylesheet" href="css/style.css?v=2.0.1">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=2.0.0">
-<link rel="stylesheet" href="css/portrait.css?v=2.0.0">
+<link rel="stylesheet" href="css/portrait_auto.css?v=2.0.1">
+<link rel="stylesheet" href="css/portrait.css?v=2.0.1">
 </head>
 <body>
 
@@ -46,7 +46,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v2.0.0</p>
+          <p class="version">v2.0.1</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -56,6 +56,8 @@
           <button type="button" class="btn btn-main slide-r" data-goto="howto">遊び方</button>
           <!-- v1.6.4:データ集(武器・スキル・職業・属性の一覧) -->
           <button type="button" class="btn btn-main slide-l" data-goto="data">データ集</button>
+          <!-- v2.0.1:占い屋(あなたスキルを占う。占い券はアーケードの★でもらえる) -->
+          <button type="button" class="btn btn-main slide-r btn-fortune" data-goto="fortune">占い屋</button>
         </nav>
         <!-- v1.5.0:バトルを押すと、メニューが左右の端に引っ込み、モードが左右から出てくる -->
         <!-- v1.6.0:動きはタイトルのメニュー(キャラ作成〜遊び方)と同じ。全部の項目が同じタイミングでスライドする。アーケードを追加 -->
@@ -207,7 +209,7 @@
       <h2 class="screen-title">遊び方</h2>
       <div class="howto">
         <nav class="howto-toc panel" aria-label="もくじ">
-          <a href="#ht-flow">遊びの流れ</a><a href="#ht-create">キャラ作成</a><a href="#ht-list">キャラ一覧</a><a href="#ht-prep">バトル準備</a><a href="#ht-tour">トーナメント</a><a href="#ht-arcade">アーケード</a><a href="#ht-3on3">勝ち抜き戦・チーム戦</a><a href="#ht-battle">バトルのルール</a><a href="#ht-skill">スキル</a><a href="#ht-laguz">ラグズと化身</a><a href="#ht-weapon">武器と錬成</a><a href="#ht-tips">ヒント</a>
+          <a href="#ht-flow">遊びの流れ</a><a href="#ht-create">キャラ作成</a><a href="#ht-list">キャラ一覧</a><a href="#ht-prep">バトル準備</a><a href="#ht-tour">トーナメント</a><a href="#ht-arcade">アーケード</a><a href="#ht-3on3">勝ち抜き戦・チーム戦</a><a href="#ht-battle">バトルのルール</a><a href="#ht-skill">スキル</a><a href="#ht-ys">あなたスキル・占い屋</a><a href="#ht-laguz">ラグズと化身</a><a href="#ht-weapon">武器と錬成</a><a href="#ht-tips">ヒント</a>
         </nav>
 
         <article class="panel howto-sec" id="ht-flow">
@@ -321,6 +323,19 @@
             <li>『ぶちかまし』(体格×1.5%で、攻撃のあとに体格分のダメージをもう一撃)、『エリート』(ベオクだけ。ラウンドの始めに幸運の確率で上級職になって戦う。アーケードでは成長率+10%。ふつうのアーケードはイナ戦までクラスチェンジしない)、『大器晩成』(5ラウンド目から体格以外の能力値+5)、『地の祝福』(状態異常を受けず、ラウンドのはじめに下がった能力を元に戻す)、『衝撃』(当たると、幸運の確率で相手を麻痺させ、そのラウンドの終わりまで相手のすべてのスキルを止める)。</li>
             <li>スキルの効果は、タイトルの<b>データ集</b>でいつでも確かめられます。</li>
             <li>武器スキルと同じスキルは、抽選に出ません。</li>
+          </ul>
+        </article>
+
+        <!-- v2.0.1 -->
+        <article class="panel howto-sec" id="ht-ys">
+          <h3>あなたスキル・占い屋</h3>
+          <ul class="howto-ul">
+            <li><b>あなたスキル</b>はキャラごとの個性のスキルです。スキル名はなく、「条件」と「効果」だけ(例:HPが半分以下のとき、攻撃+3)。抽選で決まるスキルとは別に働きます。</li>
+            <li>タイトルの<b>占い屋</b>で、キャラを選んで5つの質問に答えると決まります。答えとキャラの入力(名前・性別・種族・漢字・色・生年月日)で決まるので、同じ答えなら必ず同じあなたスキルです。占い直すと、今のあなたスキルは消えます。</li>
+            <li>占うには<b>占い券</b>が1枚いります。占い券はアーケードで★を取ると、★の数だけもらえます(アイクモードは除く)。</li>
+            <li>型は4つ。<b>通常</b>:条件がそろうと効果。<b>表裏</b>:条件がそろうと効果が1.5倍、そろわないとデメリット。<b>トレードオフ</b>:いつも効果とデメリット。<b>特殊</b>:ピーキーな能力(めったに出ない)。</li>
+            <li>バトル準備で、キャラごとに ON・OFF できます(最初は ON。戦闘予測にも入ります)。麻痺・見切り・能力勝負の相手には働きません。</li>
+            <li>ふつうのアーケードでは、5体目からのランダムの敵もあなたスキルを持っています。</li>
           </ul>
         </article>
 
@@ -524,6 +539,26 @@
     </section>
 
     <!-- バトル -->
+    <!-- v2.0.1:占い屋(占いの館)。js/fortune.js -->
+    <section id="screen-fortune" class="screen">
+      <div class="ft-stage" id="ft-stage">
+        <div class="ft-sign"><small>― Fortune ―</small>占いの館</div>
+        <button type="button" class="btn ft-exit" id="ft-exit">館を出る</button>
+        <div class="ft-curtain l" aria-hidden="true"></div><div class="ft-curtain r" aria-hidden="true"></div>
+        <div class="ft-gwin" id="ft-gwin">
+          <canvas id="ft-canvas" width="192" height="108" aria-label="占い師と水晶玉"></canvas>
+          <div class="ft-ticket" id="ft-ticket"></div>
+          <div class="ft-result" id="ft-result" hidden></div>
+        </div>
+        <div class="ft-mwin" id="ft-mwin">
+          <p class="ft-name">占い師</p>
+          <p class="ft-text" id="ft-text" aria-live="polite"></p>
+          <span class="ft-next" id="ft-next" hidden>▼</span>
+          <div class="ft-choices" id="ft-choices"></div>
+        </div>
+      </div>
+    </section>
+
     <section id="screen-battle" class="screen">
       <!-- v1.7.0:3on3のチーム(左:自分 右:相手。相手は出てきたキャラだけ一部公開) -->
       <div class="tt-strip" id="tt-strip" hidden></div>
@@ -726,23 +761,25 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=2.0.0"></script>
-  <script src="js/config.js?v=2.0.0"></script>
-  <script src="js/rng.js?v=2.0.0"></script>
-  <script src="js/gamedb.js?v=2.0.0"></script>
-  <script src="js/generator.js?v=2.0.0"></script>
-  <script src="js/randomchar.js?v=2.0.0"></script>
-  <script src="js/battle.js?v=2.0.0"></script>
-  <script src="js/tournament.js?v=2.0.0"></script>
-  <script src="js/arcade.js?v=2.0.0"></script>
-  <script src="js/teambattle.js?v=2.0.0"></script>
-  <script src="js/knockout.js?v=2.0.0"></script>
-  <script src="js/storage.js?v=2.0.0"></script>
-  <script src="js/ui.js?v=2.0.0"></script>
-  <script src="js/updates.js?v=2.0.0"></script>
+  <script src="js/gamedata.js?v=2.0.1"></script>
+  <script src="js/config.js?v=2.0.1"></script>
+  <script src="js/rng.js?v=2.0.1"></script>
+  <script src="js/gamedb.js?v=2.0.1"></script>
+  <script src="js/generator.js?v=2.0.1"></script>
+  <script src="js/randomchar.js?v=2.0.1"></script>
+  <script src="js/battle.js?v=2.0.1"></script>
+  <script src="js/yourskill.js?v=2.0.1"></script>
+  <script src="js/tournament.js?v=2.0.1"></script>
+  <script src="js/arcade.js?v=2.0.1"></script>
+  <script src="js/teambattle.js?v=2.0.1"></script>
+  <script src="js/knockout.js?v=2.0.1"></script>
+  <script src="js/storage.js?v=2.0.1"></script>
+  <script src="js/ui.js?v=2.0.1"></script>
+  <script src="js/updates.js?v=2.0.1"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=2.0.0"></script>
-  <script src="js/battleanim.js?v=2.0.0"></script>
-  <script src="js/main.js?v=2.0.0"></script>
+  <script src="js/battleanim_sprites.js?v=2.0.1"></script>
+  <script src="js/battleanim.js?v=2.0.1"></script>
+  <script src="js/fortune.js?v=2.0.1"></script>
+  <script src="js/main.js?v=2.0.1"></script>
 </body>
 </html>

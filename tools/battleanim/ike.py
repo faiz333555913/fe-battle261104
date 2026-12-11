@@ -136,20 +136,38 @@ def ragnell_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, **kw):
         put(-n4 - 1, w, 'G' if w < 1 else 'g')
     put(-n4 - 2, 0, 'g'); put(-n4 - 2, 1, 'g')
     i0, i1 = r.steps(4), r.steps(blade + 3)
-    leaf = (i1 - r.steps(6), i1 - r.steps(2))     # 葉の形にふくらむところ
-    for i in range(i0, i1 + 1):
-        left = i1 - i
-        if left >= 3:
-            put(i, -1, 'M'); put(i, 0, 'A'); put(i, 1, 'a'); put(i, 2, 'm')
-            if leaf[0] <= i <= leaf[1]:
-                put(i, -2, 'M'); put(i, 3, 'm')
-            if i <= i0 + r.steps(2):               # 根元の肩(少し広い)
-                put(i, -2, 'M'); put(i, 3, 'm')
-        elif left >= 1:
-            put(i, 0, 'M'); put(i, 1, 'a'); put(i, 2 if left == 2 else 1, 'm')
-        else:
-            put(i, 0, 'A'); put(i, 1, 'm')
-    put(i1 + 1, 0, 'm')
+    # v2.0.1(ガトー指示:剣先がきたない → 整える):刃は1歩ずつ点を置くのをやめ、本当の向きと幅で形を決めて塗る。
+    #   どの傾きでも縁がまっすぐ、剣先は左右対称にすっと細くなってとがる(葉の形のふくらみ → 先へ細る)。
+    #   幅(刃の中心から片側):ふつう 2.0 / 根元の肩 2.6 / 葉のふくらみ 2.5 / 先の 7 ドットで 0 へ
+    L = math.hypot(*d); ux, uy = d[0] / L, d[1] / L
+    nx, ny = -uy, ux
+    if nx * ox + ny * oy < 0:
+        nx, ny = -nx, -ny                           # n は影の側(m)を向く
+    cx, cy = hx + 0.5 * ox, hy + 0.5 * oy           # 刃の中心線(これまでの幅4の真ん中)
+    t0, t1 = i0 / r.k, (i1 + 1) / r.k                # 刃の始まりと先(手からのドット数)
+    def half(t):
+        tt = t1 - t
+        if tt < 7:
+            return 2.5 * tt / 7                     # 先の 7 ドットでまっすぐ細くなってとがる
+        if tt < 10:
+            return 2.5                              # 葉の形のふくらみ
+        if tt < 11.5:
+            return 2.5 - 0.5 * (tt - 10) / 1.5
+        if t < t0 + 2.5:
+            return 2.6                              # 根元の肩
+        return 2.0
+    xs = [cx + ux * t0, cx + ux * t1]; ys = [cy + uy * t0, cy + uy * t1]
+    for py in range(int(min(ys)) - 4, int(max(ys)) + 5):
+        for px in range(int(min(xs)) - 4, int(max(xs)) + 5):
+            vx, vy = px - cx, py - cy
+            t, u = vx * ux + vy * uy, vx * nx + vy * ny
+            if not (t0 - 0.5 <= t <= t1):
+                continue
+            hw = half(t)
+            if abs(u) > hw:
+                continue
+            c = 'M' if u < -hw + 1.0 else 'm' if u > hw - 1.0 else ('A' if u < 0.3 else 'a')
+            cv.put(px, py, c)
     # 刃の根元にかぶさる黒鉄の飾り(盾の形)と緑の玉
     for j, ws in enumerate(((-1, 0, 1, 2), (-1, 0, 1, 2), (0, 1), )):
         for w in ws:
@@ -200,6 +218,7 @@ def _rolls_back(f, ch):
 
 
 def frames_ike(ch):
+    pb = ch['blade'] - 2      # 決めポーズで地面に突き立てたとき見える刃の長さ(刃先が地面にとどく)
     fighter.LEGS.setdefault('tuck', (((10, -12), (4, -6)), ((8, -11), (2, -5)), 0))
     rh, ra = (4, -14), 153      # 走り:大剣を後ろへ引きずるように流す
     f = {
@@ -227,7 +246,7 @@ def frames_ike(ch):
         'zan':   frame(ch, 'low', (11, -19), 27, lean=4, hy=2, back=(-7, -16), hair='flow'),
         # 決めポーズ:大剣を目の前に立ててかかげる → 足もとの地面に突き立て、柄頭に手をそえて胸を張る
         'pose1': frame(ch, 'stand', (6, -27), -90, lean=0, back=(-4, -14)),
-        'pose':  frame(dict(ch, blade=20), 'stand', (11, -23), 90, lean=-1, back=(9, -24)),   # 刃の先は地面の中
+        'pose':  frame(dict(ch, blade=pb), 'stand', (11, -(pb + 3)), 90, lean=-1, back=(9, -24)),   # 刃の先は地面の中
         # これまでの名前(奥義の演出などで使う)
         'raise': frame(ch, 'crouch', (-5, -30), -153, lean=-2, arm_behind=True),
         'swing': frame(ch, 'lunge', (13, -20), 0, lean=4, back=(-6, -18), hair='flow'),
@@ -239,13 +258,14 @@ def frames_ike(ch):
         'toss':  frame(ch, 'lunge', (6, -40), -90, lean=1, hy=-1, back=(-6, -17), hair='flow', bare=True),
         'jump':  frame(ch, 'run2', (4, -41), -90, lean=0, back=(-4, -30), hair='flow', bare=True),
         'plunge2': frame(ch, 'run2', (9, -28), 90, lean=2, back=(-3, -17), hair='flow'),
-        'land':  frame(dict(ch, blade=17), 'crouch', (10, -23), 90,   # 刃先は地面に刺さる
+        'land':  frame(dict(ch, blade=min(17, ch['blade'])), 'crouch', (10, -23), 90,   # 刃先は地面に刺さる
                       lean=3, back=(-3, -14), hair='flow'),
     }
     _rolls_back(f, ch)
     return f
 
 
-# 2回目(ガトー指示):ラグネル以外の剣を持つときは、ふつうの剣(鋼の色)で、これまでのアイクの動き(レンジャーと同じ hero)
+# 2回目(ガトー指示):ラグネル以外の剣を持つときは、ふつうの剣(鋼の色)
+# v2.0.1(ガトー指示):ふつうの剣でもラグネルと同じ動き(コマは frames_ike で同じ名前・同じ形、剣だけふつうの長さ)
 IKE_SWORD = dict(IKE, name='lord_sword', weapon='sword', blade=17,
                  pal=dict(PAL, **{'M': '#f4f8ff', 'm': '#b0bcd4', 'G': '#e0c060', 'g': '#8a7028', 'U': '#4a2a14'}))

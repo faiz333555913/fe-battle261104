@@ -3,6 +3,8 @@
   "use strict";
   const C = global.Config;
   const DB = global.GameDB;
+  // v2.0.1:あなたスキル(js/yourskill.js)のフック。戦闘の外(バトル準備の戦闘予測など)は「1ラウンド目の始め」として計算する
+  const YSH = () => global.__YS || null;
 
   // ---- 戦闘ユニットを作る ----
   // char: 保存されたキャラ / weaponId: その対戦で使う武器
@@ -65,6 +67,8 @@
     if (char.holdBack) { u.holdBack = true; u.weapon = { ...u.weapon, noCrit: true }; u.equip = u.weapon; }
     // v1.6.2:倒されると、その場で別の姿になって戦いが続く(アイクモード21体目のアシュナード)
     if (char.phase2) u.phase2 = char.phase2;
+    // v2.0.1:あなたスキル(占い屋で決めたキャラだけ)。バトル準備で OFF にしたときは main.js が null にする
+    u.ys = global.YourSkill ? global.YourSkill.ofChar(char) : null;
     return u;
   }
 
@@ -74,13 +78,14 @@
     c.skill = u.skill;
     c.extraSkills = (u.extraSkills || []).slice();
     if (u.mercyDisabled) c.mercyDisabled = true; // v1.9.6:バトル準備で手加減を OFF にした
+    c.ys = u.ys; // v2.0.1:あなたスキル(OFF なら null のまま)
     return c;
   }
 
   // 化身ゲージを増やす(上限20)。化身中は増えない
   function gainGauge(u, amount) {
     if (!u.laguz || u.laguz.transformed) return false;
-    u.laguz.gauge = Math.min(C.laguzGauge.max, u.laguz.gauge + amount);
+    u.laguz.gauge = Math.min(C.laguzGauge.max, u.laguz.gauge + amount + (YSH() ? YSH().gaugeGain(u) : 0));
     return true;
   }
   function transformIfFull(u) {
@@ -215,6 +220,7 @@
       const m = braveRate(u);
       for (const k of ["str", "skl", "spd"]) s[k] = Math.floor(s[k] * m);
     }
+    if (YSH()) { YSH().stats(u, enemy, s); if (enemy) YSH().foeStats(u, enemy, s); }
     if (u.holy > 0) s.res += u.holy; // v2.0.0:聖水(アイテムなので麻痺でも消えない)
     // v1.6.5:『盗む』で盗んだドーピングアイテム(戦闘中ずっと)
     for (const [k, v] of Object.entries(u.buff || {})) s[k] = (s[k] || 0) + v;
@@ -397,6 +403,7 @@
       if (hasSkill(def, att, "挑発")) crit += C.taunt.crit; // v1.6.5:『挑発』相手(挑発された側)の必殺+5
       if (hasSkill(def, att, "影") && !guarded) crit -= C.shadow.critDown; // v1.7.4:『影』相手の必殺-5
     }
+    if (YSH()) { const m = YSH().calc(att, def); hit += m.hit; avoid += m.avoid; if (!w.noCrit) crit += m.crit; }
     let critAvoid = d.lck;
     // 『一発屋』(v1.4.3):当たれば必ず必殺(必殺が出ない武器は除く)
     const oneShot = hasSkill(att, def, "一発屋");
@@ -425,7 +432,7 @@
     const enemyAs = attackSpeed(def, att);
     // v1.4.3:『安定』を持つ相手には追撃できない
     // v1.6.1:holdBack(アイクモード11体目の漆黒の騎士)は2回攻撃しない
-    const doubles = as - enemyAs >= C.doubleAttackThreshold && !hasSkill(def, att, "安定") && !att.holdBack;
+    const doubles = as - enemyAs >= C.doubleAttackThreshold && !hasSkill(def, att, "安定") && !att.holdBack && !(YSH() && YSH().noDouble(att, def));
     const hits = w.brave ? 2 : 1;
     return {
       atk, defense, might, tri, effective, rumble,
@@ -611,7 +618,13 @@
   // left/right: makeUnit で作ったもの(bio・skill 設定済み)。rng: Rng.createBattleRng()
   // 戻り値: { events, winner: "left" | "right" | "draw" }
   // opts.firstSide: 1ラウンド目の先攻("left"/"right")。画面の先攻ルーレットで決めた結果を渡す
+  // v2.0.1:あなたスキルのフックを、この戦いの間だけ働かせる
   function simulate(left, right, rng, opts = {}) {
+    const ys = global.__YS;
+    if (ys && ys.begin) ys.begin(rng);
+    try { return simulate0(left, right, rng, opts); } finally { if (ys && ys.end) ys.end(); }
+  }
+  function simulate0(left, right, rng, opts = {}) {
     const opts_ = opts; // v1.7.4:strike(引数 opts が別にある)から見るため
     const events = [];
     const units = { left, right };
@@ -668,11 +681,11 @@
     // v1.6.4:『挑発』を持っていると、奥義(流星・太陽・月光・天空・瞬殺・陽光・衝撃・咆哮)の発動率+15
     const ougiPlus = (u, enemy, name) => (name && C.ougiSkills.includes(name) && hasSkill(u, enemy, "挑発") ? C.taunt.ougi : 0);
     // v1.8.6:兵種スキル『スキル+10』は、自分のスキルの発動率+10%(rate は技などで決まる元の確率)
-    const rateRoll = (u, rate) => rng.percent(rate + skillRateBonus(u));
+    const rateRoll = (u, rate) => rng.percent(rate + skillRateBonus(u) + (YSH() ? YSH().rate(u, other(u)) : 0));
     const sklRoll = (u, enemy, name) => rateRoll(u, curStats(u, enemy).skl + ougiPlus(u, enemy, name));
     const dead = () => left.hp <= 0 || right.hp <= 0;
     const damageTo = (u, amount) => { const dealt = Math.min(amount, u.hp); u.hp -= dealt; return dealt; };
-    const heal = (u, amount) => { const h = Math.min(amount, u.maxHp - u.hp); u.hp += h; return h; };
+    const heal = (u, amount) => { if (YSH()) amount = YSH().healMod(u, amount); const h = Math.min(amount, u.maxHp - u.hp); u.hp += h; return h; };
     // v1.6.3:『手加減』相手を倒すダメージのとき、1度だけHPを1残す
     const mercy = (att, def, amount) => {
       if (amount < def.hp || def.hp <= 1 || att.mercyUsed || !hasSkill(att, def, "手加減")) return amount;
@@ -742,7 +755,9 @@
         push({ type: "miss", actor: att.side, target: def.side, lead, result: "見失った!", fx, n: opts.n, text: `${lead}……見失った!` });
         return;
       }
-      if (!hitRoll(c.hit)) {
+      if (YSH()) for (const x of YSH().notes(att, def)) push({ type: "ys", actor: x.side, text: x.text });
+      const ysOk = hitRoll(c.hit); if (YSH()) for (const x of YSH().rolled(att, def, ysOk)) push({ type: "ys", actor: x.side, text: x.text });
+      if (!ysOk) {
         push({ type: "miss", actor: att.side, target: def.side, lead, result: "ミス!", fx, n: opts.n, text: `${lead}……ミス!` });
         return;
       }
@@ -828,7 +843,7 @@
         shock = true;
         skillUp(att, "衝撃", "速さを乗せた一撃");
       }
-      let damage = finalDamage(atk, defense, c, isCrit);
+      let damage = finalDamage(atk, defense, c, isCrit); if (YSH()) damage = YSH().damage(att, def, damage, isCrit);
       if (opts.half) damage = Math.floor(damage / 2);
       if (damage >= def.hp && def.hp > 0 && hasSkill(def, att, "祈り")) {
         // v1.6.1:アイクモードのアイクの祈りは「幸運%でHPが1残る」(発動しなければそのまま)
@@ -1078,6 +1093,7 @@
     };
     // v1.7.4:戦闘の終わりの回復(『回復』最大HPの10%・『空の祝福』最大HPの20%)。回復量は発動のイベントに直接入れる
     const endHeal = (u) => {
+      if (YSH() && u.hp > 0) { const h = YSH().endHeal(u, other(u)); for (const t of YSH().take(u)) push({ type: "ys", actor: u.side, text: t }); if (h) { const hh = heal(u, h); if (hh) push({ type: "ys", actor: u.side, text: `${u.name}のあなたスキル!HPを${hh}回復` }); } }
       for (const [name, pct] of [["回復", 10], ["空の祝福", C.skyBlessingPercent]]) {
         if (u.hp <= 0 || u.hp >= u.maxHp || !hasSkill(u, other(u), name)) continue;
         const h = heal(u, Math.floor(u.maxHp * pct / 100));
@@ -1106,7 +1122,7 @@
     const slipDamage = (u) => {
       if (u.hp <= 0 || !u.status) return;
       if (goddessGuards(u, other(u))) return; // 女神の加護:継続ダメージも受けない
-      const dmg = Math.max(1, Math.floor(u.maxHp * (C.statusEffect.percent[u.status.name] || 8) / 100));
+      const dmg = Math.max(1, Math.floor(u.maxHp * (C.statusEffect.percent[u.status.name] || 8) / 100)) * (YSH() ? YSH().slipMul(u) : 1);
       const dealt = damageTo(u, dmg);
       push({ type: "status", target: u.side, damage: dealt, text: `${u.status.name}の効果!${u.name}に${dealt}ダメージ` });
       u.status.turns--;
@@ -1141,7 +1157,7 @@
         // v1.3.4:R1の先攻側(A)、R2はもう一方(B)、以後交互(A,B,A,B…)
         first = round % 2 === 1 ? firstR1 : other(firstR1);
       }
-      const second = other(first);
+      const second = other(first); if (YSH()) YSH().roundStart(round, first, second);
       push({ type: "round", round, first: first.side, text: `── ラウンド${round} ── ${first.name}の先攻${reason}` });
 
       // v1.6.3:『援軍』開幕にペガサスナイト(5%でファルコンナイト)が参戦し、代わりに戦う
@@ -1401,7 +1417,7 @@
         if (u.laguz.transformed && u.laguz.fixed) continue; // v1.6.1:ずっと化身
         if (u.laguz.transformed) {
           // v1.4.5:「化身したラウンドの終了時は減らない」(v1.3.3)を廃止。化身したラウンドも-5
-          u.laguz.gauge = Math.max(0, u.laguz.gauge - C.laguzGauge.decay);
+          u.laguz.gauge = Math.max(0, u.laguz.gauge - Math.max(0, C.laguzGauge.decay - (YSH() ? YSH().keep(u) : 0)));
           if (u.laguz.gauge === 0) {
             u.laguz.transformed = false;
             push({ type: "revert", actor: u.side, forecast: fc(), text: `${u.name}の化身が解けた!` });

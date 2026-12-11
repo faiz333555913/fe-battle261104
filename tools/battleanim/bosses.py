@@ -213,7 +213,7 @@ VALKYRIE = dict(mounted.SWORD_KNIGHT_F, name='valkyrie',
 from ike import IKE, IKE_SWORD, frames_ike  # noqa: E402  v1.9.10:アイク(ロード)を専用の絵に(旧は LORD / frames_lord で残す)
 FRAMES = {
     'lord': (IKE, frames_ike(IKE)),
-    'lord_sword': (IKE_SWORD, frames_lord(IKE_SWORD)),   # ラグネル以外の剣(これまでの動き)
+    'lord_sword': (IKE_SWORD, frames_ike(IKE_SWORD)),   # ラグネル以外の剣(v2.0.1:ラグネルと同じ動き)
     'kuro': (KURO, frames_kuro(KURO)),
 }
 from ashnard import ASHNARD, frames_ashnard  # noqa: E402  v1.9.10:黒い竜に乗るアシュナード
