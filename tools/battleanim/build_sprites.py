@@ -26,6 +26,26 @@ import armor  # noqa: E402  v2.0.1:重歩兵の新しいモーションのコマ
 armor.add_all()
 import cat  # noqa: E402  v2.0.1:猫(化身)の新しい通常攻撃・追撃のコマ(見本v34)
 cat.add_all()
+import soldier_follow  # noqa: E402  見本v35:ソルジャー男の新しい追撃のコマ
+soldier_follow.add_all()
+import cav_new  # noqa: E402  見本v37:騎馬の追撃のコマ・ランスナイト/アクスナイトのかぶとを外して髪
+cav_new.add_all()
+import tiger_color  # noqa: E402  見本v38:虎(男)の化身を青灰色に
+tiger_color.add_all()
+import fly_new  # noqa: E402  見本v39:ドラゴンナイト(女)のかぶとを外して髪
+fly_new.add_all()
+# v2.0.3:かぶとを外して作り直した騎馬・竜(女)に、投げ武器(手槍・手斧)のコマを付け直す
+#   (v37・v39 の作り直しでコマの辞書が新しくなり、tw_ready などが消えて、手槍・手斧で攻撃すると止まっていた)
+for _k in ('lknight', 'lknight_f', 'aknight', 'aknight_f', 'dragon_f'):
+    _F, _kind, _fn, _kw = throw.THROWERS[_k]
+    _ch, _fr = _F[_k]
+    if _fn is throw.ride_frames:
+        with mounted.Mounted():
+            _fr.update(_fn(_ch, _kind, **_kw))
+    else:
+        _fr.update(_fn(_ch, _kind, **_kw))
+    _ch['throw'] = _kind
+    _ch['proj'] = throw.proj_grid(_ch, _kind)
 
 
 def rle(row):

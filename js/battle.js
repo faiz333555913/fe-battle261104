@@ -3,7 +3,7 @@
   "use strict";
   const C = global.Config;
   const DB = global.GameDB;
-  // v2.0.1:あなたスキル(js/yourskill.js)のフック。戦闘の外(バトル準備の戦闘予測など)は「1ラウンド目の始め」として計算する
+  // v2.0.1:マイスキル(js/yourskill.js)のフック。戦闘の外(バトル準備の戦闘予測など)は「1ラウンド目の始め」として計算する
   const YSH = () => global.__YS || null;
 
   // ---- 戦闘ユニットを作る ----
@@ -67,7 +67,7 @@
     if (char.holdBack) { u.holdBack = true; u.weapon = { ...u.weapon, noCrit: true }; u.equip = u.weapon; }
     // v1.6.2:倒されると、その場で別の姿になって戦いが続く(アイクモード21体目のアシュナード)
     if (char.phase2) u.phase2 = char.phase2;
-    // v2.0.1:あなたスキル(占い屋で決めたキャラだけ)。バトル準備で OFF にしたときは main.js が null にする
+    // v2.0.1:マイスキル(占い屋で決めたキャラだけ)。バトル準備で OFF にしたときは main.js が null にする
     u.ys = global.YourSkill ? global.YourSkill.ofChar(char) : null;
     return u;
   }
@@ -78,7 +78,7 @@
     c.skill = u.skill;
     c.extraSkills = (u.extraSkills || []).slice();
     if (u.mercyDisabled) c.mercyDisabled = true; // v1.9.6:バトル準備で手加減を OFF にした
-    c.ys = u.ys; // v2.0.1:あなたスキル(OFF なら null のまま)
+    c.ys = u.ys; // v2.0.1:マイスキル(OFF なら null のまま)
     return c;
   }
 
@@ -192,6 +192,8 @@
   const skillRateBonus = (u) => (classEffect(u).skillRate || 0) + ((u.weapon && u.weapon.skillRate) || 0);
   // v1.8.6:『恐怖』が効いているか(def が持っていて att にかける。3on3のチームの恐怖も)
   function fearOn(def, att) {
+    // v2.0.2:チームの恐怖を持っているのが戦っている本人だけで、本人が麻痺しているときは働かない(teamFearSelf は teambattle.js)
+    if (def.teamFear && def.teamFearSelf && def.paralysis) return false;
     return hasSkill(def, att, "恐怖") || (!!def.teamFear && !owns(att, "見切り") && !statsDuel(def, att));
   }
 
@@ -219,6 +221,10 @@
     if (hasSkill(u, enemy, "勇将") && u.hp * 2 <= u.maxHp) {
       const m = braveRate(u);
       for (const k of ["str", "skl", "spd"]) s[k] = Math.floor(s[k] * m);
+    }
+    // v2.0.3:『死線』HP1で耐えたあと、力・速さ+5、守備・魔防-5(戦闘の終わりまで)
+    if (u.deathLine && hasSkill(u, enemy, "死線")) {
+      for (const [k, v] of Object.entries(C.deathLine.stats)) s[k] = Math.max(0, s[k] + v);
     }
     if (YSH()) { YSH().stats(u, enemy, s); if (enemy) YSH().foeStats(u, enemy, s); }
     if (u.holy > 0) s.res += u.holy; // v2.0.0:聖水(アイテムなので麻痺でも消えない)
@@ -339,6 +345,7 @@
   const NO_FIELD = { defense: 0, avoid: 0 };
   function fieldOf(u, enemy) {
     if (!u || !(u.guardField || hasSkill(u, enemy, "守護方陣"))) return NO_FIELD;
+    if (u.paralysis) return NO_FIELD; // v2.0.2:麻痺の間は地形効果(防御+1・回避+10・回復)もなし(前は回復だけ止めていた)
     if (statsDuel(u, enemy)) return NO_FIELD;
     return { defense: C.guardField.defense, avoid: C.guardField.avoid };
   }
@@ -432,7 +439,9 @@
     const enemyAs = attackSpeed(def, att);
     // v1.4.3:『安定』を持つ相手には追撃できない
     // v1.6.1:holdBack(アイクモード11体目の漆黒の騎士)は2回攻撃しない
-    const doubles = as - enemyAs >= C.doubleAttackThreshold && !hasSkill(def, att, "安定") && !att.holdBack && !(YSH() && YSH().noDouble(att, def));
+    // v2.0.3:『迅雷』1・2ラウンド目は攻速に関わらず必ず追撃(roundNo はラウンドの始めに入る。戦闘の外の予測は1ラウンド目)
+    const jinrai = hasSkill(att, def, "迅雷") && (att.roundNo || 1) <= C.jinrai.rounds;
+    const doubles = (as - enemyAs >= C.doubleAttackThreshold || jinrai) && !hasSkill(def, att, "安定") && !att.holdBack && !(YSH() && YSH().noDouble(att, def));
     const hits = w.brave ? 2 : 1;
     return {
       atk, defense, might, tri, effective, rumble,
@@ -515,6 +524,13 @@
   }
 
   // 武器破壊(v1.3.4):威力0・効果なし。武器で上がっていた能力値も戻す
+  // v2.0.3:『錬金』で錬成できる武器(★4以下・専用武器/錬成済み/壊れた武器/ラグズの武器・錬成の除外は対象外)
+  function alchemyOk(w) {
+    if (!w || w.category === "laguz" || w.exclusive || w.mark || w.broken || w.chikuwa) return false;
+    if ((C.weaponMark.exclude || []).includes(w.name)) return false;
+    const st = DB.weaponStars(w);
+    return st >= 1 && st <= C.alchemy.maxStars;
+  }
   function breakWeapon(u) {
     const w = u.weapon;
     for (const [k, v] of Object.entries(w.statBonus || {})) u.stats[k] = (u.stats[k] || 0) - v;
@@ -618,7 +634,7 @@
   // left/right: makeUnit で作ったもの(bio・skill 設定済み)。rng: Rng.createBattleRng()
   // 戻り値: { events, winner: "left" | "right" | "draw" }
   // opts.firstSide: 1ラウンド目の先攻("left"/"right")。画面の先攻ルーレットで決めた結果を渡す
-  // v2.0.1:あなたスキルのフックを、この戦いの間だけ働かせる
+  // v2.0.1:マイスキルのフックを、この戦いの間だけ働かせる
   function simulate(left, right, rng, opts = {}) {
     const ys = global.__YS;
     if (ys && ys.begin) ys.begin(rng);
@@ -645,7 +661,21 @@
       if (e.target && units[e.target].hp <= 0 && (e.type === "hit" || e.type === "self" || e.type === "status")) e.finishing = true;
       events.push(e);
       if (e.type !== "rage") checkRage();
+      if (e.type === "skill" && !e.field && C.censor.counts.includes(e.skill)) censor();
     };
+    // v2.0.3:『検閲』お互いのスキルが1つ発動するたびに、相手の最大HPの5%を削って自分が回復(相手のHPは1残る)
+    function censor() {
+      if (dead()) return;
+      for (const u of [left, right]) {
+        const foe = other(u);
+        if (u.hp <= 0 || foe.hp <= 1 || !hasSkill(u, foe, "検閲")) continue;
+        const cut = Math.min(foe.hp - 1, Math.max(1, Math.floor(foe.maxHp * C.censor.percent / 100)));
+        foe.hp -= cut;
+        const h = heal(u, cut);
+        push({ type: "skill", actor: u.side, skill: "検閲", target: foe.side, drain: cut, heal: h || 0, healFx: true, forecast: fc(),
+          text: `${u.name}の『検閲』発動!${foe.name}のHPを${cut}削り${h ? `、HPを${h}回復` : ""}` });
+      }
+    }
     // 怒り・勇将(v1.3.4):HPが半分以下になったら「発動」、回復して半分を超えたら「解除」を出す
     // v1.6.4:『勇将』と『怒り』を両方持っているときは、両方の発動を出す(前は怒りだけだった)
     function checkRage() {
@@ -693,6 +723,13 @@
       skillUp(att, "手加減", `${def.name}のHPを1残した`);
       return def.hp - 1;
     };
+    // v2.0.3:『死線』HPが0になる攻撃を受けたとき、一度だけHP1で耐える(耐えたあと力・速さ+5、守備・魔防-5)
+    const deathLine = (att, def, amount) => {
+      if (amount < def.hp || def.hp <= 0 || def.deathLineUsed || !hasSkill(def, att, "死線")) return amount;
+      def.deathLineUsed = true; def.deathLine = true;
+      skillUp(def, "死線", "HPが1残った!力・速さ+5、守備・魔防-5", { guardFor: att.side, buffText: "力・速さ+5", forecast: fc() });
+      return def.hp - 1;
+    };
     const fc = () => forecast(left, right);
     // 化身(v1.3.3:化身したラウンドを記録。v1.4.5:記録はそのまま、-5の免除は廃止)
     const pushTransform = (u, instant = false) => {
@@ -724,6 +761,12 @@
       return true;
     };
 
+    // v2.0.3:『雌伏』で溜めた力は、麻痺すると消える
+    const crouchLost = (u) => {
+      if (!u.charge || !u.paralysis) return;
+      u.charge = null;
+      push({ type: "crouch", actor: u.side, lost: true, text: `${u.name}の溜めた力は麻痺で消えた` });
+    };
     function hitRoll(rate) {
       const r = C.useTwoRandomHit ? (rng.int(0, 99) + rng.int(0, 99)) / 2 : rng.int(0, 99);
       return r < rate;
@@ -749,6 +792,10 @@
       const label = opts.label || "攻撃";
       const lead = `${att.name}の${label}!`;
       const fx = opts.fx || null; // v1.6.4:奥義の演出(流星・月光・太陽・天空)
+      // v2.0.3:『雌伏』で溜めた力。次のラウンドの最初の一撃が必中・ダメージ2.5倍(影・大盾などで防がれても使い切る)
+      crouchLost(att);
+      const charged = !!(att.charge && att.charge.round < round && hasSkill(att, def, "雌伏"));
+      if (charged) { att.charge = null; skillUp(att, "雌伏", `溜めた力を解き放つ!必中・ダメージ${C.crouch.rate}倍`); }
       // v1.6.4:『影』15%の確率で、相手は見失い、攻撃が外れる(v1.7.4:25%)
       if (hasSkill(def, att, "影") && rng.percent(C.shadow.missPercent)) {
         skillUp(def, "影", `${att.name}は${def.name}を見失った`, { guardFor: att.side });
@@ -756,7 +803,7 @@
         return;
       }
       if (YSH()) for (const x of YSH().notes(att, def)) push({ type: "ys", actor: x.side, text: x.text });
-      const ysOk = hitRoll(c.hit); if (YSH()) for (const x of YSH().rolled(att, def, ysOk)) push({ type: "ys", actor: x.side, text: x.text });
+      const ysOk = charged || hitRoll(c.hit); if (YSH()) for (const x of YSH().rolled(att, def, ysOk)) push({ type: "ys", actor: x.side, text: x.text });
       if (!ysOk) {
         push({ type: "miss", actor: att.side, target: def.side, lead, result: "ミス!", fx, n: opts.n, text: `${lead}……ミス!` });
         return;
@@ -811,7 +858,7 @@
       // v1.9.0:EXTRA PLUS のアイクには瞬殺が効かない(見えない効果)
       if (hasSkill(att, def, "瞬殺") && !hasSkill(def, att, "護り手") && !(def.char && def.char.noInstantKill) && rateRoll(att, Math.floor(curStats(att, def).skl / 2) + ougiPlus(att, def, "瞬殺"))) {
         skillUp(att, "瞬殺");
-        const dealt = damageTo(def, mercy(att, def, def.hp));
+        const dealt = damageTo(def, deathLine(att, def, mercy(att, def, def.hp))); // v2.0.3:死線
         push({ type: "hit", actor: att.side, target: def.side, damage: dealt, crit: true, instantKill: true, lead, result: `${def.name}は一撃で倒された!`, text: `${lead}${def.name}は一撃で倒された!` });
         return;
       }
@@ -844,6 +891,7 @@
         skillUp(att, "衝撃", "速さを乗せた一撃");
       }
       let damage = finalDamage(atk, defense, c, isCrit); if (YSH()) damage = YSH().damage(att, def, damage, isCrit);
+      if (charged) damage = Math.floor(damage * C.crouch.rate); // v2.0.3:雌伏
       if (opts.half) damage = Math.floor(damage / 2);
       if (damage >= def.hp && def.hp > 0 && hasSkill(def, att, "祈り")) {
         // v1.6.1:アイクモードのアイクの祈りは「幸運%でHPが1残る」(発動しなければそのまま)
@@ -862,6 +910,7 @@
         return;
       }
       damage = mercy(att, def, damage);
+      damage = deathLine(att, def, damage); // v2.0.3
       const dealt = damageTo(def, damage);
       // v1.9.3:『キャンセル』はダメージを与えたときだけ(発動の記録は当たりの記録の前。アニメではその1撃が届いた瞬間に帯)
       if (dealt > 0 && def.hp > 0) cancelRoll();
@@ -877,7 +926,7 @@
       if (def.hp > 0 && hasSkill(att, def, "ぶちかまし") && rateRoll(att, Math.floor(curStats(att, def).con * C.bodySlam.chanceRate))) {
         const con = curStats(att, def).con;
         skillUp(att, "ぶちかまし", `体格${con}の追加ダメージ`);
-        const slam = damageTo(def, mercy(att, def, con));
+        const slam = damageTo(def, deathLine(att, def, mercy(att, def, con))); // v2.0.3:死線
         const res2 = `${def.name}に${con}ダメージ!`;
         push({ type: "hit", actor: att.side, target: def.side, damage: con, dealt: slam, bodySlam: true, lead: "ぶちかまし!", result: res2, text: `ぶちかまし!${res2}` });
         hurtGauge(def, slam);
@@ -945,7 +994,7 @@
       if (dealt > 0 && def.hp > 0 && hasSkill(def, att, "カウンター") && !goddessGuards(att, def) && sklRoll(def, att, "カウンター")) {
         skillUp(def, "カウンター");
         const backDamage = Math.floor(dealt * C.counterRate); // v1.4.3:半分→75%
-        const back = damageTo(att, mercy(def, att, backDamage));
+        const back = damageTo(att, deathLine(def, att, mercy(def, att, backDamage))); // v2.0.3:死線
         push({ type: "hit", actor: def.side, target: att.side, damage: backDamage, dealt: back, lead: "カウンター!", result: `${att.name}に${backDamage}ダメージ!`, text: `カウンター!${att.name}に${backDamage}ダメージ!` });
         hurtGauge(att, back);
       }
@@ -990,6 +1039,13 @@
       }
       // v1.9.6:援軍が倒れて交代したラウンドは、交代したキャラは攻撃に加われない(次のラウンドから)
       if (att.swappedRound === round) return;
+      // v2.0.3:『雌伏』発動したラウンドは攻撃しない(追撃・再行動も)。知らせは1ラウンドに1回
+      if (att.crouchRound === round) {
+        if (att.crouchShown !== round) { att.crouchShown = round; push({ type: "crouch", actor: att.side, text: `${att.name}は力を溜めている……` }); }
+        return;
+      }
+      // v2.0.2:キャンセルの持ち主(相手)が麻痺していたら、残っていた無効は消える(麻痺の前に発動した分も働かない)
+      if (att.cancelNext > 0 && other(att).paralysis) att.cancelNext = 0;
       if (att.cancelNext > 0) {
         att.cancelNext--; // v1.9.1:発動した回数だけ無効にする
         push({ type: "cancel", actor: att.side, text: `${att.name}の攻撃は無効にされた!` });
@@ -1093,7 +1149,7 @@
     };
     // v1.7.4:戦闘の終わりの回復(『回復』最大HPの10%・『空の祝福』最大HPの20%)。回復量は発動のイベントに直接入れる
     const endHeal = (u) => {
-      if (YSH() && u.hp > 0) { const h = YSH().endHeal(u, other(u)); for (const t of YSH().take(u)) push({ type: "ys", actor: u.side, text: t }); if (h) { const hh = heal(u, h); if (hh) push({ type: "ys", actor: u.side, text: `${u.name}のあなたスキル!HPを${hh}回復` }); } }
+      if (YSH() && u.hp > 0) { const h = YSH().endHeal(u, other(u)); for (const t of YSH().take(u)) push({ type: "ys", actor: u.side, text: t }); if (h) { const hh = heal(u, h); if (hh) push({ type: "ys", actor: u.side, text: `${u.name}のマイスキル!HPを${hh}回復` }); } }
       for (const [name, pct] of [["回復", 10], ["空の祝福", C.skyBlessingPercent]]) {
         if (u.hp <= 0 || u.hp >= u.maxHp || !hasSkill(u, other(u), name)) continue;
         const h = heal(u, Math.floor(u.maxHp * pct / 100));
@@ -1159,6 +1215,8 @@
       }
       const second = other(first); if (YSH()) YSH().roundStart(round, first, second);
       push({ type: "round", round, first: first.side, text: `── ラウンド${round} ── ${first.name}の先攻${reason}` });
+      // v2.0.2:ラウンドの始めのマイスキル(特殊)の文は、その場で出す(前は次の攻撃まで残り、麻痺したあとに出ることがあった)
+      if (YSH() && YSH().take) for (const u of [first, second]) for (const t of YSH().take(u)) push({ type: "ys", actor: u.side, text: t });
 
       // v1.6.3:『援軍』開幕にペガサスナイト(5%でファルコンナイト)が参戦し、代わりに戦う
       // v1.7.4:3on3(oneRound)は、はじめて出たラウンドに参戦し、倒れるまで次のラウンドも代わりに戦う
@@ -1192,6 +1250,7 @@
             maxHp: au.maxHp, hp: au.hp, elem: au.elem, bio: C.biorhythm[1], skill: null, extraSkills: [], status: null, sleep: null,
             debuff: {}, roarStacks: 0, rageOn: false, broken: false, cancelNext: 0, laguz: null, phase2: null,
             returnTo: owner, reinforced: true, lateBloom: false, mercyUsed: false, rumbleShown: false, goddessShown: false,
+            teamFearSelf: false, // v2.0.2:援軍は恐怖の持ち主ではない(控えに回った呼んだキャラの恐怖は働く)
           });
           push({ type: "swap", actor: u.side, char: ally, weaponId: ally.weapon, forecast: fc(), text: `${name}の援軍:${ally.className}の${ally.name}(Lv${ally.level})が代わりに戦う!` });
         }
@@ -1259,6 +1318,24 @@
           u.hp += C.lateBloomer.amount;
           skillUp(u, "大器晩成", `体格以外の能力値+${C.lateBloomer.amount}`, { forecast: fc() });
         }
+        // v2.0.3:『錬金』ラウンドの始めに幸運の確率で、装備している★4以下の武器を錬成武器に(1回だけ。専用・錬成済みは対象外)
+        if (!u.alchemyDone && hasSkill(u, foe, "錬金") && alchemyOk(u.weapon) && rateRoll(u, curStats(u, foe).lck)) {
+          u.alchemyDone = true;
+          const M = C.weaponMark, pk = (a) => a[rng.int(0, a.length - 1)];
+          let m;
+          do { m = { might: pk(M.might), hit: pk(M.hit), crit: pk(M.crit), weight: pk(M.weight) }; } while (!m.might && !m.hit && !m.crit && !m.weight);
+          const nw = DB.withMark(u.weapon, m);
+          if (u.equip === u.weapon) u.equip = nw;
+          u.weapon = nw;
+          const up = [m.might && `威力+${m.might}`, m.hit && `命中+${m.hit}`, m.crit && `必殺+${m.crit}`, m.weight && `重さ${m.weight}`].filter(Boolean).join("・");
+          skillUp(u, "錬金", `${nw.name}を錬成!${up}`, { buffText: "錬成", mark: m, forecast: fc() });
+        }
+        // v2.0.3:『雌伏』ラウンドの始めに技÷2の確率。そのラウンドは攻撃せず力を溜める(溜められるのは1回分)
+        crouchLost(u);
+        if (!u.charge && !u.paralysis && hasSkill(u, foe, "雌伏") && rateRoll(u, Math.floor(curStats(u, foe).skl / C.crouch.chanceDiv))) {
+          u.charge = { round }; u.crouchRound = round;
+          skillUp(u, "雌伏", `このラウンドは力を溜める(次のラウンドの最初の一撃が必中・ダメージ${C.crouch.rate}倍)`);
+        }
         // v1.7.4:『空の祝福』はラウンドの始め → 戦闘の終わり(ラウンドの終わり。『回復』と同じところ)
         if (hasSkill(u, foe, "咆哮") && foe.roarStacks < C.roar.maxStacks && sklRoll(u, foe, "咆哮")) {
           if (resistsDown(foe, u)) { // v1.4.3:安定も下がらない
@@ -1284,7 +1361,7 @@
       // v1.7.5:状態異常(ポイズン・燃焼)のダメージは、ラウンドの始め → ラウンドの終わり(攻撃のやりとりのあと)
 
       // v1.6.7:援軍が倒れたら、その場で自分に交代して残りの攻撃を続ける(act)
-      const act = (a, d) => { attack(a, d); swapBack(); };
+      const act = (a, d) => { a.roundNo = round; d.roundNo = round; attack(a, d); swapBack(); }; // v2.0.3:roundNo(迅雷)
       act(first, second);
       act(second, first);
       if (!dead() && calc(first, second).doubles) act(first, second);
@@ -1403,10 +1480,13 @@
       for (const u of [first, second]) {
         if (dead() || !u.paralysis || (u.paralysis.round || 0) > round) continue;
         {
+          crouchLost(u); // v2.0.3:麻痺していた間に、雌伏で溜めた力は消える
           u.paralysis = null;
           push({ type: "wake", actor: u.side, paralysis: true, forecast: fc(), text: `${u.name}の麻痺が治った` });
         }
       }
+      // v2.0.2:3on3で、麻痺のまま控えに下がったキャラも、治るラウンドの終わりに治す(前は控えの間は治らず、次に出たラウンドも麻痺だった)
+      for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.paralysis && (o.paralysis.round || 0) <= round) o.paralysis = null;
       // v1.6.4:援軍が戦っている間の、控えのキャラ(回復・化身ゲージ)
       for (const u of [first, second]) if (!dead() && u.returnTo) benchEnd(u.returnTo, other(u));
       for (const side of ["left", "right"]) for (const o of bench[side] || []) if (!dead() && o.hp > 0) benchEnd(o, units[side === "left" ? "right" : "left"]);
@@ -1446,6 +1526,14 @@
     // v1.7.2:3on3は、だれかが倒れたラウンドも続きがあるので、ラウンドの終わりの化身ゲージを進める
     //   (前は倒れた時点で止まり、残ったキャラ・控えの化身ゲージがそのままだった)
     if (opts.oneRound && dead()) {
+      // v2.0.2:だれかが倒れたラウンドも、生き残ったキャラ・控えの麻痺はラウンドの終わりに治す(前は次のラウンドも麻痺のままだった)
+      for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.paralysis && (o.paralysis.round || 0) <= round) o.paralysis = null;
+      for (const u of [left, right]) {
+        if (u.hp <= 0 || !u.paralysis || (u.paralysis.round || 0) > round) continue;
+        crouchLost(u); // v2.0.3
+        u.paralysis = null;
+        push({ type: "wake", actor: u.side, paralysis: true, forecast: fc(), text: `${u.name}の麻痺が治った` });
+      }
       for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.hp > 0) benchEnd(o, units[side === "left" ? "right" : "left"]);
       // v1.7.5:相手が倒れて戦闘が終わったときも、生き残ったキャラはラウンドの終わりの状態異常のダメージを受ける
       for (const u of [left, right]) if (u.hp > 0) slipDamage(u);
@@ -1485,5 +1573,5 @@
     return { events, winner };
   }
 
-  global.Battle = { fieldOf, elementDrained, absorbOn, chikuwaNext, weaponCategoriesOf, skillRateBonus, fearOn, foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
+  global.Battle = { alchemyOk, fieldOf, elementDrained, absorbOn, chikuwaNext, weaponCategoriesOf, skillRateBonus, fearOn, foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
 })(window);

@@ -324,8 +324,9 @@
     for (const side of SIDES) bench[side] = team[side].filter((u, i) => i !== picks[side]);
     // v1.7.1:『恐怖』はチームのだれか(生きている控えも)が持っていれば、相手のキャラ全員に効く
     for (const side of SIDES) {
-      const fear = team[side].some((u) => u.hp > 0 && skillsOf(u).includes("恐怖"));
-      for (const u of team[side]) u.teamFear = fear;
+      const holders = team[side].filter((u) => u.hp > 0 && skillsOf(u).includes("恐怖"));
+      // v2.0.2:持っているのが本人だけなら teamFearSelf(本人が麻痺している間は働かない。battle.js fearOn)
+      for (const u of team[side]) { u.teamFear = holders.length > 0; u.teamFearSelf = holders.length === 1 && holders[0] === u; }
     }
     const pair = `${picks.left}-${picks.right}`;
     const hpBefore = st.team.left.concat(st.team.right).reduce((a, u) => a + u.hp, 0);

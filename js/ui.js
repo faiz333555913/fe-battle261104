@@ -323,7 +323,7 @@
     </article>`;
   }
 
-  // v2.0.1:あなたスキル(占い屋で決まる)。条件・効果・デメリットを行で出す
+  // v2.0.1:マイスキル(占い屋で決まる)。条件・効果・デメリットを行で出す
   const YS_TYPE = { 通常: "", 表裏: "表裏", トレードオフ: "トレードオフ", 特殊: "特殊" };
   function ysLines(y) {
     if (!y || !global.YourSkill) return "";
@@ -332,8 +332,8 @@
   }
   function ysCard(char, opts = {}) {
     const y = global.YourSkill && global.YourSkill.ofChar(char);
-    if (y) return `<div class="ys-card"><h4 class="sub">あなたスキル</h4>${ysLines(y)}</div>`;
-    return opts.lv1Toggle && !char.enemy ? `<div class="ys-card none"><h4 class="sub">あなたスキル</h4><p class="muted">まだ占っていません(タイトルの「占い屋」で決まります)</p></div>` : "";
+    if (y) return `<div class="ys-card"><h4 class="sub">マイスキル</h4>${ysLines(y)}</div>`;
+    return opts.lv1Toggle && !char.enemy ? `<div class="ys-card none"><h4 class="sub">マイスキル</h4><p class="muted">まだ占っていません(タイトルの「占い屋」で決まります)</p></div>` : "";
   }
   // バイオリズムの波(好調=山、普通=中央、不調=谷に印)
   // v1.7.2:バイオリズムを矢印1文字で(3on3の選ぶ画面)。好調⤴・普通→・不調⤵

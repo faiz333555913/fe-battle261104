@@ -708,13 +708,15 @@
       }).map((x) => x.c);
     }
     if (key.startsWith("c:")) return all.filter((c) => c.className === key.slice(2));
+    // v2.0.3:占いの館の「占っていない順」(まだマイスキルがないキャラが先。同じなら新着の順)
+    if (key === "ys0") { const has = (c) => !!(global.YourSkill && global.YourSkill.ofChar(c)); return all.map((c, i) => ({ c, i })).sort((a, b) => has(a.c) - has(b.c) || a.i - b.i).map((x) => x.c); }
     return all;
   }
   // 並び順の選択肢を作り、使える並び順を返す(クラス指定のクラスがいなくなったら新着に)
-  function sortOptionsHtml(all, key) {
+  function sortOptionsHtml(all, key, ys = false) {   // ys:占いの館(「占っていない順」も出す。v2.0.3)
     const classes = classOrder.filter((n) => all.some((c) => c.className === n));
-    const ok = key.startsWith("c:") ? classes.includes(key.slice(2)) : ["new", "class", "name", "star"].includes(key);
-    return { key: ok ? key : "new", html: `<option value="new">新着</option><option value="class">クラス順</option><option value="name">名前順</option><option value="star">★(アーケード)順</option>`
+    const ok = key.startsWith("c:") ? classes.includes(key.slice(2)) : ["new", "class", "name", "star", ...(ys ? ["ys0"] : [])].includes(key);
+    return { key: ok ? key : "new", html: `<option value="new">新着</option><option value="class">クラス順</option><option value="name">名前順</option><option value="star">★(アーケード)順</option>${ys ? `<option value="ys0">占っていない順</option>` : ""}`
       + (classes.length ? `<optgroup label="クラス指定">${classes.map((n) => `<option value="c:${UI.esc(n)}">${UI.esc(n)}(${all.filter((c) => c.className === n).length})</option>`).join("")}</optgroup>` : "") };
   }
   function renderSortOptions(all) {
@@ -739,6 +741,8 @@
     if (sel) { sel.innerHTML = o.html; sel.value = o.key; }
     return o.key;
   }
+  // v2.0.3:占いの館のキャラ選択でも同じ並び順を使う(js/fortune.js)
+  global.CharSort = { options: (all, key) => sortOptionsHtml(all, key, true), sort: (all, key, dir) => sortedChars(all, key, dir) };
   function renderList() {
     const all = S.list();
     renderSortOptions(all);
@@ -1121,7 +1125,7 @@
   // 予測用のユニット:ラグズは切り替えボタンの表示(化身前/化身後)に合わせる
   function viewUnit(u, side) {
     const c = B.cloneUnit(u);
-    if (prep[side] && prep[side].ys === false) c.ys = null; // v2.0.1:あなたスキルを OFF にしたら、戦闘予測にも入れない
+    if (prep[side] && prep[side].ys === false) c.ys = null; // v2.0.1:マイスキルを OFF にしたら、戦闘予測にも入れない
     if (c.laguz) c.laguz.transformed = prep[side].view === "transformed";
     // v1.9.2:エリート・手加減のスイッチが ON なら、戦闘予測も発動したあと(エリートはクラスチェンジ後・手加減はHP+5)で出す(ガトー指示)
     //   (技・速さ+5 は手加減を持っていればいつも予測に入っている)。戦闘そのものは変わらない
@@ -1179,14 +1183,14 @@
       <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">${label}</span></label>`;
   }
 
-  // v2.0.1:あなたスキル(占い屋で決めたキャラだけ)。バトル準備でキャラごとに ON/OFF(最初は ON。OFF のときだけ prep[side].ys === false)
+  // v2.0.1:マイスキル(占い屋で決めたキャラだけ)。バトル準備でキャラごとに ON/OFF(最初は ON。OFF のときだけ prep[side].ys === false)
   const ysOn = (side) => !!prep[side] && prep[side].ys !== false;
   function ysPrepHtml(side, u) {
     const y = global.YourSkill && global.YourSkill.ofChar(u.char);
     if (!y) return "";
     const on = ysOn(side);
-    return `<div class="ys-prep${on ? "" : " off"}"><h4 class="sub ys-head">あなたスキル<label class="form-switch ys-switch" title="この対戦であなたスキルを使うか">
-      <span class="fs-l">OFF</span><input type="checkbox" class="ys-check" data-side="${side}" ${on ? "checked" : ""} aria-label="あなたスキルを使う">
+    return `<div class="ys-prep${on ? "" : " off"}"><h4 class="sub ys-head">マイスキル<label class="form-switch ys-switch" title="この対戦でマイスキルを使うか">
+      <span class="fs-l">OFF</span><input type="checkbox" class="ys-check" data-side="${side}" ${on ? "checked" : ""} aria-label="マイスキルを使う">
       <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">ON</span></label></h4>${UI.ysLines(y)}</div>`;
   }
   function renderPrepSides() {
@@ -1233,7 +1237,18 @@
   //   武器の数・バイオリズムの文の長さ・ラグズのスイッチの有無で、見出し・能力値・武器・スキルの位置が左右でずれていた。
   //   それぞれの段の高さを、左右の高いほうに合わせる(スマホ縦は1人ずつ見るので合わせない)
   const PREP_ROWS = [".side-top", ".fighter-head", ".stat-grid", ".weapon-head", ".weapon-list"];
+  // v2.0.3:スマホ縦は画面の下に固定の欄(アーケードの案内・小さな予測・対戦開始)があり、高さが決まった余白(150px)だと、
+  //   スキルが多いときに下の説明が固定の欄に隠れてスクロールで見られなかった(ガトー報告)。固定の欄の高さぶん下に余白をとる
+  function prepPad() {
+    const scr = $("#screen-prep"), pc = $("#screen-prep .prep-center");
+    if (!scr || !pc) return;
+    scr.style.paddingBottom = "";
+    if (global.getComputedStyle(pc).position !== "fixed") return;
+    scr.style.paddingBottom = Math.ceil(pc.getBoundingClientRect().height + 16) + "px";
+  }
+  if (global.ResizeObserver) { const pc0 = document.querySelector("#screen-prep .prep-center"); if (pc0) new global.ResizeObserver(() => prepPad()).observe(pc0); }
   function prepAlign() {
+    prepPad();
     const sides = ["left", "right"].map((sd) => $(`.prep-side[data-side="${sd}"] .panel`));
     if (sides.some((x) => !x)) return;
     const portrait = global.matchMedia && global.matchMedia("(orientation: portrait) and (max-width: 600px)").matches;
@@ -1297,7 +1312,7 @@
   }
 
   $("#prep-body").addEventListener("change", (e) => {
-    if (e.target.matches(".ys-check")) { // v2.0.1:あなたスキルの ON/OFF
+    if (e.target.matches(".ys-check")) { // v2.0.1:マイスキルの ON/OFF
       prep[e.target.dataset.side].ys = e.target.checked;
       renderPrepSides(); // 戦闘予測も変わる
     } else if (e.target.matches(".boost-check")) { // v1.8.6:エリート・手加減のあとの能力値
@@ -1476,7 +1491,7 @@
   let ptTab = "left";
   function setPtTab(tab) {
     ptTab = tab;
-    $("#screen-prep").dataset.ptab = tab;
+    $("#screen-prep").dataset.ptab = tab; prepPad(); // v2.0.3
     $$("#pt-tabs .pt-tab").forEach((b) => { b.classList.toggle("on", b.dataset.ptab === tab); b.setAttribute("aria-selected", b.dataset.ptab === tab ? "true" : "false"); });
   }
   setPtTab("left");
@@ -1911,7 +1926,7 @@
     // v1.8.5:相手の攻撃を防ぐスキル(大盾・翼の守護・影)は、相手の攻撃が当たる瞬間に帯を出す
     //   (前は帯が先に出て、相手の攻撃は動かなかった)。ここでは預かるだけ
     if (e.type === "skill" && e.guardFor) { anim.guardQ.push(e); return true; }
-    // v1.8.5:『キャンセル』で無効にされた攻撃も、攻撃の動きを見せてから「無効」(前は数字だけで動かなかった)
+    // v1.8.5:『キャンセル』で無効にされた攻撃も、攻撃の動きを見せてから「無効」→ v2.0.3:動きは出さず「無効」だけ
     if (e.type === "cancel") return animCancel(e, token);
     // v1.8.3:『空の祝福』は奥義の演出をやめて、『回復』と同じ回復の演出(緑の光と +の数字)にする
     if (e.type === "skill" && e.skill === "空の祝福" && e.heal) { animNote(e); return false; }
@@ -2003,7 +2018,9 @@
         if (e.elite) BA.popAt(e.actor, "クラスチェンジ", "#ffe080", 8);
         if (e.skill === "大器晩成") BA.popAt(e.actor, "能力アップ", "#ffe080", 8);
         if (e.target && e.skill === "咆哮") BA.popAt(e.target, "能力ダウン", "#ff9080", 8);
+        if (e.skill === "検閲" && e.drain) BA.hurt(e.target, e.drain, e.hp[e.target], "#c890ff"); // v2.0.3
         break;
+      case "crouch": BA.popAt(e.actor, e.lost ? "溜めが消えた" : "溜め…", e.lost ? "#c0c0c8" : "#ffd860", 8); break; // v2.0.3:雌伏
       case "sleep": BA.sleep(e.target, true); break;
       case "asleep": BA.popAt(e.actor, "Zzz…", "#c8d8ff", 8); break;
       case "wake": BA.sleep(e.actor, false); BA.popAt(e.actor, e.paralysis ? "麻痺が治った" : "目覚めた!", "#b0ffc0", 8); break;
@@ -2016,16 +2033,17 @@
       default: break;
     }
   }
-  // v2.0.1:あなたスキルの短い札
-  const ysTag = (e) => /裏目/.test(e.text) ? "裏目……" : /働かない/.test(e.text) ? "あなたスキル無効" : "あなたスキル";
+  // v2.0.1:マイスキルの短い札
+  const ysTag = (e) => /裏目/.test(e.text) ? "裏目……" : /働かない/.test(e.text) ? "マイスキル無効" : "マイスキル";
   // v1.8.5:『キャンセル』で無効にされた攻撃:攻撃の動き → 当たる瞬間に「無効」
   async function animCancel(e, token) {
     const T = e.actor === "left" ? "right" : "left";
     BA.setSpeed(battle.speed);
-    await BA.attack(e.actor, { recs: [{ hit: false, ward: "キャンセル", hpAfter: e.hp[T] }], heals: [], hpEnd: { left: e.hp.left, right: e.hp.right } });
-    if (token !== battle.token) return true;
+    // v2.0.3:キャンセルで無効になった攻撃は、攻撃の動きを出さない(ガトー指示)。攻撃する側に「無効」の札だけ出す
+    void T;
+    BA.popAt(e.actor, "無効", "#a8d8ff", 9);
     applyState(e);
-    if (!battle.skip) await wait(250, token);
+    if (!battle.skip) await wait(700, token);
     return true;
   }
   // 攻撃をアニメで見せる。同じキャラの続けての攻撃(流星・天空・勇者の武器・ぶちかまし)は1回の動きにまとめる
@@ -2162,7 +2180,7 @@
   const bgLabels = () => (BA && BA.SCENE_LABELS) || { stage: {}, time: {}, weather: {} };
   const bgOptions = (k) => ["random", ...Object.keys(bgLabels()[k] || {})];
   const bgName = (k, v) => (v === "random" ? "ランダム" : (bgLabels()[k] || {})[v] || v);
-  const bgIndoor = () => !!(BA && BA.INDOOR && BA.INDOOR.includes(bgPref.stage)); // 屋内(玉座の間):天候は出ない
+  const bgIndoor = () => !!(BA && BA.INDOOR && BA.INDOOR.includes(bgPref.stage)); // 屋内(玉座の間・城内):天候は出ない
   function bgSave() { try { global.localStorage.setItem(BG_KEY, JSON.stringify(bgPref)); } catch (e) { /* 保存できなくても動く */ } }
   // 設定ボタンの文字(例「背景:草原・夕方・雨」。天候なしは書かない)
   function bgRenderButtons() {
@@ -2182,7 +2200,7 @@
       row.innerHTML = bgOptions(k).map((v) => `<button type="button" class="bo-btn${bgPref[k] === v ? " on" : ""}" data-v="${v}" aria-pressed="${bgPref[k] === v}"${off ? " disabled" : ""}>${UI.esc(bgName(k, v))}</button>`).join("");
     }
     const rnd = ["stage", "time", "weather"].some((k) => bgPref[k] === "random");
-    $("#bg-note").textContent = (animPref ? "" : "戦闘アニメがONのときの背景です(いまはOFF)。") + (bgIndoor() ? "玉座の間は屋内なので天候はありません(時間帯は窓の光で変わります)。" : "") + (rnd ? "ランダムは対戦を始めるたびに決まります(見本は一例)。" : "");
+    $("#bg-note").textContent = (animPref ? "" : "戦闘アニメがONのときの背景です(いまはOFF)。") + (bgIndoor() ? bgName("stage", bgPref.stage) + "は屋内なので天候はありません(時間帯は窓の光で変わります)。" : "") + (rnd ? "ランダムは対戦を始めるたびに決まります(見本は一例)。" : "");
     const cv = $("#bg-preview");
     if (BA && BA.previewScene && cv) BA.previewScene(bgNow || BA.resolveScene(bgPref, Math.random), cv);
   }
@@ -2239,7 +2257,7 @@
     // v1.9.6:『手加減』はバトル準備のスイッチで ON/OFF。OFF なら、この戦いでは手加減が働かない
     for (const [u, side] of [[L, "left"], [R, "right"]]) {
       if (prep[side] && prep[side].boost === false && boostSkillsOf(u).includes("手加減")) u.mercyDisabled = true;
-      if (!ysOn(side)) u.ys = null; // v2.0.1:あなたスキルを OFF にした
+      if (!ysOn(side)) u.ys = null; // v2.0.1:マイスキルを OFF にした
     }
     $("#btn-start").disabled = true;
     $$(".btn-rematch").forEach((b) => (b.disabled = true));
@@ -2882,6 +2900,7 @@
           return C.bigEffectMs + 300;
         }
         if (e.target && e.skill === "咆哮") floatText(e.target, "能力ダウン", "debuff");
+        if (e.skill === "検閲" && e.drain) floatText(e.target, `-${e.drain}`, "debuff"); // v2.0.3
         if (e.ougi) {
           // v1.6.4:流星・月光・太陽・天空は、奥義ごとの背景と色の帯
           if (e.fx) ougiBg(e.fx, e.actor);
@@ -2896,6 +2915,7 @@
         return C.skillEffectMs + (e.heal || e.elite ? 400 : 100);
       }
       case "cancel": floatText(e.actor, "無効", "miss"); return 750;
+      case "crouch": floatText(e.actor, e.lost ? "溜めが消えた" : "溜め…", e.lost ? "miss" : "elite"); return 750; // v2.0.3:雌伏
       case "transform": {
         const u = e.actor === "left" ? battle.L : battle.R;
         flash(fighterEl(e.actor), "transform-fx");
@@ -2936,7 +2956,7 @@
         floatText(e.target, e.label || `速さ-${e.amount}`, "debuff"); // v1.6.5:長弓などは下がった能力の名前
         return 650;
       case "gauge": return 200;
-      case "ys": // v2.0.1:あなたスキル(金色の文字)
+      case "ys": // v2.0.1:マイスキル(金色の文字)
         if (!/裏目|働かない/.test(e.text)) flash(fighterEl(e.actor), "skill");
         floatText(e.actor, ysTag(e), /裏目|働かない/.test(e.text) ? "debuff" : "elite");
         return 800;
@@ -3677,7 +3697,7 @@
   // 自分のキャラ(保存されたもの。アイクモードならアイク)
   const arcSaved = (st = arcState) => A_.savedChar(st, (id) => S.find(id));
   const arcPlayer = () => A_.playerChar(arcState, arcSaved());
-  const arcEnemy = () => A_.ensureEnemy(arcState);
+  const arcEnemy = () => { const e = A_.ensureEnemy(arcState); if (e && e.yourSkill) delete e.yourSkill; return e; }; // v2.0.3:前の版で保存した敵のマイスキルも外す
   const arcSkillModeText = (m) => (m === "carry" ? "最初に選んで持ち越し" : "毎回ルーレット");
   const chips = (list) => list.filter(Boolean).map((n) => UI.skillChip(n, false)).join("");
   // 敵の呼び名(勝ち抜きの表・次の敵)
@@ -4071,10 +4091,10 @@
     const csHtml = cs ? `<p class="scout-skill">${UI.classSkillChip(c.className, c)}<span>${UI.esc((UI.skillInfo(cs) || {}).description || "")}</span></p>` : "";
     const swap = me ? `<button type="button" class="scout-swap${mine ? " on" : ""}" id="btn-scout-swap" aria-pressed="${mine ? "true" : "false"}"><span class="${mine ? "" : "now"}">敵</span><i>⇄</i><span class="${mine ? "now" : ""}">自分</span></button>` : "";
     const weapons = mine ? `<div class="scout-weapons">${me.weapons.map((id) => { const x = UI.charWeapon(me, id); return x ? UI.weaponCard(x) : ""; }).join("")}</div>` : w ? UI.weaponCard(w) : "";
-    const skillBtn = `<button type="button" class="btn scout-skill-btn" id="btn-scout-skills" aria-expanded="${arcScoutSkills ? "true" : "false"}">${arcScoutSkills ? "スキルを閉じる" : "スキルを見る"}</button>`;
+    // v2.0.3:「スキルを見る」ボタンをやめて、スキルはいつも表示(ガトー指示)
     // v1.9.3:属性は名前の下の札だけ(体格の横の属性は重なるので出さない)。能力値のバーの長さをそろえる(css .arc-scout .stat-grid)
     return `<div class="arc-scout${mine ? " mine" : ""}"><div class="scout-main">${swap}${UI.fighterHeader(c, { element: true, hideWeak: true })}${UI.statGrid(c, { form })}${formSw ? `<div class="scout-form-row">${formSw}</div>` : laguz ? `<p class="scout-note">化身後の能力値(いつも化身)</p>` : ""}</div>
-      <div class="scout-side"><h4 class="sub">${mine ? "持っている武器" : "武器"}</h4>${weapons}<h4 class="sub">スキル${skillBtn}</h4>${arcScoutSkills ? skills + ws + csHtml : `<p class="muted scout-hidden">${list.length + (ws ? 1 : 0) + (cs ? 1 : 0)}つ(ボタンで表示)</p>`}</div></div>`;
+      <div class="scout-side"><h4 class="sub">${mine ? "持っている武器" : "武器"}</h4>${weapons}<h4 class="sub">スキル</h4>${skills + ws + csHtml}</div></div>`;
   }
   let arcScoutForm = "human"; // v1.9.3:敵・自分で共通のスイッチ(最初は化身前)
   function renderArcNext(st, beforeSkill = false) {
@@ -4326,7 +4346,7 @@
   function arcTickets(st) {
     if (!st || A_.isIke(st) || !st.stars || !global.YourSkill) return "";
     if (!st.ysTickets) { st.ysTickets = st.stars; global.YourSkill.addTickets(st.stars); saveArc(); }
-    return `<p class="arc-note ys-ticket-note">占い券を${st.ysTickets}枚手に入れた!(タイトルの「占い屋」であなたスキルを占えます)</p>`;
+    return `<p class="arc-note ys-ticket-note">占い券を${st.ysTickets}枚手に入れた!(タイトルの「占い屋」でマイスキルを占えます)</p>`;
   }
   function renderArcResult(st) {
     if (A_.isTeam(st)) { renderArcTeamResult(st); return; } // v1.7.1

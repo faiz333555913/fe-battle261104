@@ -520,12 +520,7 @@
       for (let i = 0; i < 40 && (!s2 || s2 === e.skill); i++) s2 = global.Battle.drawSkill(unit, rng, noSkills);
       if (s2 && s2 !== e.skill) e.extraSkills = [s2];
     }
-    // v2.0.1:ふつうのアーケードの5体目からのランダムの敵は、あなたスキルを持つ(占いの答えはランダム。敵の入力と面で決まる。
-    //   アーケードの乱数(rng)は使わないので、ほかの決まり方は変わらない)
-    if (!ike && stage >= SKILL_FROM && global.YourSkill && e.inputs) {
-      const r = global.Rng.createSeededRng(`ysEnemy|${e.inputs.name}|${e.inputs.birthdate}|${stage}`);
-      e.yourSkill = { answers: global.YourSkill.randomAnswers(r.next) };
-    }
+    // v2.0.3:アーケードの敵はマイスキル(旧マイスキル)を持たない(ガトー指示。v2.0.1〜v2.0.2は5体目から持っていた)
     return e;
   }
 
@@ -661,10 +656,14 @@
   // v1.9.6(下方):ふつうのアーケードでは、イナ戦(EXTRA)まで『エリート』でクラスチェンジしない(アイクモードは対象外)
   const eliteLocked = (root) => !!root && !isIke(root) && typeof root.stage === "number" && root.stage < EXTRA;
   const hasElite = (st) => !!(st && st.skills && st.skills.includes("エリート"));
+  const LATE_BLOOMER = { growth: 10 }; // v2.0.3
+  const hasLateBloomer = (st) => !!(st && st.skills && st.skills.includes("大器晩成"));
   const growthOf = (state, saved) => {
     let g = saved.growth;
     if (hasElite(state) && !isIke(state) && g) g = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v + ELITE.growth]));
-    // v2.0.1:あなたスキル「アーケードでレベルが上がるとき、〇〇の成長率+10%」
+    // v2.0.3:『大器晩成』もアーケードでは成長率がすべて+10%(エリートと重なる。アイクモードは対象外。ガトー指示)
+    if (hasLateBloomer(state) && !isIke(state) && g) g = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v + LATE_BLOOMER.growth]));
+    // v2.0.1:マイスキル「アーケードでレベルが上がるとき、〇〇の成長率+10%」
     const y = global.YourSkill && g ? global.YourSkill.ofChar(saved) : null;
     if (y && y.eff === "grow" && y.param && g[y.param] != null) g = { ...g, [y.param]: g[y.param] + y.val };
     return g;
@@ -1204,7 +1203,7 @@
 
   global.Arcade = {
     STAGES, EXTRA, STAR_STAGE, PROMOTED_FROM, PROMO_BASE, SKILL_FROM, INA_TRIES, CLASS_CHANGE_LV, INA_STATS,
-    ELITE, hasElite, eliteLocked, LAGUZ_FROM, LAGUZ_LV_GAP, LAGUZ_LV_CAP, LAGUZ_INA_LV, LAGUZ_GIFT_STAGE, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
+    ELITE, hasElite, LATE_BLOOMER, hasLateBloomer, eliteLocked, LAGUZ_FROM, LAGUZ_LV_GAP, LAGUZ_LV_CAP, LAGUZ_INA_LV, LAGUZ_GIFT_STAGE, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
     ADD_SKILL_STAGE, MAX_LV, IKE, IKE_LV1, IKE_CON, IKE_GROWTH, KNIGHT_STATS, FERAL_STATS, RAGNELL, REGAL, REGAL_STAGE, LAGUZ_SWORD, LAGUZ_SWORD_STAGE, BANDIT_STAGES, BANDIT_WEAPONS, ROBE_HP, FORGE_STAGE, FORGED_GIFTS, STAT_ITEM_STAGE, STAT_ITEMS, PRAYER_STAGE, PRAYER_SWORD, WEAPON_LIMIT, IKE_DEF_CAP, IKE_INA_DELTA, heldSwords, needsDiscard, ikeIna, bandit, ikeCanUse, isIke, stagesOf, isFinal,
     blackKnight, feral, ikeChar, savedChar, takeItem, THIRD_SKILLS, IKE_NO_ENEMY_SKILLS, NO_ENEMY_SKILLS, IKE_DEF_CAP_EARLY, ashLeft, DOPE_ITEMS, chooseDope, capOf,
     ashnard, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,

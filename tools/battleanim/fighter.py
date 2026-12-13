@@ -160,13 +160,14 @@ def sword_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, **kw):
     x, y = r.at(-r.steps(4) - 1)
     cv.put(x, y, 'G')
     # 刃：光る面（1本の線）＋影の面（その横に1本）。細身は光る面だけ
-    for i in range(i0, i1 + 1):
+    for i in (range(0) if ch.get('_noblade') else range(i0, i1 + 1)):   # _noblade:刃は呼び出し側で描く(アイクのふつうの剣)
         x, y = r.at(i)
         if not thin:
             cv.put(x + ox, y + oy, 'm')
         cv.put(x, y, 'M')
     x, y = r.at(i1 + 1)
-    cv.put(x, y, 'm')                     # 切っ先
+    if not ch.get('_noblade'):
+        cv.put(x, y, 'm')                 # 切っ先
     # つば（刃に直角のきれいな傾き）
     gx, gy = r.at(r.steps(3))
     g = Ray(gx, gy, (-d[1], d[0]))

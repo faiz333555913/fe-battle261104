@@ -1,6 +1,6 @@
-// v2.0.1:あなたスキル(占い屋で決まる、キャラごとの個性のスキル)。仕様は game_spec.md の「あなたスキル」の章。
+// v2.0.1:マイスキル(占い屋で決まる、キャラごとの個性のスキル)。仕様は game_spec.md の「マイスキル」の章。
 //   占い屋の答え(5問)+キャラの入力(名前・性別・種族・漢字・色・生年月日)をシードにして、条件・効果・デメリットを重みつきで抽選する。
-//   同じキャラ・同じ答えなら、必ず同じあなたスキルになる。戦闘には battle.js のフック(window.__YS)で入る。
+//   同じキャラ・同じ答えなら、必ず同じマイスキルになる。戦闘には battle.js のフック(window.__YS)で入る。
 (function(){
 "use strict";
 const Rng=window.Rng,DB=window.GameDB;
@@ -135,9 +135,9 @@ function noteFor(u,e,out){
   const y=yOf(u);if(!y)return;
   const st=!e||off(u,e)?'off':active(u,e)?'on':'idle';
   if(st===u.ysState)return; u.ysState=st;
-  if(st==='on')out.push({side:u.side,text:`${u.name}のあなたスキル!(${y.condText}:${y.effText})`});
-  if(st==='idle'&&y.dem)out.push({side:u.side,text:`${u.name}のあなたスキルの裏目……(${y.dem.text})`});
-  if(st==='off')out.push({side:u.side,text:`${u.name}のあなたスキルは働かない(麻痺・見切りなど)`});
+  if(st==='on')out.push({side:u.side,text:`${u.name}のマイスキル!(${y.condText}:${y.effText})`});
+  if(st==='idle'&&y.dem)out.push({side:u.side,text:`${u.name}のマイスキルの裏目……(${y.dem.text})`});
+  if(st==='off')out.push({side:u.side,text:`${u.name}のマイスキルは働かない(麻痺・見切りなど)`});
 }
 window.__YS={
   live:false, // 戦闘(simulate)の中か。外(戦闘予測)は1ラウンド目の始めとして計算する
@@ -169,9 +169,9 @@ window.__YS={
   rate(u,e){const y=active(u,e),dm=demOf(u,e);return (y&&y.eff==='rate'?y.val:0)-(dm&&dm.id==='srate'?dm.val:0);},
   rolled(att,def,ok){const o=[];const a=active(att,def);
     att.ysSnap={m:att.ysMissed,d:att.ysDodged};def.ysSnap={m:def.ysMissed,d:def.ysDodged};
-    if(ok&&a&&a.eff==='drain'&&att.hp<att.maxHp){const h=Math.min(a.val,att.maxHp-att.hp);att.hp+=h;o.push({side:att.side,text:`${att.name}のあなたスキル!HPを${h}回復`});}
-    if(ok&&a&&a.eff==='dgauge'&&def.laguz&&!def.laguz.fixed&&!B.hasSkill(def,att,'安定')){const g0=def.laguz.gauge;def.laguz.gauge=Math.max(0,g0-a.val);if(g0>def.laguz.gauge)o.push({side:att.side,text:`${att.name}のあなたスキル!${def.name}の化身ゲージ-${g0-def.laguz.gauge}`});if(def.laguz.transformed&&def.laguz.gauge===0){def.laguz.transformed=false;o.push({side:att.side,text:`${def.name}の化身が解けた!`});}}
-    const da=demOf(att,def);if(!ok&&da&&da.id==='recoil'&&att.hp>1){const l=Math.min(da.val,att.hp-1);att.hp-=l;o.push({side:att.side,text:`${att.name}のあなたスキルの裏目……外してHP-${l}`});}
+    if(ok&&a&&a.eff==='drain'&&att.hp<att.maxHp){const h=Math.min(a.val,att.maxHp-att.hp);att.hp+=h;o.push({side:att.side,text:`${att.name}のマイスキル!HPを${h}回復`});}
+    if(ok&&a&&a.eff==='dgauge'&&def.laguz&&!def.laguz.fixed&&!B.hasSkill(def,att,'安定')){const g0=def.laguz.gauge;def.laguz.gauge=Math.max(0,g0-a.val);if(g0>def.laguz.gauge)o.push({side:att.side,text:`${att.name}のマイスキル!${def.name}の化身ゲージ-${g0-def.laguz.gauge}`});if(def.laguz.transformed&&def.laguz.gauge===0){def.laguz.transformed=false;o.push({side:att.side,text:`${def.name}の化身が解けた!`});}}
+    const da=demOf(att,def);if(!ok&&da&&da.id==='recoil'&&att.hp>1){const l=Math.min(da.val,att.hp-1);att.hp-=l;o.push({side:att.side,text:`${att.name}のマイスキルの裏目……外してHP-${l}`});}
     att.ysMissed=!ok;att.ysDodged=false;def.ysDodged=!ok;return o;},
   damage(att,def,dmg,crit){S.snap=true;const a=active(att,def),d=active(def,att),dd=demOf(def,att);S.snap=false;
     if(a&&a.eff==='elem'&&B.elementWeak(att,def))dmg+=att.elem.attack||0;
@@ -182,7 +182,7 @@ window.__YS={
     if(dd&&dd.id==='def'&&dmg>0)dmg+=dd.val;
     return dmg;},
   take(u){const m=u.ysMsg||[];u.ysMsg=[];return m;},
-  endHeal(u,e){const dm=demOf(u,e);if(dm&&dm.id==='bleed'&&u.hp>1){const l=Math.min(dm.val,u.hp-1);u.hp-=l;(u.ysMsg=u.ysMsg||[]).push(`${u.name}のあなたスキルの裏目……HP-${l}`);}
+  endHeal(u,e){const dm=demOf(u,e);if(dm&&dm.id==='bleed'&&u.hp>1){const l=Math.min(dm.val,u.hp-1);u.hp-=l;(u.ysMsg=u.ysMsg||[]).push(`${u.name}のマイスキルの裏目……HP-${l}`);}
     const y=active(u,e);if(!y)return 0;
     if(y.eff==='gauge'&&u.laguz&&!u.laguz.fixed)u.laguz.gauge=Math.min(window.Config.laguzGauge.max,u.laguz.gauge+y.val);
     return y.eff==='endheal'?y.val:0;},
@@ -193,7 +193,7 @@ window.__YS={
   keep(u){const e=u.ysFoe;const y=e?active(u,e):null,dm=e?demOf(u,e):null;return (y&&y.eff==='keep'?y.val:0)-(dm&&dm.id==='gfast'?dm.val:0);},
 };
 // ---- 特殊(ピーキーな能力) ----
-// あなたスキル「特殊(ピーキーな能力)」9種。条件・効果・デメリットの代わりに、これ1つだけが付く
+// マイスキル「特殊(ピーキーな能力)」9種。条件・効果・デメリットの代わりに、これ1つだけが付く
 const SPECIAL=[
  ['hp1','HPが1のとき、HPと体格以外のすべての能力値+5','ガトー案'],
  ['drift','毎ラウンド、能力値の1つが+1、別の1つが-1(HP・体格以外。戦闘中ずっと残る)','ガトー案'],
@@ -225,11 +225,11 @@ function wrapHooks(Y,B,rnd,say){
   const o={...Y};
   Y.roundStart=(r,f,sc)=>{o.roundStart(r,f,sc);st.round=r;
     for(const u of [f,sc]){if(!u||!u.ys||u.ys.type!=='特殊')continue;const e=u===f?sc:f;
-      if(u.ys.eff==='backwater'&&!u.ysBW&&!u.returnTo){u.ysBW=true;u.maxHp=Math.ceil(u.maxHp/2);u.hp=Math.min(u.hp,u.maxHp);say&&say(u,`${u.name}のあなたスキル!最大HPが${u.maxHp}に`);}
+      if(u.ys.eff==='backwater'&&!u.ysBW&&!u.returnTo&&sp(u,e)){u.ysBW=true;u.maxHp=Math.ceil(u.maxHp/2);u.hp=Math.min(u.hp,u.maxHp);say&&say(u,`${u.name}のマイスキル!最大HPが${u.maxHp}に`);}
       const s=sp(u,e);
       if(s==='drift'){const a=K6[Math.floor(rnd()*7)];let b=a;while(b===a)b=K6[Math.floor(rnd()*7)];u.ysDrift=u.ysDrift||{};u.ysDrift[a]=(u.ysDrift[a]||0)+1;u.ysDrift[b]=(u.ysDrift[b]||0)-1;
-        say&&say(u,`${u.name}のあなたスキル!${a}+1・${b}-1`.replace(/str|mag|skl|spd|lck|def|res/g,k=>({str:'力',mag:'魔力',skl:'技',spd:'速さ',lck:'幸運',def:'守備',res:'魔防'})[k]));}
-      if(s==='gamble'){u.ysG=rnd()<0.5?3:-3;say&&say(u,`${u.name}のあなたスキル!このラウンドは能力値${u.ysG>0?'+3':'-3'}`);}
+        say&&say(u,`${u.name}のマイスキル!${a}+1・${b}-1`.replace(/str|mag|skl|spd|lck|def|res/g,k=>({str:'力',mag:'魔力',skl:'技',spd:'速さ',lck:'幸運',def:'守備',res:'魔防'})[k]));}
+      if(s==='gamble'){u.ysG=rnd()<0.5?3:-3;say&&say(u,`${u.name}のマイスキル!このラウンドは能力値${u.ysG>0?'+3':'-3'}`);}
     }};
   Y.stats=(u,e,s)=>{o.stats(u,e,s);const k=sp(u,e);if(!k)return;const R=st.round;
     if(k==='hp1'&&u.hp===1)for(const x of K6)s[x]+=5;
@@ -253,11 +253,11 @@ decide=wrapDecide(decide,Rng);
 wrapHooks(window.__YS,B,rnd,say);
 {const n0=window.__YS.notes;
 window.__YS.notes=(att,def)=>{const o=n0(att,def);
-  for(const u of [att,def]){if(u.ys&&u.ys.type==='特殊'&&!u.ysSpSaid&&!u.returnTo){u.ysSpSaid=true;o.unshift({side:u.side,text:`${u.name}のあなたスキル(特殊)!${u.ys.effText}`});}
+  for(const u of [att,def]){if(u.ys&&u.ys.type==='特殊'&&!u.ysSpSaid&&!u.returnTo&&!u.paralysis){u.ysSpSaid=true;o.unshift({side:u.side,text:`${u.name}のマイスキル(特殊)!${u.ys.effText}`});}
     for(const t of window.__YS.take(u))o.push({side:u.side,text:t});}
   return o;};}
 
-// ---- キャラ → あなたスキル ----
+// ---- キャラ → マイスキル ----
 const cache=new Map();
 function inputsOf(c){const i=c.inputs||{};return {name:i.name||c.name,gender:i.gender||c.gender,race:c.race,kanji:i.kanji||'',color:i.color||'',birthdate:String(i.birthdate||'20000101')};}
 const validAnswers=a=>Array.isArray(a)&&a.length===5&&Q.every((q,i)=>q.a?Object.prototype.hasOwnProperty.call(q.a,a[i]):/^[1-9]$/.test(String(a[i])));

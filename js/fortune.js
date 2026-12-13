@@ -1,6 +1,6 @@
 // v2.0.1:占い屋(占いの館)。タイトルの「占い屋」から入る別の画面。
 //   入ると幕が開く演出 → グラフィックウィンドウ(占い師と水晶玉)とメッセージウィンドウが出てくる →
-//   キャラを選んで5つの質問に答える → 水晶玉が光って、そのキャラのあなたスキルが決まる(js/yourskill.js)。
+//   キャラを選んで5つの質問に答える → 水晶玉が光って、そのキャラのマイスキルが決まる(js/yourskill.js)。
 //   占うには占い券が1枚いる。占い券はアーケードで★を取ると、★の数だけもらえる(main.js arcTickets)。
 (function (global) {
   "use strict";
@@ -221,6 +221,39 @@
       chk = setInterval(() => { if (tk !== token) { clearInterval(chk); box.removeEventListener("click", on); res(null); } }, 300);
     });
   }
+  // v2.0.3:キャラ選択(キャラ一覧と同じ並び順+「占っていない順」・昇順/降順。main.js の CharSort を使う)
+  let ftSort = "new", ftDir = "asc";
+  function chooseChar(tk) {
+    const box = $("#ft-choices");
+    box.className = "ft-choices chars";
+    const CS = global.CharSort;
+    return new Promise((res) => {
+      let chk = 0;
+      const draw = () => {
+        const all = S().list();
+        const o = CS ? CS.options(all, ftSort) : null;
+        if (o) ftSort = o.key;
+        const list = CS ? CS.sort(all, ftSort, ftDir) : all;
+        box.innerHTML = (o ? `<div class="ft-sortbar"><label>並び順 <select class="ft-sort" aria-label="キャラの並び順">${o.html}</select></label><button type="button" class="ft-dir">${ftDir === "desc" ? "降順 ▼" : "昇順 ▲"}</button></div>` : "")
+          + list.map((c) => `<button type="button" class="ft-choice has-sub ft-char" data-id="${UI().esc(c.id)}">${UI().charIcon(c, "small")}<span class="ft-cn"><span>${UI().esc(c.name)}${UI().genderMark(c)}</span><small>${UI().esc(c.className)}${YS().ofChar(c) ? " ・ 占いずみ" : ""}</small></span></button>`).join("")
+          + `<button type="button" class="ft-choice ft-leave" data-id="leave">館を出る</button>`;
+        const sel = $(".ft-sort", box);
+        if (sel) sel.value = ftSort;
+      };
+      const off = () => { clearInterval(chk); box.removeEventListener("click", on); box.removeEventListener("change", onCh); };
+      const on = (e) => {
+        if (e.target.closest(".ft-dir")) { ftDir = ftDir === "desc" ? "asc" : "desc"; draw(); return; }
+        const b = e.target.closest(".ft-choice");
+        if (!b) return;
+        off(); box.innerHTML = "";
+        res(tk === token ? b.dataset.id : null);
+      };
+      const onCh = (e) => { if (e.target.matches(".ft-sort")) { ftSort = e.target.value; draw(); } };
+      box.addEventListener("click", on); box.addEventListener("change", onCh);
+      chk = setInterval(() => { if (tk !== token) { off(); res(null); } }, 300);
+      draw();
+    });
+  }
   // 「▼」を出して、押すまで待つ
   function next(tk) {
     const n = $("#ft-next");
@@ -260,14 +293,17 @@
     $("#ft-choices").innerHTML = "";
     setTicket();
     // 入場:暗い中に看板 → 幕が開く → グラフィックウィンドウ → メッセージウィンドウ
+    // v2.0.3:入場の演出は、画面をタップ(クリック)すると飛ばせる(ガトー指示)
     void stage.offsetWidth;
+    stage.classList.remove("skip");
     stage.classList.add("entering");
     startGfx();
-    if (!(await wait(1300, tk))) return;
-    stage.classList.add("open");
-    if (!(await wait(900, tk))) return;
-    stage.classList.add("shown");
-    if (!(await wait(700, tk))) return;
+    let skipped = false, wake = null;
+    introSkip = () => { skipped = true; stage.classList.add("skip", "open", "shown"); if (wake) wake(); };
+    const waitI = (ms) => (skipped ? Promise.resolve(tk === token) : new Promise((res) => { const id = setTimeout(() => { wake = null; res(tk === token); }, ms); wake = () => { clearTimeout(id); wake = null; res(tk === token); }; }));
+    const steps = [[1300, "open"], [900, "shown"], [700, null]];
+    for (const [ms, cls] of steps) { if (!(await waitI(ms))) { introSkip = null; return; } if (cls) stage.classList.add(cls); }
+    introSkip = null;
     await talk(tk);
   }
   async function talk(tk) {
@@ -289,18 +325,13 @@
         return;
       }
       if (!(await say(`占い券は${YS().tickets()}枚あるね。だれの運命を占おうか?`, tk))) return;
-      const items = chars.map((c) => ({
-        html: `${UI().charIcon(c, "small")}<span class="ft-cn"><span>${UI().esc(c.name)}${UI().genderMark(c)}</span><small>${UI().esc(c.className)}${YS().ofChar(c) ? " ・ 占いずみ" : ""}</small></span>`,
-        value: c.id, cls: "ft-char",
-      }));
-      items.push({ label: "館を出る", value: "leave", cls: "ft-leave" });
-      const id = await choose(items, tk, "chars");
+      const id = await chooseChar(tk);   // v2.0.3:並び順つき
       if (!id) return;
       if (id === "leave") { leave(); return; }
       const c = S().find(id);
       if (!c) continue;
       if (YS().ofChar(c)) {
-        if (!(await say(`おや、${c.name}はもう占ってあるね。占い直すと、今のあなたスキルは消えて、新しい星に変わるよ。`, tk))) return;
+        if (!(await say(`おや、${c.name}はもう占ってあるね。占い直すと、今のマイスキルは消えて、新しい星に変わるよ。`, tk))) return;
         const v = await choose([{ label: "占い直す", value: "go" }, { label: "やめる", value: "back" }], tk);
         if (!v) return;
         if (v === "back") continue;
@@ -350,19 +381,21 @@
     const saved = S().find(c.id);
     const y = YS().ofChar(saved);
     const box = $("#ft-result");
-    box.innerHTML = `<div class="ft-rh">${UI().charIcon(saved, "small")}<span><b>${UI().esc(saved.name)}</b>のあなたスキル</span></div>${UI().ysLines(y)}`;
+    box.innerHTML = `<div class="ft-rh">${UI().charIcon(saved, "small")}<span><b>${UI().esc(saved.name)}</b>のマイスキル</span></div>${UI().ysLines(y)}`;
     box.hidden = false;
     if (!(await say(`見えた……!${saved.name}の星は、これだよ。`, tk))) return false;
     if (!(await next(tk))) return false;
     if (!(await say(TYPE_LINES[y.type] || TYPE_LINES.通常, tk))) return false;
     if (!(await next(tk))) return false;
-    if (!(await say("あなたスキルは、バトル準備でキャラごとに ON・OFF できるよ。うまく使っておくれ。", tk))) return false;
+    if (!(await say("マイスキルは、バトル準備でキャラごとに ON・OFF できるよ。うまく使っておくれ。", tk))) return false;
     return true;
   }
   let leaveHook = null;
+  let introSkip = null; // v2.0.3:入場の演出の途中ならタップで飛ばす
   async function leave() {
     const tk = ++token;
     const stage = $("#ft-stage");
+    stage.classList.remove("skip");
     stage.classList.add("leaving");
     stage.classList.remove("shown");
     await wait(700, tk);
@@ -370,9 +403,9 @@
     if (leaveHook) leaveHook();
   }
   function enter(onLeave) { leaveHook = onLeave || leaveHook; run(); }
-  function exit() { token++; stopGfx(); const st = $("#ft-stage"); if (st) st.classList.remove("entering", "open", "shown", "leaving", "charging", "revealed"); }
+  function exit() { token++; introSkip = null; stopGfx(); const st = $("#ft-stage"); if (st) st.classList.remove("entering", "open", "shown", "leaving", "charging", "revealed", "skip"); }
   // メッセージウィンドウを押すと、文字送りを最後まで
-  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#ft-exit")) { leave(); return; } if (typing && e.target.closest && e.target.closest("#ft-mwin") && !e.target.closest(".ft-choice")) typing.done(); });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#ft-exit")) { leave(); return; } if (introSkip && e.target.closest && e.target.closest("#ft-stage")) { introSkip(); return; } if (typing && e.target.closest && e.target.closest("#ft-mwin") && !e.target.closest(".ft-choice")) typing.done(); });
 
-  global.Fortune = { enter, exit, drawOnce, _gfx: gfx };
+  global.Fortune = { enter, exit, drawOnce, _gfx: gfx, _skipIntro: () => introSkip && introSkip(), _chooseChar: chooseChar };
 })(window);

@@ -265,7 +265,40 @@ def frames_ike(ch):
     return f
 
 
+def ike_sword_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, **kw):
+    """v2.0.2見本(ガトー指示:ラグネル以外の剣の剣先が平ら → きちんととがらせる)。
+    柄・つば・腕はふつうの剣(fighter.sword_arm)のまま。刃だけ ragnell_arm と同じく本当の向きと幅で形を決めて塗り、
+    刃は幅3ドット(光る面・しのぎ・影の面)にして、先の2ドットを真ん中の1ドットだけにし、左右対称にとがらせる。"""
+    fighter.sword_arm(cv, dict(ch, _noblade=True), sx, sy, hx, hy, ang, arm=False)
+    hx, hy = int(round(hx)), int(round(hy))
+    d = snap(ang)
+    r = Ray(hx, hy, d)
+    ox, oy = r.shade()
+    L = math.hypot(*d); ux, uy = d[0] / L, d[1] / L
+    nx, ny = -uy, ux
+    if nx * ox + ny * oy < 0:
+        nx, ny = -nx, -ny                           # n は影の側(m)を向く
+    cx, cy = hx, hy                                 # 刃の中心線(手の線)
+    t0, t1 = r.steps(4) / r.k, (r.steps(ch['blade'] + 3) + 1) / r.k
+    def half(t):
+        # 幅3ドット(光る面・しのぎ・影の面)。先の2ドットは真ん中の1ドットだけ → 左右対称にとがる
+        return 0.55 if t1 - t < 2.2 else 1.5
+    xs = [cx + ux * t0, cx + ux * t1]; ys = [cy + uy * t0, cy + uy * t1]
+    for py in range(int(min(ys)) - 3, int(max(ys)) + 4):
+        for px in range(int(min(xs)) - 3, int(max(xs)) + 4):
+            vx, vy = px - cx, py - cy
+            t, u = vx * ux + vy * uy, vx * nx + vy * ny
+            if not (t0 - 0.5 <= t <= t1) or abs(u) > half(t):
+                continue
+            cv.put(px, py, 'm' if u > 0.5 else 'M')
+    # 刃の上に、つば・柄・腕・手を描き直す(刃が根元にかぶらないように)
+    fighter.sword_arm(cv, dict(ch, _noblade=True), sx, sy, hx, hy, ang, arm=arm)
+
+
+fighter.WEAPONS['ike_sword'] = ike_sword_arm
+
+
 # 2回目(ガトー指示):ラグネル以外の剣を持つときは、ふつうの剣(鋼の色)
 # v2.0.1(ガトー指示):ふつうの剣でもラグネルと同じ動き(コマは frames_ike で同じ名前・同じ形、剣だけふつうの長さ)
-IKE_SWORD = dict(IKE, name='lord_sword', weapon='sword', blade=17,
+IKE_SWORD = dict(IKE, name='lord_sword', weapon='ike_sword', blade=17,   # v2.0.2見本:剣先をとがらせた剣(ike_sword_arm)
                  pal=dict(PAL, **{'M': '#f4f8ff', 'm': '#b0bcd4', 'G': '#e0c060', 'g': '#8a7028', 'U': '#4a2a14'}))

@@ -2873,7 +2873,7 @@ body:has(#screen-title.active) .topbar { background: none; }
 .oldsword-row .bo-btn { flex: 0 0 auto; min-width: 64px; }
 .oldsword-row .bo-label { font-size: .85rem; opacity: .85; }
 
-/* ================= v2.0.1:あなたスキル ================= */
+/* ================= v2.0.1:マイスキル ================= */
 .log-ys { color: #ffd860; }
 .ys-lines { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 4px 0 0; font-size: .88rem; line-height: 1.45; }
 .ys-lines dt { color: var(--muted); white-space: nowrap; }
@@ -2958,3 +2958,10 @@ body:has(#screen-title.active) .topbar { background: none; }
 #screen-fortune.active { background: radial-gradient(ellipse at 50% 35%, #2a1640 0%, #120a1e 45%, #07040d 100%); }
 .ft-result .ft-rh { flex-wrap: nowrap; }
 @media (max-width: 600px) { .ft-stage { padding-top: 50px; } }
+
+/* v2.0.3:占いの館 入場の演出をタップで飛ばしたとき(アニメと移り変わりを止める)・キャラ選択の並び順 */
+.ft-stage.skip, .ft-stage.skip * { transition: none !important; animation-duration: 0s !important; animation-delay: 0s !important; }
+.ft-sortbar { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; font-size: .85rem; color: #d8c8f0; }
+.ft-sortbar select { font: inherit; color: #fff; background: rgba(40, 26, 80, .9); border: 1px solid #a98fd0; border-radius: 6px; padding: 3px 6px; }
+.ft-sortbar .ft-dir { font: inherit; color: #fff; background: rgba(60, 40, 110, .65); border: 1px solid #a98fd0; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.ft-choices.chars .ft-sortbar { grid-column: 1 / -1; position: sticky; top: 0; z-index: 1; background: rgba(20, 12, 40, .95); padding: 2px 0 4px; }

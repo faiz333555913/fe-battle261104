@@ -66,7 +66,7 @@
     return true;
   }
 
-  // v2.0.1:占い屋の答え(5つ)を保存する。あなたスキルは答えとキャラの入力から決まる(結果は保存しない)
+  // v2.0.1:占い屋の答え(5つ)を保存する。マイスキルは答えとキャラの入力から決まる(結果は保存しない)
   function setYourSkill(id, answers) {
     const arr = list();
     const c = arr.find((x) => x.id === id);
