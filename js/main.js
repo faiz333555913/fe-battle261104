@@ -10,6 +10,18 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const battleRng = global.Rng.createBattleRng();
+  // v2.0.6:スキル『検閲』は『分身』に置きかえた。保存してあるアーケード・トーナメントなどの『検閲』を『分身』に書きかえる
+  (function renameCensor() {
+    try {
+      const ls = global.localStorage;
+      for (let i = 0; i < ls.length; i++) {
+        const k = ls.key(i);
+        if (!k || !k.startsWith("arenaBattle.")) continue;
+        const v = ls.getItem(k);
+        if (v && v.includes("検閲")) ls.setItem(k, v.split("検閲").join("分身"));
+      }
+    } catch (e) { /* 保存できなくても動く */ }
+  })();
   const T_ = global.Tournament;
   // v1.5.0:トーナメント。tourState:進行中のトーナメント(ブラウザに保存)/ tourMatch:いまバトル準備をしている試合
   let tourState = null;
@@ -47,6 +59,7 @@
     if (name === "howto") $("#screen-howto").scrollTop = 0;
     if (name === "data") renderData(); // v1.6.4
     if (global.Fortune) { if (name === "fortune") global.Fortune.enter(() => goto("title")); else global.Fortune.exit(); } // v2.0.1:占い屋
+    if (global.Shop) { if (name === "shop") global.Shop.enter(shopApi(), () => goto("arcade")); else global.Shop.exit(); } // v2.0.5:アーケードの店
     $("#screen-list").classList.remove("pk-detail-open");
     if (typeof pkRefresh === "function") pkRefresh(); // v1.8.4:スマホ縦の能力値パネル
     window.scrollTo(0, 0);
@@ -626,10 +639,17 @@
     for (const id of ids) { const r = recOf(id, true); r.arc.plays++; if (team) r.arc.team = (r.arc.team || 0) + 1; }
     recSave();
   }
-  function recArcWin(ids, stage) {
+  // v2.0.4:long(21戦版)の12体目からは、21戦版の記録(longBest・アイク・ヴォルグラン)に数える
+  function recArcWin(ids, stage, team, long) {
     for (const id of ids) {
       if (!S.find(id)) continue;
       const r = recOf(id, true);
+      if (long && stage > A_.EXTRA) {
+        r.arc.longBest = Math.max(r.arc.longBest || 0, stage);
+        if (stage === A_.LONG.IKE) r.arc.plus++;
+        if (stage === A_.LONG.BOSS) r.arc.final = (r.arc.final || 0) + 1;
+        continue;
+      }
       r.arc.best = Math.max(r.arc.best, stage);
       if (stage === A_.STAR_STAGE) r.arc.clear++;
       if (stage === A_.EXTRA) r.arc.extra++;
@@ -663,6 +683,8 @@
         <dt>10体目クリア</dt><dd><b>${a.clear}</b>回</dd>
         <dt>EXTRA(イナ)</dt><dd><b>${a.extra}</b>回</dd>
         <dt>EXTRA PLUS(アイク)</dt><dd><b>${a.plus}</b>回</dd>
+        <dt>21戦版の最高記録</dt><dd>${!a.longBest ? "―" : a.longBest >= A_.LONG.BOSS ? "FINAL(ヴォルグラン)まで" : `${a.longBest}体目まで`}</dd>
+        <dt>21戦版 制覇(ヴォルグラン)</dt><dd><b>${a.final || 0}</b>回</dd>
       </dl>
       <p class="muted rec-note">記録は v1.9.5 から。1対1の試合(闘技場・勝ち抜き戦・トーナメント・アーケード)を1試合ずつ数えます(チーム戦(3on3)は入りません)。</p></div>`;
   }
@@ -1518,6 +1540,7 @@
     if (ai && arcMatch && arcState) {
       if (ai.dataset.arcitem === "stone") arcState.useStone = !arcState.useStone;
       if (ai.dataset.arcitem === "holy") arcState.useHoly = !arcState.useHoly; // v2.0.0
+      if (A_.USE_ITEMS[ai.dataset.arcitem]) A_.toggleUseItem(arcState, ai.dataset.arcitem); // v2.0.6:野生の血・潜伏の香・王者の咆哮石
       if (ai.dataset.arcitem === "bracelet") arcState.braceletOn = !arcState.braceletOn;
       const lag = charFor("left");
       if (lag.alwaysTransformed || lag.gaugeStart >= 20) prep.left.view = "transformed";
@@ -2018,7 +2041,6 @@
         if (e.elite) BA.popAt(e.actor, "クラスチェンジ", "#ffe080", 8);
         if (e.skill === "大器晩成") BA.popAt(e.actor, "能力アップ", "#ffe080", 8);
         if (e.target && e.skill === "咆哮") BA.popAt(e.target, "能力ダウン", "#ff9080", 8);
-        if (e.skill === "検閲" && e.drain) BA.hurt(e.target, e.drain, e.hp[e.target], "#c890ff"); // v2.0.3
         break;
       case "crouch": BA.popAt(e.actor, e.lost ? "溜めが消えた" : "溜め…", e.lost ? "#c0c0c8" : "#ffd860", 8); break; // v2.0.3:雌伏
       case "sleep": BA.sleep(e.target, true); break;
@@ -2266,6 +2288,7 @@
     const arcNow = arc ? { ...arcMatch } : null;
     if (arc && A_.consumeStone(arcState)) saveArc(); // v1.9.0:化身の石を使った
     if (arc && A_.consumeHoly(arcState)) saveArc(); // v2.0.0:聖水を使った
+    if (arc && A_.consumeUseItems(arcState).length) saveArc(); // v2.0.6:野生の血・潜伏の香・王者の咆哮石を使った
     // v1.6.2:20体目の前のイベント(イナと漆黒の騎士・アイクと漆黒の騎士の会話)は削除。戦いの前の会話だけ残す(下の arcOpening)
     if (arc) {
       // v1.6.1:アーケードは、先攻・後攻を選ぶ権利を決める(演出OFFでも選ぶ画面は出す)
@@ -2882,7 +2905,9 @@
       case "paralyze": // v1.6.4:衝撃の麻痺
         flash(fighterEl(e.target), "hit");
         floatText(e.target, "麻痺", "debuff");
+        if (e.item) { arenaFx(`<small>アイテム</small>${UI.esc(e.item)}`, `fx-skill buff ${e.actor}`, C.skillEffectMs + 300); return C.skillEffectMs + 400; } // v2.0.6:王者の咆哮石
         return 900;
+      case "item": floatText(e.target || e.actor, "効かない", "miss"); return 750; // v2.0.6:王者の咆哮石が効かなかった
       case "skill": {
         // v1.4.5:回復するスキル(回復・空の祝福)は回復の演出。前はスキルの光と同時に数字だけ出ていた
         if (e.heal) healFx(e.actor, e.heal);
@@ -2900,7 +2925,6 @@
           return C.bigEffectMs + 300;
         }
         if (e.target && e.skill === "咆哮") floatText(e.target, "能力ダウン", "debuff");
-        if (e.skill === "検閲" && e.drain) floatText(e.target, `-${e.drain}`, "debuff"); // v2.0.3
         if (e.ougi) {
           // v1.6.4:流星・月光・太陽・天空は、奥義ごとの背景と色の帯
           if (e.fx) ougiBg(e.fx, e.actor);
@@ -2911,7 +2935,7 @@
         // v1.3.3:通常スキルもカットイン。防御は青、回復・祈りは淡い緑、それ以外(バフ系)は橙
         const kind = C.skillKinds.guard.includes(e.skill) ? "guard" : C.skillKinds.heal.includes(e.skill) || ((e.steal || e.staff) && e.heal != null) ? "heal" : "buff";
         // v1.6.5:兵種スキル(盗む)は「兵種スキル」と、盗んだ物の名前を出す
-        arenaFx(`<small>${e.fromWeapon ? "武器スキル" : e.classSkill ? "兵種スキル" : "通常スキル"}</small>${UI.esc(e.skill)}${e.steal ? `<em>${UI.esc(e.steal)}を盗んだ!</em>` : e.staff ? `<em>${UI.esc(e.staff === "回復" || e.staff === "状態異常回復" ? e.staff : e.staff + "の杖")}</em>` : ""}`, `fx-skill ${kind} ${e.actor}`, C.skillEffectMs + (e.steal || e.staff ? 300 : 0));
+        arenaFx(`<small>${e.behind ? "本体のスキル" : e.fromWeapon ? "武器スキル" : e.classSkill ? "兵種スキル" : "通常スキル"}</small>${UI.esc(e.skill)}${e.steal ? `<em>${UI.esc(e.steal)}を盗んだ!</em>` : e.staff ? `<em>${UI.esc(e.staff === "回復" || e.staff === "状態異常回復" ? e.staff : e.staff + "の杖")}</em>` : ""}`, `fx-skill ${kind} ${e.actor}`, C.skillEffectMs + (e.steal || e.staff ? 300 : 0));
         return C.skillEffectMs + (e.heal || e.elite ? 400 : 100);
       }
       case "cancel": floatText(e.actor, "無効", "miss"); return 750;
@@ -3045,7 +3069,8 @@
     const p = old.char.phase2;
     const talk = !battle.skip;
     endKo();
-    if (talk) { await runTalk(ashnardDownScript()); if (token !== battle.token) return false; }
+    const vol = !!(old.char && old.char.volgran); // v2.0.4:ヴォルグランは「本気を出した」
+    if (talk) { await runTalk(vol ? volgranDownScript() : ashnardDownScript()); if (token !== battle.token) return false; }
     if (p) {
       const nu = B.makeUnit(p, DB.weapons[p.weapon] ? p.weapon : old.weapon.id, side);
       nu.bio = old.bio;
@@ -3065,11 +3090,11 @@
     if (talk) {
       arena.classList.add("ko-dim", "ss-dim");
       flash(fighterEl(side), "transform-fx");
-      arenaFx(`<small>メダリオンの力</small>${UI.esc((side === "left" ? battle.L : battle.R).name)}`, `fx-transform ${side}`, 1600);
+      arenaFx(`<small>${vol ? "覇者の本気" : "メダリオンの力"}</small>${UI.esc((side === "left" ? battle.L : battle.R).name)}`, `fx-transform ${side}`, 1600);
       const ok = await wait(1800, token);
       arena.classList.remove("ko-dim", "ss-dim");
       if (!ok) return false;
-      await runTalk(ashnardRiseScript());
+      await runTalk(vol ? volgranRiseScript() : ashnardRiseScript());
       if (token !== battle.token) return false;
     }
     return true;
@@ -3116,7 +3141,7 @@
     if (battle.skip) return true;
     const u = battle[key];
     flash(fighterEl(side), "transform-fx");
-    arenaFx(`<small>${e.back ? "交代" : "援軍"}</small>${UI.esc(u.name)}`, `fx-transform ${side}`, 1300);
+    arenaFx(`<small>${e.back ? "交代" : e.clone ? "分身" : "援軍"}</small>${UI.esc(u.name)}`, `fx-transform ${side}`, 1300);
     return wait(1500, token);
   }
 
@@ -3707,6 +3732,8 @@
       // v1.6.3:18体目はイナではなく、ふつうの敵
       return { [I.KNIGHT1]: "漆黒の騎士", [I.FERAL]: "赤竜", [I.BOSS]: "漆黒の騎士", [I.ASHNARD]: "アシュナード" }[stage] || (stage >= A_.PROMOTED_FROM ? "上級職" : "");
     }
+    // v2.0.4:21戦版。16体目・FINAL は戦うまで ???
+    if (A_.isLong(st) && stage > A_.EXTRA) return stage === A_.LONG.IKE || stage === A_.LONG.BOSS ? "???" : "上級職";
     if (stage === A_.PLUS.STAGE) return "???"; // v1.9.0:EXTRA PLUS(アイク)
     return stage === A_.EXTRA ? "イナ" : stage >= A_.PROMOTED_FROM ? "上級職" : "";
   }
@@ -3718,11 +3745,15 @@
       return `${A_.stageName(stage, st)}${extra} ・ Lv${en.arcadeLv}${!extra && stage >= A_.PROMOTED_FROM ? " ・ 上級職" : ""}`;
     }
     const ex = stage === A_.EXTRA;
+    if (A_.isLong(st) && stage === A_.LONG.IKE) return `${stage}体目 ― 蒼炎の勇者アイク ・ ロード Lv${en.arcadeLv}`; // v2.0.4
+    if (A_.isLong(st) && stage === A_.LONG.BOSS) return `FINAL ― ${A_.VOLGRAN.TITLE}${A_.VOLGRAN.NAME} ・ ソードマスター Lv${en.arcadeLv}`; // v2.0.4
+    if (A_.isLong(st) && stage > A_.EXTRA) return `${stage}体目(第2部) ・ Lv${en.arcadeLv} ・ ${en.race === "ラグズ" ? "ラグズ" : "上級職"}`; // v2.0.4
     if (stage === A_.PLUS.STAGE && st.plus) return `EXTRA PLUS ― 蒼炎の勇者アイク ・ ロード Lv${en.arcadeLv}`; // v1.9.0
     return `${A_.stageName(stage, st)}${ex ? " ― 赤竜イナ" : ""} ・ Lv${en.arcadeLv}${!ex && stage >= A_.PROMOTED_FROM ? " ・ 上級職" : ""}`;
   }
   const inaLimited = (st) => !A_.isIke(st) && st.stage === A_.EXTRA;
-  const plusLimited = (st) => A_.isPlusMode(st) && st.plus && st.stage === A_.PLUS.STAGE; // v1.9.0:アイク戦はコンティニュー5回まで
+  const plusLimited = (st) => A_.isPlusIke(st) && st.plus && st.stage === A_.PLUS.STAGE; // v1.9.0:アイク戦はコンティニュー5回まで(v2.0.4:21戦版は除く)
+  const bossLimited = (st) => A_.isLong(st) && st.stage === A_.LONG.BOSS; // v2.0.4:ヴォルグラン戦はコンティニュー5回まで
   // v1.6.3:アシュナード戦はコンティニュー5回まで
   const ashLimited = (st) => A_.isIke(st) && st.stage === A_.IKE.ASHNARD;
 
@@ -3756,7 +3787,9 @@
     try { global.localStorage.setItem(GROWTH_KEY, growthView ? "1" : "0"); } catch (e) { /* 保存できなくても動く */ }
   }
   // ---- 準備:モード・キャラ(v1.6.1:スキルは持ち越しだけ。選んだキャラの能力値と武器を出す) ----
-  const asetup = { pick: null, mode: "normal", view: "human", picks: [] }; // v1.7.1:picks は3on3の3人
+  const asetup = { pick: null, mode: "normal", view: "human", picks: [], long: false }; // v1.7.1:picks は3on3の3人。v2.0.4:long = 21戦版
+  const ARC_LEN_KEY = "arenaBattle.arcLength"; // v2.0.4:1対1の戦数(11戦 / 21戦)をブラウザに覚えておく
+  try { asetup.long = global.localStorage.getItem(ARC_LEN_KEY) === "21"; } catch (e) { /* 11戦のまま */ }
   const AS_RULES = {
     normal: [
       "11連戦を勝ち抜く。敵はランダムに生まれたキャラ",
@@ -3778,6 +3811,16 @@
       "12〜19体目はLv+3ずつ。18体目の敵はスキル2つ",
       "19体目はなりそこない、20体目は漆黒の騎士(10ラウンドまでに倒せないとゲームオーバー)",
       "スキル・先攻後攻はふつうと同じ。負けてもコンティニューできる(回数の制限なし)",
+    ],
+    // v2.0.4:1対1の21戦版(1〜11体目は11戦と同じ)
+    long: [
+      "1〜11体目(イナまで)は11戦と同じ。イナを倒すと第2部へ進み、全21戦",
+      "イナを倒すと Lv+4・3つ目のスキル・★5の武器と交換(ラグズは Lv+4 と化身の石3回分)",
+      "第2部の敵は上級職(Lv12から2つずつ)とラグズ。スキルは2つ、17体目からは3つで★3以上の武器",
+      "15体目を倒すと2回目の店(武器屋は★3〜5・錬成は★3以下)。16体目には強敵が待つ(倒すと★★★)",
+      "21体目(FINAL)は闘技場の覇者。倒すと★★★★、第2部のコンティニュー3回以内なら★★★★★",
+      "第2部でも戦う敵を1度だけ変えられる。FINALのコンティニューは5回まで(ほかは回数の制限なし)",
+      "自分はLv20で打ち止め(ラグズは第2部で1勝ごとにLv+2)",
     ],
     // v1.7.1:アーケードの3on3
     team: [
@@ -3817,8 +3860,12 @@
     $$("#as-mode .bo-btn").forEach((b) => b.classList.toggle("on", b.dataset.v === asetup.mode));
     $("#asetup").classList.toggle("ike", ike);
     $("#as-pick").hidden = ike;
-    $("#as-mode-note").textContent = ike ? "アイクで全20面を勝ち抜く、物語つきのモードです。" : "自分のキャラを1人選んで、11連戦を勝ち抜きます。";
-    $("#as-rules").innerHTML = AS_RULES[asetup.mode].map((t) => `<li>${UI.esc(t)}</li>`).join("");
+    // v2.0.4:1対1は 11戦 / 21戦 を選べる
+    const long = !ike && asetup.long;
+    $("#as-len-row").hidden = ike;
+    $$("#as-len .bo-btn").forEach((b) => b.classList.toggle("on", b.dataset.v === (long ? "21" : "11")));
+    $("#as-mode-note").textContent = ike ? "アイクで全20面を勝ち抜く、物語つきのモードです。" : long ? "自分のキャラを1人選んで、21連戦を勝ち抜きます(イナのあとに第2部)。" : "自分のキャラを1人選んで、11連戦を勝ち抜きます。";
+    $("#as-rules").innerHTML = (long ? AS_RULES.normal.slice(0, 1).map(() => "21連戦を勝ち抜く。敵はランダムに生まれたキャラ").concat(AS_RULES.normal.slice(1), AS_RULES.long) : AS_RULES[asetup.mode]).map((t) => `<li>${UI.esc(t)}</li>`).join("");
     asetup.sort = pickSort("#as-sort", chars, asetup.sort || "new");
     $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort, asetup.dir).map((c) => `<li data-id="${UI.esc(c.id)}" class="${c.id === asetup.pick ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${c.id === asetup.pick}">
         ${UI.charIcon(c, "small")}${arcLiText(c)}</li>`).join("")
@@ -3856,6 +3903,7 @@
     $$("#as-mode .bo-btn").forEach((b) => b.classList.toggle("on", b.dataset.v === asetup.mode));
     $("#asetup").classList.remove("ike");
     $("#asetup").classList.add("team");
+    $("#as-len-row").hidden = true; // v2.0.4:チーム戦は11戦だけ
     $("#as-pick").hidden = false;
     $("#as-mode-note").textContent = "自分のキャラを3人選んで、チーム戦(3on3)で11連戦を勝ち抜きます(アイクモードは1人だけ)。";
     $("#as-rules").innerHTML = AS_RULES.team.map((t) => `<li>${UI.esc(t)}</li>`).join("");
@@ -3926,6 +3974,14 @@
   $("#as-dir").addEventListener("click", () => { asetup.dir = asetup.dir === "desc" ? "asc" : "desc"; renderArcSetup(); });
   $("#ts-dir").addEventListener("click", () => { tsetup.dir = tsetup.dir === "desc" ? "asc" : "desc"; renderTourSetup(); });
   $("#as-mode").addEventListener("click", (e) => { const b = e.target.closest(".bo-btn"); if (b) { asetup.mode = b.dataset.v; renderArcSetup(); } });
+  // v2.0.4:1対1の戦数(11戦 / 21戦)
+  $("#as-len").addEventListener("click", (e) => {
+    const b = e.target.closest(".bo-btn");
+    if (!b) return;
+    asetup.long = b.dataset.v === "21";
+    try { global.localStorage.setItem(ARC_LEN_KEY, asetup.long ? "21" : "11"); } catch (err) { /* 覚えられなくても動く */ }
+    renderArcSetup();
+  });
   $("#as-detail").addEventListener("change", (e) => {
     if (e.target.classList.contains("as-growth")) { setGrowthView(e.target.checked); renderArcSetup(); return; } // v1.9.3
     if (!e.target.classList.contains("as-form")) return;
@@ -3952,7 +4008,7 @@
     const ike = asetup.mode === "ike";
     const c = ike ? A_.ikeChar(null) : asetup.pick && S.find(asetup.pick);
     if (!c) return;
-    arcState = A_.create(c, { mode: asetup.mode, skillMode: "carry", rng: battleRng });
+    arcState = A_.create(c, { mode: asetup.mode, skillMode: "carry", rng: battleRng, long: !ike && asetup.mode === "normal" && asetup.long }); // v2.0.4:long = 21戦版
     if (!ike) recArcStart([c.id], false); // v1.9.5:戦績(アーケードの挑戦回数)
     A_.ensureEnemy(arcState);
     saveArc();
@@ -3971,6 +4027,7 @@
     $("#arc-rule").textContent = A_.isIke(st)
       ? `アイクモード(全${A_.stagesOf(st)}面) ・ スキル:${arcSkillModeText(st.skillMode)} ・ コンティニュー${st.continues}回`
       : A_.isTeam(st) ? `チーム戦(${arcTeamSaved(st).map((c) => c.name).join("・")}) ・ コンティニュー${st.continues}回 ・ 10体目を倒すと★、EXTRAに勝つと★★`
+      : A_.isLong(st) ? `${saved.name} ・ 21戦 ・ コンティニュー${st.continues}回 ・ 10体目で★、イナで★★、16体目で★★★、FINALで★★★★` // v2.0.4
       : `${saved.name} ・ スキル:${arcSkillModeText(st.skillMode)} ・ コンティニュー${st.continues}回 ・ 10体目を倒すと★、EXTRAのイナを倒すと★★`;
     renderLadder(st);
     renderArcMe(st);
@@ -4044,10 +4101,15 @@
       const e = st.enemies[k];
       const done = k <= st.cleared, now = k === st.stage && !st.done;
       const sub = done && e ? (Array.isArray(e) ? "撃破" : UI.esc(e.name)) : arcStageLabel(st, k);
-      const boss = ike ? [A_.IKE.KNIGHT1, A_.IKE.FERAL, A_.IKE.BOSS, A_.IKE.ASHNARD].includes(k) : k >= A_.EXTRA;
-      const mark = ike ? "" : k === A_.STAR_STAGE ? '<i class="arc-mark">★</i>' : k === A_.EXTRA ? '<i class="arc-mark arc-full">★★</i>' : k === A_.PLUS.STAGE ? '<i class="arc-mark arc-plus">★★★</i>' : "";
-      const bonus = (ike && k === A_.IKE.ASHNARD) || (!ike && k === A_.PLUS.STAGE); // v1.6.2:21体目は横いっぱいの枠(v1.9.0:EXTRA PLUS も)
-      return `<li class="${done ? "done" : ""}${now ? " now" : ""}${boss ? " extra" : ""}${bonus ? " bonus" : ""}"><b>${!ike && k === A_.EXTRA ? "EX" : !ike && k === A_.PLUS.STAGE ? "EX+" : k}</b><small>${sub}</small>${mark}</li>`;
+      // v2.0.4:21戦版は 16体目(アイク)に★★★、FINAL に★★★★。ボスの枠は EX・16・FINAL
+      const long = A_.isLong(st), L = A_.LONG;
+      const boss = ike ? [A_.IKE.KNIGHT1, A_.IKE.FERAL, A_.IKE.BOSS, A_.IKE.ASHNARD].includes(k) : long ? [A_.EXTRA, L.IKE, L.BOSS].includes(k) : k >= A_.EXTRA;
+      const mark = ike ? "" : k === A_.STAR_STAGE ? '<i class="arc-mark">★</i>' : k === A_.EXTRA ? '<i class="arc-mark arc-full">★★</i>'
+        : long ? (k === L.IKE ? '<i class="arc-mark arc-plus">★★★</i>' : k === L.BOSS ? '<i class="arc-mark arc-champ">★★★★</i>' : "")
+        : k === A_.PLUS.STAGE ? '<i class="arc-mark arc-plus">★★★</i>' : "";
+      const bonus = (ike && k === A_.IKE.ASHNARD) || (!ike && !long && k === A_.PLUS.STAGE) || (long && k === L.BOSS); // v1.6.2:21体目は横いっぱいの枠(v1.9.0:EXTRA PLUS も)
+      const label = !ike && k === A_.EXTRA ? "EX" : long && k === L.BOSS ? "FINAL" : !ike && !long && k === A_.PLUS.STAGE ? "EX+" : k;
+      return `<li class="${done ? "done" : ""}${now ? " now" : ""}${boss ? " extra" : ""}${bonus ? " bonus" : ""}"><b>${label}</b><small>${sub}</small>${mark}</li>`;
     }).join("");
   }
   function renderArcMe(st) {
@@ -4110,8 +4172,10 @@
           : en.feral ? "ずっと化身している(化身ゲージ20のまま)" : "";
     // v1.8.6:ふつうのアーケード(1対1)は、次の敵のステータスを確認する画面。イナ以外の敵を1度だけ変えられる
     const scout = scoutMode(st), view = scoutView(st);
-    const reroll = scout && st.stage !== A_.EXTRA
-      ? `<button type="button" class="btn" id="btn-arc-reroll"${A_.canReroll(st) ? "" : " disabled"}>${A_.canReroll(st) ? "戦う敵を変える(1回だけ)" : st.rerolled === st.stage ? "敵を変えました" : "敵の変更は使用済み"}</button>` : "";
+    const fixedFoe = st.stage === A_.EXTRA || (A_.isLong(st) && (st.stage === A_.LONG.IKE || st.stage === A_.LONG.BOSS)) || (A_.isPlusIke(st) && st.plus && st.stage === A_.PLUS.STAGE);
+    const rerolledNow = st.rerolled === st.stage || st.rerolled2 === st.stage; // v2.0.4:第2部の1回
+    const reroll = scout && !fixedFoe
+      ? `<button type="button" class="btn" id="btn-arc-reroll"${A_.canReroll(st) ? "" : " disabled"}>${A_.canReroll(st) ? "戦う敵を変える(1回だけ)" : rerolledNow ? "敵を変えました" : "敵の変更は使用済み"}</button>` : "";
     // v1.9.0:スキルの選択も同じ画面で(相手と見比べながら選ぶ)。選んだらバトル準備へ
     const go = beforeSkill ? "" : `<button type="button" class="btn btn-main" id="btn-arc-prep">バトル準備へ</button>`;
     $("#arc-me").hidden = view; // v1.9.0:下の自分のキャラは出さない(比べるときは名前の右のボタン)
@@ -4120,9 +4184,9 @@
       ${view ? "" : `<div class="tn-vs">${arcFighter(me, mine, null)}<b class="tn-v">VS</b>${arcFighter(en, theirs, en.weapon)}</div>`}
       ${view ? arcScoutHtml(en, me) : ""}
       ${beforeSkill ? `<div class="scout-pick">${skillChoiceHtml(st)}</div>` : ""}
-      ${scout && A_.canReroll(st) ? `<p class="tn-msg">「戦う敵を変える」はアーケードの間に1回だけ使えます(イナは変えられません)。</p>` : ""}
+      ${scout && A_.canReroll(st) ? `<p class="tn-msg">${A_.isLong(st) && st.stage > A_.EXTRA ? "「戦う敵を変える」は第2部の間に1回だけ使えます(16体目・FINALは変えられません)。" : "「戦う敵を変える」はアーケードの間に1回だけ使えます(イナは変えられません)。"}</p>` : ""}
       <div class="card-actions tn-buttons">${reroll}${go}</div>
-      ${ex ? `<p class="tn-msg">イナ戦は3回まで(残り${A_.inaLeft(st)}回)</p>` : ""}${plusLimited(st) ? `<p class="tn-msg">アイク戦のコンティニューは${A_.PLUS.CONTINUES}回まで(残り${A_.plusLeft(st)}回)。勝つと★★★、ここまでノーコンティニューなら★★★★</p>` : ""}${ashLimited(st) ? `<p class="tn-msg">アシュナード戦のコンティニューは${A_.IKE.ASH_CONTINUES}回まで(残り${A_.ashLeft(st)}回)</p>` : ""}${note ? `<p class="tn-msg">${note}</p>` : ""}${arcMsg ? `<p class="tn-msg">${arcMsg}</p>` : ""}`;
+      ${ex ? `<p class="tn-msg">イナ戦は3回まで(残り${A_.inaLeft(st)}回)</p>` : ""}${bossLimited(st) ? `<p class="tn-msg">${A_.VOLGRAN.NAME}戦のコンティニューは${A_.LONG.BOSS_CONTINUES}回まで(残り${A_.bossLeft(st)}回)。勝つと★★★★、第2部のコンティニュー${A_.LONG.STAR5_CONTINUES}回以内なら★★★★★(いま${A_.part2Continues(st)}回)</p>` : ""}${plusLimited(st) ? `<p class="tn-msg">アイク戦のコンティニューは${A_.PLUS.CONTINUES}回まで(残り${A_.plusLeft(st)}回)。勝つと★★★、ここまでノーコンティニューなら★★★★</p>` : ""}${ashLimited(st) ? `<p class="tn-msg">アシュナード戦のコンティニューは${A_.IKE.ASH_CONTINUES}回まで(残り${A_.ashLeft(st)}回)</p>` : ""}${note ? `<p class="tn-msg">${note}</p>` : ""}${arcMsg ? `<p class="tn-msg">${arcMsg}</p>` : ""}`;
   }
   function renderSkillChoice(st) {
     const p = st.pending[0];
@@ -4143,7 +4207,7 @@
     }
     const head = { start: "最初のスキルを選ぶ", swap: "スキルを交換する", swap2: "スキルを交換する", add: "2つ目のスキルを追加する", add3: "3つ目のスキルを追加する" }[p.mode];
     const note = p.mode === "start" ? "どちらか1つを選んでください。このスキルを持ち越して戦います。"
-      : p.mode === "add3" ? `${p.plus ? "EXTRA PLUS の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : "アシュナードとの戦いの前に、3つ目のスキルを1つ選べます"}(いまの${chips(st.skills)}はそのまま)。`
+      : p.mode === "add3" ? `${p.plus && A_.isLong(st) ? "第2部の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : p.plus ? "EXTRA PLUS の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : "アシュナードとの戦いの前に、3つ目のスキルを1つ選べます"}(いまの${chips(st.skills)}はそのまま)。`
       : p.mode === "add" ? `${st.cleared === A_.addSkillStage(st) ? `${A_.addSkillStage(st)}体目を倒したので、` : ""}2つ目のスキルとして追加できます(いまの${chips(st.skills)}はそのまま)。`
         : p.mode === "swap2" ? `いまのスキル${chips(st.skills)}の、どちらかと交換できます。交換しなくてもかまいません。`
           : `いまのスキル${chips(st.skills)}と交換できます。交換しなくてもかまいません。`;
@@ -4212,9 +4276,9 @@
   // v1.6.1:能力値が上がるアイテム(天使の羽衣・エナジーの雫・女神の像・竜の盾)
   function renderArcBoost(st, p) {
     // v1.9.3:ラグズがイナを倒すと化身の石 → v1.9.4:9体目を倒すと(エナジーの雫も)
-    if (p.stone || p.holy) {
+    if (p.stone || p.holy || p.use) {
       $("#arc-main").innerHTML = `<p class="tn-head">${UI.esc(p.item)}を手に入れた!</p>
-        <p class="arc-note">${p.shop ? "道具屋で" : `${A_.LAGUZ_GIFT_STAGE}体目を倒した!`}${p.holy ? "聖水" : "化身の石"}を手に入れました(バトル準備の武器の下の「アイテム」で使えます)。</p>
+        <p class="arc-note">${p.shop ? "道具屋で" : `${A_.LAGUZ_GIFT_STAGE}体目を倒した!`}${p.use ? UI.esc(p.item) : p.holy ? "聖水" : "化身の石"}を手に入れました(バトル準備の武器の下の「アイテム」で使えます)。</p>
         <div class="arc-boost"><span>残り</span><b>${p.from}回</b><span>→</span><b class="up">${p.to}回</b></div>
         <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-item">次へ</button></div>`;
       return;
@@ -4282,6 +4346,16 @@
         : `<small class="muted">使い切りました</small>`;
       rows.push(`<div class="arc-item-row"><b>${UI.esc(h.name)}</b>${ctl}<p class="arc-item-desc">${UI.esc(h.desc)}</p></div>`);
     }
+    // v2.0.6:野生の血・潜伏の香・王者の咆哮石(道具屋。聖水と同じく使う試合を選ぶ)
+    for (const it of Object.values(A_.SHOP_ITEMS)) {
+      const left = (st.itemLeft || {})[it.use];
+      if (!it.use || left == null) continue;
+      const on = !!(st.itemUse || {})[it.use];
+      const ctl = left > 0
+        ? `<button type="button" class="btn btn-small${on ? " on" : ""}" data-arcitem="${it.use}">${on ? "この試合で使う ✓" : "使う"}</button><small>残り${left}回</small>`
+        : `<small class="muted">使い切りました</small>`;
+      rows.push(`<div class="arc-item-row"><b>${UI.esc(it.name)}</b>${ctl}<p class="arc-item-desc">${UI.esc(it.desc)}</p></div>`);
+    }
     if (!rows.length) return "";
     return `<h4 class="sub item-head">アイテム</h4>${rows.join("")}`;
   }
@@ -4289,45 +4363,80 @@
   let arcGive = null;
   // v2.0.0:店(ふつうのアーケードの1対1、5体目を倒したあと)。買い物と錬成
   let arcBuy = null, shopMsg = "";
+  // v2.0.5:店は占いの館と同じ「画面いっぱいの別の画面」(js/shop.js)。ここは入口だけ(すぐに店の画面へ)
   function renderArcShop(st, p) {
-    // ラグズは道具屋(4つから1つ)
-    if (p.laguz) {
-      const cards = p.options.map((id) => {
-        const it = A_.SHOP_ITEMS[id];
-        return `<button type="button" class="arc-skill arc-itempick" data-shopitem="${id}"><span class="as-top"><b class="dope-name">${UI.esc(it.name)}</b><small>${it.stone ? "2回分" : it.holy ? "3回分" : "すぐ使う"}</small></span>
-          <span class="as-desc">${UI.esc(it.desc)}</span></button>`;
-      }).join("");
-      $("#arc-main").innerHTML = `<p class="tn-head">道具屋<span>${A_.SHOP.STAGE}体目を倒した!</span></p>
-        <p class="arc-note">4つの品物から1つだけ選んで手に入れられます(お金はいりません)。</p>
-        <div class="arc-skills arc-items4">${cards}</div>`;
-      return;
-    }
-    const pc = arcPlayer(), saved = arcSaved();
-    const full = pc.weapons.length >= A_.SHOP.LIMIT, bought = p.sold.length >= A_.SHOP.BUY_LIMIT, forged = p.forged.length >= A_.SHOP.FORGE_LIMIT;
-    if (!p.options.includes(arcBuy) || bought) arcBuy = null;
-    const held = pc.weapons.slice();
-    if (!held.includes(arcGive)) arcGive = null;
-    const opt = (id) => {
-      const x = DB.weapons[id], sold = p.sold.includes(id);
-      return `<button type="button" class="arc-discard${arcBuy === id ? " on" : ""}" data-buy="${UI.esc(id)}"${bought ? " disabled" : ""}>${x ? UI.weaponCard(x) : ""}${sold ? "<small>手に入れました</small>" : ""}</button>`;
+    const kind = p.laguz ? "道具屋" : "武器屋";
+    $("#arc-main").innerHTML = `<p class="tn-head">${kind}<span>${p.part2 ? A_.LONG.SHOP : A_.SHOP.STAGE}体目を倒した!</span></p>
+      <p class="arc-note">${kind}に入ります。</p>
+      <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-shopin">${kind}に入る</button></div>`;
+    if (!arcShopShown) { arcShopShown = true; setTimeout(() => { if ($("#screen-arcade").classList.contains("active") && arcState && arcState.pending[0] === p) goto("shop"); }, 0); }
+  }
+  let arcShopShown = false;
+  // v2.0.5:店の画面(js/shop.js)に渡す中身。店の決まりは arcade.js(buyWeapon / forgeWeapon / buyShopItem / leaveShop)のまま
+  function shopApi() {
+    const head = () => (arcState && arcState.pending[0] && arcState.pending[0].type === "shop" ? arcState.pending[0] : null);
+    if (!head()) return null;
+    const wcard = (pc, id) => { const x = UI.charWeapon(pc, id) || DB.weapons[id]; return x ? UI.weaponCard(x) : ""; };
+    const wname = (id) => (DB.weapons[id] || {}).name || "";
+    const state = () => {
+      const p = head();
+      if (!p) return null;
+      const st = arcState, pc = arcPlayer(), saved = arcSaved();
+      const forged = (p.forged || []).length >= A_.SHOP.FORGE_LIMIT;
+      const forgeMax = p.part2 ? A_.LONG.FORGE_MAX_STARS : A_.SHOP.FORGE_MAX_STARS;
+      const base = { laguz: !!p.laguz, part2: !!p.part2, stage: p.part2 ? A_.LONG.SHOP : A_.SHOP.STAGE, forged, forgeMax, limit: A_.SHOP.LIMIT };
+      if (p.laguz) {
+        const lw = pc.weapons.filter((id) => A_.canForgeLaguz(st, saved, id));
+        return { ...base,
+          items: p.options.map((id) => { const it = A_.SHOP_ITEMS[id]; return { id, name: it.name, desc: it.desc, sub: it.use ? `${it.uses}回分` : it.stone ? "2回分" : it.holy ? "3回分" : "すぐ使う" }; }),
+          forgeList: lw.map((id) => {
+            const done = (p.forged || []).includes(id), redo = !!(pc.marks || {})[id];
+            return { id, name: wname(id), html: wcard(pc, id), ok: !forged, redo, why: done ? "錬成しました" : forged ? "" : redo ? "錬成しなおす(抽選をやり直す)" : "錬成する" };
+          }),
+          fxList: Object.values(C.laguzForge.fx).map((x) => x.label).join("・"),
+          options: [], held: [], bought: false, full: false };
+      }
+      const held = pc.weapons.slice();
+      return { ...base,
+        bought: p.sold.length >= A_.SHOP.BUY_LIMIT, full: held.length >= A_.SHOP.LIMIT,
+        options: p.options.map((id) => ({ id, name: wname(id), html: DB.weapons[id] ? UI.weaponCard(DB.weapons[id]) : "" })),
+        held: held.map((id) => ({ id, name: wname(id), html: wcard(pc, id) })),
+        forgeList: held.map((id) => {
+          const ok = A_.canForge(st, saved, id) && !forged;
+          const why = p.forged.includes(id) ? "錬成しました" : (pc.marks || {})[id] ? "錬成ずみ" : DB.weaponStars(DB.weapons[id]) > forgeMax ? `★${forgeMax + 1}以上は錬成できません` : !A_.canForge(st, saved, id) ? "錬成できません" : forged ? "" : "錬成できる";
+          return { id, name: wname(id), html: wcard(pc, id), ok, redo: false, why };
+        }),
+        items: [], fxList: "" };
     };
-    const card = (id) => { const x = UI.charWeapon(pc, id) || DB.weapons[id]; return `<button type="button" class="arc-discard${arcGive === id ? " on" : ""}" data-give="${UI.esc(id)}">${x ? UI.weaponCard(x) : ""}</button>`; };
-    const forgeCard = (id) => {
-      const x = UI.charWeapon(pc, id) || DB.weapons[id], ok = A_.canForge(st, saved, id) && !forged;
-      const why = p.forged.includes(id) ? "錬成しました" : (pc.marks || {})[id] ? "錬成ずみ" : DB.weaponStars(DB.weapons[id]) > A_.SHOP.FORGE_MAX_STARS ? "★3以上は錬成できません" : !A_.canForge(st, saved, id) ? "錬成できません" : forged ? "" : "錬成する";
-      return `<button type="button" class="arc-discard" data-forge="${UI.esc(id)}"${ok ? "" : " disabled"}>${x ? UI.weaponCard(x) : ""}${why ? `<small>${why}</small>` : ""}</button>`;
+    return {
+      state,
+      buy(id, give) {
+        const full = arcPlayer().weapons.length >= A_.SHOP.LIMIT;
+        const gname = give ? wname(give) : "";
+        if (!A_.buyWeapon(arcState, arcSaved(), id, full ? give : null)) return false;
+        shopMsg = full ? `${UI.esc(gname)}を手放して、${UI.esc(wname(id))}を手に入れました。` : `${UI.esc(wname(id))}を手に入れました。`;
+        saveArc();
+        return true;
+      },
+      forge(id) {
+        const m = A_.forgeWeapon(arcState, arcSaved(), id);
+        if (!m) return null;
+        const fxl = m.fx && C.laguzForge.fx[m.fx] ? C.laguzForge.fx[m.fx].label : "";
+        const parts = [m.might && `威力+${m.might}`, m.hit && `命中+${m.hit}`, m.crit && `必殺+${m.crit}`, m.weight && `重さ${m.weight}`, fxl && `特殊効果:${fxl}`].filter(Boolean).join("・");
+        const forgedMsg = `${UI.esc(wname(id))}を錬成しました(${parts})。`;
+        shopMsg = shopMsg && !/錬成/.test(shopMsg) ? `${shopMsg}${forgedMsg}` : forgedMsg;
+        saveArc();
+        return { parts, html: wcard(arcPlayer(), id) };
+      },
+      pickItem(id) {
+        if (!A_.buyShopItem(arcState, id)) return false;
+        shopMsg = ""; arcShopShown = false; saveArc();
+        return true;
+      },
+      leave() {
+        if (A_.leaveShop(arcState)) { arcMsg = shopMsg || ""; shopMsg = ""; arcBuy = null; arcGive = null; arcShopShown = false; saveArc(); }
+      },
     };
-    const canBuy = arcBuy && !bought && (!full || arcGive);
-    $("#arc-main").innerHTML = `<p class="tn-head">武器屋<span>${A_.SHOP.STAGE}体目を倒した!</span></p>
-      <p class="arc-note">4つの武器から1つだけもらえます。錬成も1本だけできます(お金はいりません)。手に入れた武器・錬成はアーケードの中だけです(キャラ一覧の武器は変わりません)。</p>
-      ${shopMsg ? `<p class="tn-msg">${shopMsg}</p>` : ""}
-      <h4 class="sub">買い物(4つから1つ)</h4>
-      <div class="arc-discards">${p.options.map(opt).join("") || '<p class="arc-note">並べる武器がありません。</p>'}</div>
-      ${full && !bought ? `<h4 class="sub">手放す武器(持てる武器は${A_.SHOP.LIMIT}つまで)</h4><div class="arc-discards">${held.map(card).join("")}</div>` : ""}
-      ${bought ? "" : `<div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-buy"${canBuy ? "" : " disabled"}>${!arcBuy ? "もらう武器を選んでください" : full && !arcGive ? "手放す武器を選んでください" : "これにする"}</button></div>`}
-      <h4 class="sub">錬成(★2以下の武器を1本だけ。威力+0〜5・命中+0〜25・必殺+0〜10・重さ-0〜5がランダムに決まる)</h4>
-      <div class="arc-discards">${held.map(forgeCard).join("")}</div>
-      <div class="card-actions tn-buttons"><button type="button" class="btn" id="btn-arc-shopout">店を出る</button></div>`;
   }
 
   function renderArcTrade(st, p) {
@@ -4363,16 +4472,24 @@
         : st.result === "clear" ? `漆黒の騎士を倒しました!アイクモード クリアです。<br><small class="muted">(コンティニュー${A_.IKE.BONUS_CONTINUES}回以内でクリアすると……?)</small>`
           : `${A_.stageName(st.stage, st)}であきらめました(${st.cleared}体を倒した)。`;
     } else {
+      const long = A_.isLong(st), VN = A_.VOLGRAN.NAME; // v2.0.4:21戦版
+      if (long && (st.result === "clear" || st.result === "bossover" || st.stars >= 3)) {
+        title = st.result === "clear" ? "21戦 制覇" : "21戦 アーケード達成";
+        text = st.result === "clear" ? `FINALの${A_.VOLGRAN.TITLE}${VN}を倒しました!21戦を勝ち抜き、${UI.esc(c.name)}の名前に${"★".repeat(st.stars)}が付きました。${st.stars >= 5 ? `(第2部のコンティニュー${A_.LONG.STAR5_CONTINUES}回以内)` : ""}`
+          : st.result === "bossover" ? `${VN}に${A_.LONG.BOSS_CONTINUES + 1}回負けました。16体目までは勝ち抜いたので、${UI.esc(c.name)}の名前の${"★".repeat(st.stars)}はそのままです。`
+            : `${A_.stageName(st.stage, st)}であきらめました。${UI.esc(c.name)}の名前の${"★".repeat(st.stars)}はそのままです。`;
+      } else {
       title = st.result === "clear" && st.stars >= 3 ? "EXTRA PLUS 制覇" : st.result === "clear" ? "完全制覇" : st.stars ? "アーケード達成" : "アーケード終了";
       text = st.result === "clear" && st.stars >= 3 ? `EXTRA PLUS のアイクを倒しました!${UI.esc(c.name)}の名前に${"★".repeat(st.stars)}が付きました。`
         : st.result === "plusover" ? `アイクに${A_.PLUS.CONTINUES + 1}回負けました。イナは倒したので、${UI.esc(c.name)}の名前の★★はそのままです。`
         : st.result === "clear" ? `EXTRAのイナを倒しました!${UI.esc(c.name)}の名前に★★が付きました。`
         : st.result === "over" ? `イナに3回負けました。10体目まで勝ち抜いたので、${UI.esc(c.name)}の名前に★が付きました。`
-          : st.stars ? `${A_.stageName(st.stage, st)}であきらめました。10体目まで勝ち抜いたので、★が付いています。`
+          : st.stars ? `${A_.stageName(st.stage, st)}であきらめました。${st.stars >= 2 ? "イナを倒したので、★★" : "10体目まで勝ち抜いたので、★"}が付いています。`
             : `${A_.stageName(st.stage, st)}であきらめました(${st.cleared}体を倒した)。`;
+      }
     }
     box.innerHTML = `<p class="tn-head">アーケード終了</p>
-      <div class="tn-champ arc-champ"><div class="arc-champ-icons">${UI.charIcon(c, "large")}</div><div><small>${title}</small><b>${UI.esc(c.name)}</b><span>${st.stars ? `<i class="arc-mark${st.stars >= 3 ? " arc-plus" : st.stars >= 2 ? " arc-full" : ""}">${"★".repeat(st.stars)}</i> ` : ""}<em class="nw">${st.cleared}体を倒した</em> ・ <em class="nw">コンティニュー${st.continues}回</em></span></div></div>
+      <div class="tn-champ arc-champ"><div class="arc-champ-icons">${UI.charIcon(c, "large")}</div><div><small>${title}</small><b>${UI.esc(c.name)}</b><span>${st.stars ? `<i class="arc-mark${st.stars >= 4 && A_.isLong(st) ? " arc-champ" : st.stars >= 3 ? " arc-plus" : st.stars >= 2 ? " arc-full" : ""}">${"★".repeat(st.stars)}</i> ` : ""}<em class="nw">${st.cleared}体を倒した</em> ・ <em class="nw">コンティニュー${st.continues}回</em></span></div></div>
       <p class="arc-note">${text}</p>${arcTickets(st)}
       <div class="card-actions"><button type="button" class="btn btn-main" id="btn-arc-new">新しいアーケード</button>${st.ysTickets ? '<button type="button" class="btn" data-goto="fortune">占い屋へ</button>' : ""}</div>`;
   }
@@ -4755,7 +4872,8 @@
       }
       return;
     }
-    // v2.0.0:店
+    if (t.id === "btn-arc-shopin") { goto("shop"); return; } // v2.0.5:店の画面へ
+    // v2.0.0:店(v2.0.5 からは店の画面 js/shop.js で選ぶ。下は前の画面のしくみ)
     const buy = t.closest("[data-buy]");
     if (buy) { if (!buy.disabled) { arcBuy = buy.dataset.buy; renderArcade(); } return; }
     if (t.id === "btn-arc-buy") {
@@ -4768,12 +4886,13 @@
       return;
     }
     const si = t.closest("[data-shopitem]");
-    if (si) { if (A_.buyShopItem(arcState, si.dataset.shopitem)) { saveArc(); renderArcade(); } return; }
+    if (si) { if (A_.buyShopItem(arcState, si.dataset.shopitem)) { shopMsg = ""; saveArc(); renderArcade(); } return; }
     const fg = t.closest("[data-forge]");
     if (fg) {
       const id = fg.dataset.forge, m = A_.forgeWeapon(arcState, arcSaved(), id);
       if (m) {
-        const parts = [m.might && `威力+${m.might}`, m.hit && `命中+${m.hit}`, m.crit && `必殺+${m.crit}`, m.weight && `重さ${m.weight}`].filter(Boolean).join("・");
+        const fxl = m.fx && C.laguzForge.fx[m.fx] ? C.laguzForge.fx[m.fx].label : ""; // v2.0.4:ラグズの武器の特殊効果
+        const parts = [m.might && `威力+${m.might}`, m.hit && `命中+${m.hit}`, m.crit && `必殺+${m.crit}`, m.weight && `重さ${m.weight}`, fxl && `特殊効果:${fxl}`].filter(Boolean).join("・");
         shopMsg = `${UI.esc((DB.weapons[id] || {}).name || "")}を錬成しました(${parts})。`;
         saveArc(); renderArcade();
       }
@@ -4908,7 +5027,7 @@
       else A_.win(st, saved, battleRng);
       if (team && st.stars) st.members.forEach((m) => S.markArcade(m.charId, st.stars));
       else if (!ike && st.stars) S.markArcade(st.charId, st.stars);
-      if (!ike) recArcWin(team ? st.members.map((m) => m.charId) : [st.charId], stage, team); // v1.9.5:戦績(アーケードの実績)
+      if (!ike) recArcWin(team ? st.members.map((m) => m.charId) : [st.charId], stage, team, A_.isLong(st)); // v1.9.5:戦績(アーケードの実績)。v2.0.4:21戦版
       const ups = st.pending.filter((p) => p.type === "levelup").length;
       const cc = st.pending.some((p) => p.type === "classchange");
       const upText = team ? (cc ? "クラスチェンジ・レベルアップします" : ups ? "3人ともレベルが上がります" : "") : cc ? `${st.className}にクラスチェンジします` : ups ? `レベルが${ups}つ上がります` : "";
@@ -4920,6 +5039,17 @@
         if (stage === I.KNIGHT1) seq = () => runTalk(knightSurviveScript());
         if (stage === I.BOSS) seq = () => runTalk(bossDefeatScript(st.bonus));
         if (stage === I.ASHNARD) seq = () => runTalk(ashnardEndScript(), { skippable: false });
+      } else if (A_.isLong(st) && stage >= A_.EXTRA) {
+        // v2.0.4:21戦版(イナ・第2部・アイク・ヴォルグラン)
+        const L = A_.LONG, VN = A_.VOLGRAN.NAME;
+        const shop = st.pending.some((p) => p.type === "shop") ? "2回目の店に寄れます。" : "";
+        text.innerHTML = stage === A_.EXTRA ? `イナを倒した!<i class="arc-mark arc-full">★★</i> ……第2部へ。闘技場の奥から、さらなる強敵が現れる!`
+          : stage === L.IKE ? `アイクを倒した!<i class="arc-mark arc-plus">★★★</i> ${upText}`
+          : stage === L.BOSS ? `${VN}を倒した!21戦 制覇 <i class="arc-mark arc-champ">${"★".repeat(st.stars)}</i>${st.stars >= 5 ? `(第2部のコンティニュー${L.STAR5_CONTINUES}回以内)` : ""}`
+            : `${A_.stageName(stage, st)}を倒した!${shop}${upText}`;
+        if (stage === A_.EXTRA) seq = () => runTalk(clearScript("STAGE CLEAR", `EXTRAのイナを撃破!${who}に ★★`).concat([{ dark: "dim" }, { banner: "第2部", sub: "闘技場の奥へ ― 残り10戦", cls: "clear plus" }]), { skippable: false });
+        if (stage === L.IKE) seq = () => runTalk(clearScript("STAGE CLEAR", `アイクを撃破!${who}に ★★★`), { skippable: false });
+        if (stage === L.BOSS) seq = () => runTalk(volgranEndScript(who, st.stars), { skippable: false });
       } else {
         text.innerHTML = stage === A_.PLUS.STAGE ? `アイクを倒した!EXTRA PLUS クリア <i class="arc-mark arc-plus">${"★".repeat(st.stars)}</i>${st.stars >= 4 ? "(ノーコンティニュー)" : ""}`
           : stage === A_.EXTRA && st.plus ? `イナを倒した!アーケード完全制覇 <i class="arc-mark arc-full">★★</i> ……EXTRA PLUS に挑戦者が現れた!`
@@ -4935,12 +5065,12 @@
     } else {
       A_.lose(st);
       if (st.done) {
-        text.textContent = st.result === "plusover" ? `アイクに${A_.PLUS.CONTINUES + 1}回負けました。アーケード終了(★★はそのまま)` : ike ? `アシュナードに${A_.IKE.ASH_CONTINUES + 1}回負けました。アイクモード終了(20体目まではクリア)` : `${team ? "EXTRAで" : "イナに"}3回負けました。アーケード終了(10体目までの★はそのまま)`;
+        text.textContent = st.result === "bossover" ? `${A_.VOLGRAN.NAME}に${A_.LONG.BOSS_CONTINUES + 1}回負けました。アーケード終了(${"★".repeat(st.stars)}はそのまま)` : st.result === "plusover" ? `アイクに${A_.PLUS.CONTINUES + 1}回負けました。アーケード終了(★★はそのまま)` : ike ? `アシュナードに${A_.IKE.ASH_CONTINUES + 1}回負けました。アイクモード終了(20体目まではクリア)` : `${team ? "EXTRAで" : "イナに"}3回負けました。アーケード終了(10体目までの★はそのまま)`;
         btnN.textContent = "結果を見る";
         // v1.6.4:アシュナード戦で負けたときは、アイクの散り際のセリフ
         seq = () => runTalk([...(ike && stage === I.ASHNARD ? ikeFallScript() : []), ...gameOverScript()], { skippable: false });
       } else {
-        text.textContent = plusLimited(st) ? `負けてしまった…(アイク戦 コンティニュー残り${A_.plusLeft(st)}回)` : inaLimited(st) ? `負けてしまった…(イナ戦 残り${A_.inaLeft(st)}回)` : ashLimited(st) ? `負けてしまった…(アシュナード戦 コンティニュー残り${A_.ashLeft(st)}回)` : "負けてしまった…コンティニューできます(同じ敵ともう一度)";
+        text.textContent = bossLimited(st) ? `負けてしまった…(${A_.VOLGRAN.NAME}戦 コンティニュー残り${A_.bossLeft(st)}回)` : plusLimited(st) ? `負けてしまった…(アイク戦 コンティニュー残り${A_.plusLeft(st)}回)` : inaLimited(st) ? `負けてしまった…(イナ戦 残り${A_.inaLeft(st)}回)` : ashLimited(st) ? `負けてしまった…(アシュナード戦 コンティニュー残り${A_.ashLeft(st)}回)` : "負けてしまった…コンティニューできます(同じ敵ともう一度)";
         btnC.hidden = false; btnG.hidden = false; btnN.hidden = true;
         if (ike && stage === I.KNIGHT1) seq = () => runTalk(knightDefeatScript());
         if (ike && stage === I.ASHNARD) seq = () => runTalk(ikeFallScript()); // v1.6.4:アイクの散り際のセリフ
@@ -5118,6 +5248,7 @@
   ];
   // v1.6.2:戦いの前の会話(11体目・20体目の漆黒の騎士、21体目のアシュナード)。ないときは null
   function arcOpening() {
+    if (arcState && A_.isLong(arcState) && arcState.stage === A_.LONG.BOSS) return volgranOpeningScript(); // v2.0.4
     if (!arcState || !A_.isIke(arcState)) return null;
     const en = arcEnemy(), I = A_.IKE;
     if (en.roundOne) return knightOpeningScript();
@@ -5142,6 +5273,26 @@
     say(IKE_, "狂王アシュナード！\nこの剣で…おまえを倒し…\n戦いを終わらせる。"),
     say(ASH, "おまえが我を…\n力持って制するというなら、\n望むところだ……\nそれこそが我の理想とする\n世界の在りかたというものだからな。"),
     say(IKE_, "…なんだと？"),
+  ];
+  // v2.0.4:21戦版 FINAL の闘技場の覇者ヴォルグラン(オリジナル)。会話は覇者だけが話す(自分のキャラにはセリフがないため)
+  const VOL = "ヴォルグラン";
+  const volgranOpeningScript = () => [
+    { banner: "FINAL", sub: "闘技場の覇者 ヴォルグラン", cls: "clear plus" },
+    say(VOL, "……二十の戦いを越えて、\nここまで登ってきたか。"),
+    say(VOL, "この闘技場で、\n俺に膝をつかせた者はいない。\n名も、記録も、すべて俺のものだ。"),
+    say(VOL, "さあ、剣を取れ。\n最後の一戦だ。"),
+  ];
+  const volgranDownScript = () => [
+    say(VOL, "……ほう。\n俺に一太刀、届かせたか。"),
+    say(VOL, "面白い。\nならば、ここからが本当の勝負だ。"),
+  ];
+  const volgranRiseScript = () => [
+    say(VOL, "この剣を抜くのは、\n何年ぶりか……\n受けてみろ。"),
+  ];
+  const volgranEndScript = (who, stars) => [
+    say(VOL, "……見事だ。\n今日からは、おまえが\nこの闘技場の覇者だ。"),
+    { dark: "dim" },
+    { banner: "21戦 制覇", sub: `闘技場の覇者を撃破!${who}に ${"★".repeat(stars)}`, cls: "clear" },
   ];
   // v1.6.2:変身前のアシュナードを倒した(戦闘画面のまま)
   const ashnardDownScript = () => [
@@ -5197,9 +5348,10 @@
   function arcPrepInfo() {
     const st = arcState, ex = inaLimited(st);
     const en = arcEnemy();
-    const extra = A_.isIke(st) ? (en.roundOne ? "(漆黒の騎士・ラウンド1だけ)" : st.stage === A_.IKE.BOSS ? "(漆黒の騎士・10ラウンドまで)" : st.stage === A_.IKE.ASHNARD ? "(狂王アシュナード)" : st.stage === A_.IKE.FERAL ? "(なりそこない)" : "") : ex ? "(赤竜イナ)" : "";
+    const extra = A_.isIke(st) ? (en.roundOne ? "(漆黒の騎士・ラウンド1だけ)" : st.stage === A_.IKE.BOSS ? "(漆黒の騎士・10ラウンドまで)" : st.stage === A_.IKE.ASHNARD ? "(狂王アシュナード)" : st.stage === A_.IKE.FERAL ? "(なりそこない)" : "") : ex ? "(赤竜イナ)"
+      : A_.isLong(st) && st.stage === A_.LONG.IKE ? "(蒼炎の勇者アイク)" : bossLimited(st) ? `(${A_.VOLGRAN.TITLE}${A_.VOLGRAN.NAME})` : ""; // v2.0.4
     $("#tour-info").innerHTML = `<p class="ti-round">${A_.isIke(st) ? "アイクモード ・ " : ""}${A_.stageName(st.stage, st)}${extra} / 全${A_.stagesOf(st)}戦</p>
-        <p class="ti-rule">1本先取 ・ スキル:${arcSkillModeText(st.skillMode)} ・ ${plusLimited(st) ? `アイク戦 コンティニュー残り${A_.plusLeft(st)}回` : ex ? `イナ戦 残り${A_.inaLeft(st)}回` : ashLimited(st) ? `コンティニュー 残り${A_.ashLeft(st)}回` : `コンティニュー${st.continues}回`}</p>
+        <p class="ti-rule">1本先取 ・ スキル:${arcSkillModeText(st.skillMode)} ・ ${bossLimited(st) ? `${A_.VOLGRAN.NAME}戦 コンティニュー残り${A_.bossLeft(st)}回` : plusLimited(st) ? `アイク戦 コンティニュー残り${A_.plusLeft(st)}回` : ex ? `イナ戦 残り${A_.inaLeft(st)}回` : ashLimited(st) ? `コンティニュー 残り${A_.ashLeft(st)}回` : `コンティニュー${st.continues}回`}</p>
         <button type="button" class="link-btn" data-goto="arcade">アーケード画面へ戻る</button>`;
   }
 

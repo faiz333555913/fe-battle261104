@@ -83,9 +83,12 @@
   }
 
   // 化身ゲージを増やす(上限20)。化身中は増えない
+  // v2.0.6:『野生の血』(アーケードのラグズの道具)。化身ゲージがたまる速さ・化身が解ける速さが2倍
+  const wildMul = (u) => (u && u.char && u.char.wildBlood ? C.laguzItems.wildBlood.rate : 1);
+  const gaugeDecay = (u) => C.laguzGauge.decay * wildMul(u);
   function gainGauge(u, amount) {
     if (!u.laguz || u.laguz.transformed) return false;
-    u.laguz.gauge = Math.min(C.laguzGauge.max, u.laguz.gauge + amount + (YSH() ? YSH().gaugeGain(u) : 0));
+    u.laguz.gauge = Math.min(C.laguzGauge.max, u.laguz.gauge + (amount + (YSH() ? YSH().gaugeGain(u) : 0)) * wildMul(u));
     return true;
   }
   function transformIfFull(u) {
@@ -376,7 +379,10 @@
     const rumble = hasSkill(att, def, "鳴動") && a.con >= d.con ? a.con : 0;
     // v1.9.0:長柄刀などは特効のとき攻撃+3(補正にも出す)
     const effBonus = effective && w.effBonus ? w.effBonus : 0;
-    const atk = atkStat + might + rumble + effBonus;
+    // v2.0.4:ラグズの武器の錬成『ラグズ系に攻撃+3』
+    const LF = C.laguzForge && C.laguzForge.fx;
+    const forgeLaguz = w.markFx === "laguz" && LF && (def.laguz || (def.char && def.char.race === "ラグズ")) ? LF.laguz.atk : 0;
+    const atk = atkStat + might + rumble + effBonus + forgeLaguz;
     const defense = w.isMagic ? d.res : d.def;
 
     // 命中
@@ -396,6 +402,7 @@
     let avoid = attackSpeed(def, att) * 2 + d.lck + bioD.avoid + eD.avoid + def.weapon.avoidBonus + fD.avoid;
     if (hasSkill(def, att, "順風耳")) avoid += 20;
     avoid += classEffect(def).avoid || 0; // v1.4.5:俊足
+    avoid += incenseAvoid(def); // v2.0.6:潜伏の香
     // v1.8.6:『恐怖』相手(恐怖をかけられた側)の回避-10。護り手・安定は下がらない
     if (fearOn(att, def) && !resistsDown(def, att)) avoid -= 10;
     if (def.sleep) avoid = 0; // 睡眠中は回避0(v1.3.4)
@@ -483,7 +490,7 @@
       attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble + (w.effBonus && DB.isEffective(w, enemy.className) ? w.effBonus : 0),
       defense: el.defense + (ew.isMagic ? sb.res || 0 : sb.def || 0) + fd.defense,
       hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) + (ce.hit || 0) - taunted - feared - lightDown,
-      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared + fd.avoid,
+      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared + fd.avoid + incenseAvoid(u),
       crit: b.crit + (w.critBonus || 0) + classCrit(u) + Math.floor((sb.skl || 0) / 2) + (Math.floor(now.skl / 2) - Math.floor(form.skl / 2)) + (rageSkills(u, enemy).includes("怒り") && !w.noCrit ? 50 : 0) + tauntCrit - shadowCrit - (w.noCrit ? 0 : feared),
     };
   }
@@ -493,7 +500,7 @@
   function transformPlan(u) {
     if (!u.laguz) return null;
     if (u.laguz.transformed) return { round: 0, when: "化身中" };
-    const max = C.laguzGauge.max, gain = C.laguzGauge.roundGain;
+    const max = C.laguzGauge.max, gain = C.laguzGauge.roundGain * wildMul(u); // v2.0.6:野生の血
     let g = Math.min(max, u.laguz.gauge + gain);
     if (g >= max) return { round: 1, when: "開幕" };
     for (let r = 1; r <= C.maxRounds; r++) {
@@ -501,6 +508,11 @@
       if (g >= max) return { round: r, when: "終了時" };
     }
     return null;
+  }
+
+  // v2.0.6:『潜伏の香』(アーケードのラグズの道具)。化身する前は回避+20(化身すると消える。アイテムなので麻痺でも消えない)
+  function incenseAvoid(u) {
+    return u && u.char && u.char.incense && u.laguz && !u.laguz.transformed ? C.laguzItems.incense.avoid : 0;
   }
 
   // 先攻の優先(シャドウエッジ・『待ち伏せ』)
@@ -600,6 +612,15 @@
     };
   }
 
+  // v2.0.6:『分身』のキャラ。能力値・武器・職業は同じ(今の職業・装備)、スキルはなし(マイスキルも)。
+  //   化身ゲージ・聖水・道具(潜伏の香など)は本体と同じ持ち物として引き継ぐ
+  function cloneChar(u) {
+    const c = { ...u.char, id: `${u.char.id || "char"}#clone`, name: `${u.name}の分身`, clone: true, className: u.className,
+      skill: null, skills: [], extraSkills: [], yourSkill: null, ys: null, phase2: null, koHp: null, koGauge: null };
+    if (u.laguz) c.gaugeStart = u.laguz.gauge;
+    return c;
+  }
+
   // v1.7.4:援軍のレベルを合わせるための、相手のレベル(ベオクの下級職で数えた値)。
   //   上級職は Lv15 以上として扱う(null)。ラグズはベオク − 10 で数えるので +10。アーケードは arcadeLv
   const UPPER = new Set(Object.values(C.elitePromotions || {}));
@@ -644,7 +665,7 @@
     const opts_ = opts; // v1.7.4:strike(引数 opts が別にある)から見るため
     const events = [];
     const units = { left, right };
-    const other = (u) => (u === left ? right : left);
+    const other = (u) => (u === left ? right : u === right ? left : u && u.side === "left" ? right : left); // v2.0.6:分身の本体(裏)は side で見る
 
     const gaugeOf = (u) => (u.laguz ? { gauge: u.laguz.gauge, transformed: u.laguz.transformed } : null);
     const push = (e) => {
@@ -661,21 +682,8 @@
       if (e.target && units[e.target].hp <= 0 && (e.type === "hit" || e.type === "self" || e.type === "status")) e.finishing = true;
       events.push(e);
       if (e.type !== "rage") checkRage();
-      if (e.type === "skill" && !e.field && C.censor.counts.includes(e.skill)) censor();
     };
-    // v2.0.3:『検閲』お互いのスキルが1つ発動するたびに、相手の最大HPの5%を削って自分が回復(相手のHPは1残る)
-    function censor() {
-      if (dead()) return;
-      for (const u of [left, right]) {
-        const foe = other(u);
-        if (u.hp <= 0 || foe.hp <= 1 || !hasSkill(u, foe, "検閲")) continue;
-        const cut = Math.min(foe.hp - 1, Math.max(1, Math.floor(foe.maxHp * C.censor.percent / 100)));
-        foe.hp -= cut;
-        const h = heal(u, cut);
-        push({ type: "skill", actor: u.side, skill: "検閲", target: foe.side, drain: cut, heal: h || 0, healFx: true, forecast: fc(),
-          text: `${u.name}の『検閲』発動!${foe.name}のHPを${cut}削り${h ? `、HPを${h}回復` : ""}` });
-      }
-    }
+    // (v2.0.3 の『検閲』は v2.0.6 で『分身』に置きかえて削除。ガトー指示)
     // 怒り・勇将(v1.3.4):HPが半分以下になったら「発動」、回復して半分を超えたら「解除」を出す
     // v1.6.4:『勇将』と『怒り』を両方持っているときは、両方の発動を出す(前は怒りだけだった)
     function checkRage() {
@@ -735,6 +743,19 @@
     const pushTransform = (u, instant = false) => {
       u.laguz.transformedRound = round;
       push({ type: "transform", actor: u.side, instant, forecast: fc(), text: `${u.name}が化身した!` });
+      // v2.0.6:『王者の咆哮石』(アーケードのラグズの道具)。化身した瞬間に相手を麻痺(そのラウンドの終わりまで)。1試合1回
+      //   アイテムなので、自分が麻痺していても働く。相手の『地の祝福』は麻痺を受けない(咆哮の麻痺と同じ)
+      const foe = other(u);
+      if (u.char && u.char.roarStone && !u.roarStoneUsed && foe.hp > 0 && !dead()) {
+        u.roarStoneUsed = true;
+        if (foe.paralysis || earthWard(foe, u)) {
+          push({ type: "item", actor: u.side, item: "王者の咆哮石", text: `${u.name}の王者の咆哮石!……${foe.name}には効かなかった` });
+        } else {
+          foe.paralysis = { round };
+          foe.rageSet = {}; foe.rageOn = false;
+          push({ type: "paralyze", actor: u.side, target: foe.side, item: "王者の咆哮石", forecast: fc(), text: `${u.name}の王者の咆哮石!${foe.name}は麻痺した!スキルが働かない` });
+        }
+      }
     };
     // v1.3.3:ゲージが20になった時点で、その場で化身する。
     // ただし流星・天空・連続・疾風の刃など、スキルによる連続攻撃の最中は、その効果が終わるまで待つ
@@ -744,8 +765,16 @@
     const comboEnd = () => { combo--; if (combo === 0) { transformNow(left); transformNow(right); } };
     // 化身前のラグズはダメージを受けるたびにゲージ+3(ポイズン・燃焼は除く)
     // v1.8.6:1ラウンドに1回だけ(追撃・流星・カウンターなどで何度も上がらない)
+    // v2.0.6:『獣の本能』(アーケードのラグズの道具)。HPが最大HPの半分以下になると、その場で化身(化身ゲージを20に)
+    const instinct = (u) => {
+      if (!u.char || !u.char.instinct || !u.laguz || u.laguz.transformed || u.laguz.fixed || u.hp <= 0 || u.hp * 2 > u.maxHp) return false;
+      u.laguz.gauge = C.laguzGauge.max;
+      if (!u.instinctShown) { u.instinctShown = true; push({ type: "gauge", actor: u.side, item: "獣の本能", text: `${u.name}の獣の本能!HPが半分以下になり、化身ゲージが${C.laguzGauge.max}に` }); }
+      return true;
+    };
     const hurtGauge = (u, dealt) => {
       if (!(dealt > 0 && u.hp > 0)) return;
+      if (instinct(u)) { if (combo === 0) transformNow(u); return; } // v2.0.6:獣の本能
       if (C.laguzGauge.damageGainPerRound && u.laguz && !u.laguz.transformed) {
         if (u.hurtRound === round) return;
         u.hurtRound = round;
@@ -815,7 +844,7 @@
       if (wardName && sklRoll(def, att, wardName)) { // v1.8.6:翼の守護は奥義(挑発の+15が付く)
         // v1.9.6:『翼の守護』は、防いだときに化身ゲージ+5(化身中も+5。20まで)
         const wg = wardName === "翼の守護" && def.laguz && !(def.laguz.transformed && def.laguz.fixed) ? C.wingGuard.gauge : 0;
-        if (wg) def.laguz.gauge = Math.min(C.laguzGauge.max, def.laguz.gauge + wg);
+        if (wg) def.laguz.gauge = Math.min(C.laguzGauge.max, def.laguz.gauge + wg * wildMul(def)); // v2.0.6:野生の血
         skillUp(def, wardName, wg ? `攻撃を無効にした(化身ゲージ+${wg})` : "攻撃を無効にした", { guardFor: att.side, gauge: wg || undefined });
         push({ type: "miss", actor: att.side, target: def.side, lead, result: `${wardName}で防いだ!`, ward: wardName, fx, n: opts.n, text: `${lead}……${def.name}は${wardName}で防いだ!` });
         if (wg && combo === 0) transformNow(def);
@@ -964,6 +993,18 @@
         const h = heal(att, dealt);
         if (h > 0) push({ type: "heal", actor: att.side, target: att.side, amount: h, fx: opts.sol ? fx || "sol" : null, forecast: fc(), text: `${att.name}はHPを${h}回復` });
       }
+      // v2.0.4:ラグズの武器の錬成の特殊効果(当てたとき)。化身ゲージ+1(化身中も。ずっと化身のときは除く)・HP5回復
+      const mfx = att.weapon.markFx, LFX = C.laguzForge && C.laguzForge.fx;
+      if (mfx === "heal" && LFX && att.hp > 0) {
+        const h = heal(att, LFX.heal.hp);
+        if (h > 0) push({ type: "heal", actor: att.side, target: att.side, amount: h, forecast: fc(), text: `${att.weapon.name}(錬成)の効果!${att.name}はHPを${h}回復` });
+      }
+      if (mfx === "gauge" && LFX && att.laguz && att.hp > 0 && !att.laguz.fixed && att.laguz.gauge < C.laguzGauge.max) {
+        const g0 = att.laguz.gauge;
+        att.laguz.gauge = Math.min(C.laguzGauge.max, att.laguz.gauge + LFX.gauge.gauge * wildMul(att)); // v2.0.6:野生の血
+        push({ type: "gauge", actor: att.side, text: `${att.weapon.name}(錬成)の効果!${att.name}の化身ゲージ+${att.laguz.gauge - g0}(${att.laguz.gauge})` });
+        if (combo === 0) transformNow(att);
+      }
       // v1.6.4:『陽光』与えたダメージの半分を回復
       if (sunlight && dealt > 0 && att.hp > 0) {
         const h = heal(att, Math.floor(dealt / 2));
@@ -1103,6 +1144,7 @@
       const p = u.phase2;
       const nu = makeUnit(p, DB.weapons[p.weapon] ? p.weapon : (u.equip || u.weapon).id, u.side);
       const before = u.name;
+      const ptext = (u.char && u.char.phaseText) || null; // v2.0.4:phaseText があればその文(ヴォルグランは「本気を出した」)
       Object.assign(u, {
         char: p, name: nu.name, className: nu.className, weapon: nu.weapon, equip: nu.equip, stats: nu.stats,
         maxHp: nu.maxHp, hp: nu.hp, elem: nu.elem, status: null, sleep: null, debuff: {}, roarStacks: 0,
@@ -1111,7 +1153,7 @@
       u.skill = p.skill !== undefined ? p.skill : u.skill;
       u.extraSkills = (p.extraSkills || u.extraSkills || []).slice();
       quietRounds = 0;
-      push({ type: "phase2", actor: u.side, forecast: fc(), text: `${before}が真の姿を現した!(HP${u.hp})` });
+      push({ type: "phase2", actor: u.side, forecast: fc(), text: `${ptext || `${before}が真の姿を現した!`}(HP${u.hp})` });
       return true;
     };
     // v1.6.3:『手加減』のHP+3(最大HPと今のHP)。v1.6.4:+5
@@ -1140,7 +1182,7 @@
       if (hasSkill(o, foe, "空の祝福")) heal(o, Math.floor(o.maxHp * C.skyBlessingPercent / 100));
       if (!o.laguz || o.laguz.fixed) return;
       if (o.laguz.transformed) {
-        o.laguz.gauge = Math.max(0, o.laguz.gauge - C.laguzGauge.decay);
+        o.laguz.gauge = Math.max(0, o.laguz.gauge - gaugeDecay(o));
         if (o.laguz.gauge === 0) o.laguz.transformed = false;
       } else {
         gainGauge(o, C.laguzGauge.roundGain);
@@ -1174,6 +1216,42 @@
         skillUp(u, "精神統一", `${h ? `HPを${h}回復、` : ""}${up}`, { heal: h, buffText: up, forecast: fc() });
       }
     };
+    // v2.0.6:『分身』が戦っている間、本体は裏でスキルが働く(援軍の控えより多く、発動も見せる)
+    //   ラウンドの始め:エリート・大器晩成(benchStart)、咆哮(相手の力・魔力・速さを下げ、麻痺させる)
+    //   ラウンドの終わり:回復・空の祝福・精神統一・マイスキルの回復(endHeal)、化身ゲージ
+    //   本体のHPは見えないので、回復の数字は分身の上に出さない(behind)
+    const behindMark = (from) => { for (let i = from; i < events.length; i++) { const e = events[i]; e.behind = true; delete e.heal; e.healFx = false; if (e.text) e.text = e.text.replace(/^(.+?)の/, "$1(本体)の"); } };
+    const behindStart = (o, foe) => {
+      const n0 = events.length;
+      if (hasSkill(o, foe, "咆哮") && foe.roarStacks < C.roar.maxStacks && sklRoll(o, foe, "咆哮")) {
+        if (resistsDown(foe, o)) {
+          if (!foe.guardShown) { foe.guardShown = true; skillUp(o, "咆哮"); skillUp(foe, hasSkill(foe, o, "護り手") ? "護り手" : "安定", "能力が下がらない"); }
+        } else {
+          foe.roarStacks++;
+          for (const k of C.roar.stats) foe.debuff[k] = (foe.debuff[k] || 0) - C.roar.amount;
+          skillUp(o, "咆哮", `${foe.name}の力・魔力・速さ-${C.roar.amount}`, { target: foe.side, forecast: fc() });
+        }
+        if (foe.hp > 0 && !foe.paralysis && !earthWard(foe, o)) {
+          foe.paralysis = { round };
+          foe.rageSet = {}; foe.rageOn = false;
+          push({ type: "paralyze", actor: o.side, target: foe.side, forecast: fc(), text: `${foe.name}は麻痺した!スキルが働かない` });
+        }
+      }
+      for (let i = n0; i < events.length; i++) if (events[i].actor === o.side && events[i].type === "skill") { events[i].behind = true; events[i].text = events[i].text.replace(/^(.+?)の『/, "$1(本体)の『"); }
+    };
+    const behindEnd = (o) => {
+      const n0 = events.length;
+      if (o.hp > 0) endHeal(o);
+      behindMark(n0);
+      if (!o.laguz || o.laguz.fixed) return;
+      if (o.laguz.transformed) {
+        o.laguz.gauge = Math.max(0, o.laguz.gauge - gaugeDecay(o));
+        if (o.laguz.gauge === 0) o.laguz.transformed = false;
+      } else {
+        gainGauge(o, C.laguzGauge.roundGain);
+        transformIfFull(o);
+      }
+    };
     // v1.7.5:状態異常(ポイズン・燃焼)のダメージ。ラウンドの終わりに受ける(前はラウンドの始め)
     const slipDamage = (u) => {
       if (u.hp <= 0 || !u.status) return;
@@ -1181,6 +1259,7 @@
       const dmg = Math.max(1, Math.floor(u.maxHp * (C.statusEffect.percent[u.status.name] || 8) / 100)) * (YSH() ? YSH().slipMul(u) : 1);
       const dealt = damageTo(u, dmg);
       push({ type: "status", target: u.side, damage: dealt, text: `${u.status.name}の効果!${u.name}に${dealt}ダメージ` });
+      if (instinct(u) && transformIfFull(u)) pushTransform(u); // v2.0.6:獣の本能
       u.status.turns--;
       if (u.status.turns <= 0) u.status = null;
     };
@@ -1192,7 +1271,7 @@
       const keep = { side: u.side, teamFear: u.teamFear };
       for (const k of Object.keys(u)) delete u[k];
       Object.assign(u, a, keep, { returnTo: owner });
-      push({ type: "swap", actor: u.side, char: u.char, weaponId: (u.equip || u.weapon).id, ally: true, forecast: fc(), text: `${owner.name}の援軍:${u.className}の${u.name}が代わりに戦う!(HP${u.hp})` });
+      push({ type: "swap", actor: u.side, char: u.char, weaponId: (u.equip || u.weapon).id, ally: true, clone: !!u.clone, forecast: fc(), text: u.clone ? `${owner.name}の分身が代わりに戦う!(HP${u.hp})` : `${owner.name}の援軍:${u.className}の${u.name}が代わりに戦う!(HP${u.hp})` });
       return true;
     };
     for (;;) {
@@ -1254,11 +1333,33 @@
           });
           push({ type: "swap", actor: u.side, char: ally, weaponId: ally.weapon, forecast: fc(), text: `${name}の援軍:${ally.className}の${ally.name}(Lv${ally.level})が代わりに戦う!` });
         }
+        // v2.0.6:『分身』開幕に自分のHPを半分にして、同じ能力値・武器の分身(スキルなし)を出す。分身が代わりに戦い、
+        //   本体は裏でスキルが働く(cloneBehind)。分身が倒れたら本体が戦う(援軍と同じ。そのラウンドは攻撃できない)
+        for (const u of [first, second]) {
+          if (dead() || u.returnTo || u.reinforced || u.cloned || u.hp < 2 || !hasSkill(u, other(u), "分身")) continue;
+          const name = u.name;
+          const half = Math.floor(u.hp * C.clone.hpRate);
+          skillUp(u, "分身", `HPを半分にして分身を出した!`);
+          u.hp -= half;
+          const owner = { ...u, reinforced: true, cloned: true };
+          const cc = cloneChar(u);
+          const cu = makeUnit(cc, (u.equip || u.weapon).id, u.side);
+          Object.assign(u, {
+            char: cc, name: cc.name, className: cu.className, weapon: cu.weapon, equip: cu.equip, stats: cu.stats,
+            maxHp: owner.maxHp, hp: half, elem: cu.elem, skill: null, extraSkills: [], ys: null, status: null, sleep: null,
+            debuff: {}, buff: {}, roarStacks: 0, rageOn: false, broken: false, cancelNext: 0, laguz: cu.laguz, phase2: null,
+            returnTo: owner, reinforced: true, cloned: true, clone: true, lateBloom: false, mercyUsed: false, mercyHp: true, rumbleShown: false, goddessShown: false,
+            elited: true, alchemyDone: true, charge: null, deathLine: false, deathLineUsed: true, roarStoneUsed: true, holy: owner.holy,
+            teamFearSelf: false,
+          });
+          push({ type: "swap", actor: u.side, char: cc, weaponId: (cu.equip || cu.weapon).id, clone: true, forecast: fc(), text: `${name}の分身が代わりに戦う!(HP${half}。本体はHP${owner.hp}で裏に下がる)` });
+        }
       }
       const hpBefore = left.hp + right.hp;
 
       // v1.4.5:『エリート』開幕に上級職へクラスチェンジ(Lv1)。v1.6.4:援軍が戦っている間は、控えのキャラが見えないところでクラスチェンジ
       for (const u of [first, second]) if (u.returnTo) benchStart(u.returnTo, other(u));
+      for (const u of [first, second]) if (u.clone && u.returnTo && !dead()) behindStart(u.returnTo, other(u)); // v2.0.6:分身の本体
       // v1.7.0:3on3の控えのキャラも、見えないところで進む(援軍の控えと同じ)
       for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.hp > 0) benchStart(o, units[side === "left" ? "right" : "left"]);
       // v1.7.3:3on3(oneRound)では、ラウンド1だけでなく、はじめて出たラウンド(受け継いだときは次に出たラウンド)にクラスチェンジ
@@ -1273,9 +1374,11 @@
       }
 
       // ラウンド1開始時:化身前のラグズはゲージ+4。20なら開幕から化身
+      for (const u of [first, second]) if (u.laguz && round > 1 && !dead() && instinct(u) && transformIfFull(u)) pushTransform(u); // v2.0.6:獣の本能(交代・持ち越しでHPが半分以下)
       if (round === 1) {
         for (const u of [first, second]) {
           if (!u.laguz) continue;
+          if (instinct(u)) { transformIfFull(u); pushTransform(u); continue; } // v2.0.6:獣の本能
           if (roundOneStart(u)) pushTransform(u);
           else push({ type: "gauge", actor: u.side, quiet: true, text: `${u.name}の化身ゲージ:${u.laguz.gauge}` });
         }
@@ -1488,7 +1591,7 @@
       // v2.0.2:3on3で、麻痺のまま控えに下がったキャラも、治るラウンドの終わりに治す(前は控えの間は治らず、次に出たラウンドも麻痺だった)
       for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.paralysis && (o.paralysis.round || 0) <= round) o.paralysis = null;
       // v1.6.4:援軍が戦っている間の、控えのキャラ(回復・化身ゲージ)
-      for (const u of [first, second]) if (!dead() && u.returnTo) benchEnd(u.returnTo, other(u));
+      for (const u of [first, second]) if (!dead() && u.returnTo) { if (u.clone) behindEnd(u.returnTo); else benchEnd(u.returnTo, other(u)); } // v2.0.6:分身の本体
       for (const side of ["left", "right"]) for (const o of bench[side] || []) if (!dead() && o.hp > 0) benchEnd(o, units[side === "left" ? "right" : "left"]);
 
       // 化身ゲージ(ラウンド終了時):化身中は-5(0で化身が解ける)、化身前は+4(20で化身)
@@ -1497,7 +1600,7 @@
         if (u.laguz.transformed && u.laguz.fixed) continue; // v1.6.1:ずっと化身
         if (u.laguz.transformed) {
           // v1.4.5:「化身したラウンドの終了時は減らない」(v1.3.3)を廃止。化身したラウンドも-5
-          u.laguz.gauge = Math.max(0, u.laguz.gauge - Math.max(0, C.laguzGauge.decay - (YSH() ? YSH().keep(u) : 0)));
+          u.laguz.gauge = Math.max(0, u.laguz.gauge - Math.max(0, gaugeDecay(u) - (YSH() ? YSH().keep(u) : 0))); // v2.0.6:野生の血は2倍
           if (u.laguz.gauge === 0) {
             u.laguz.transformed = false;
             push({ type: "revert", actor: u.side, forecast: fc(), text: `${u.name}の化身が解けた!` });
@@ -1542,7 +1645,7 @@
       for (const u of [left, right]) {
         if (u.hp <= 0 || !u.laguz || (u.laguz.transformed && u.laguz.fixed)) continue;
         if (u.laguz.transformed) {
-          u.laguz.gauge = Math.max(0, u.laguz.gauge - C.laguzGauge.decay);
+          u.laguz.gauge = Math.max(0, u.laguz.gauge - gaugeDecay(u));
           if (u.laguz.gauge === 0) u.laguz.transformed = false;
         } else {
           gainGauge(u, C.laguzGauge.roundGain);
@@ -1566,12 +1669,15 @@
       // v1.7.4:3on3では、生きている援軍は次のラウンドも残る(呼んだキャラの allyState にしまう)
       const ally = opts.oneRound && u.hp > 0 ? { ...u } : null;
       if (ally) { delete ally.returnTo; delete ally.allyState; }
+      // v2.0.6:『分身』が生き残って試合が終わったら、分身は本体に戻り、分身の残りのHPが本体に戻る(最大HPまで)
+      const back = !opts.oneRound && u.clone && u.hp > 0 ? u.hp : 0;
       for (const k of Object.keys(u)) delete u[k];
       Object.assign(u, owner);
+      if (back) u.hp = Math.min(u.maxHp, u.hp + back);
       u.allyState = ally;
     }
     return { events, winner };
   }
 
-  global.Battle = { alchemyOk, fieldOf, elementDrained, absorbOn, chikuwaNext, weaponCategoriesOf, skillRateBonus, fearOn, foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
+  global.Battle = { cloneChar, incenseAvoid, alchemyOk, fieldOf, elementDrained, absorbOn, chikuwaNext, weaponCategoriesOf, skillRateBonus, fearOn, foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
 })(window);

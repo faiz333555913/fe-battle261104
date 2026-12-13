@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=2.0.3">
+<link rel="stylesheet" href="css/style.css?v=2.0.6">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=2.0.3">
-<link rel="stylesheet" href="css/portrait.css?v=2.0.3">
+<link rel="stylesheet" href="css/portrait_auto.css?v=2.0.6">
+<link rel="stylesheet" href="css/portrait.css?v=2.0.6">
 </head>
 <body>
 
@@ -46,7 +46,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v2.0.3</p>
+          <p class="version">v2.0.6</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -448,6 +448,9 @@
         <div class="panel tsetup-rules">
           <div class="ts-row"><span class="ts-k">モード</span><div class="ts-v bo-row" id="as-mode">
             <button type="button" class="bo-btn" data-v="normal" title="自分のキャラで11連戦">1対1</button><button type="button" class="bo-btn" data-v="ike" title="アイクで全20面">アイクモード</button><button type="button" class="bo-btn" data-v="team" title="3人のチームで11連戦(v1.7.1)">チーム戦</button></div></div>
+          <!-- v2.0.4:1対1の戦数(11戦 / 21戦) -->
+          <div class="ts-row" id="as-len-row"><span class="ts-k">戦数</span><div class="ts-v bo-row" id="as-len">
+            <button type="button" class="bo-btn" data-v="11" title="いままでの11連戦(イナまで)">11戦</button><button type="button" class="bo-btn" data-v="21" title="イナのあとに第2部がある21連戦">21戦</button></div></div>
           <!-- v1.6.7:スマホでは、モードの説明は「▼」ボタンで下にスライドして開く(PCはいつも表示) -->
           <button type="button" class="as-more" id="as-more" aria-expanded="false" aria-controls="as-explain"><span>モードの説明</span><i aria-hidden="true">▼</i></button>
           <div class="as-explain" id="as-explain"><div class="as-explain-in">
@@ -555,6 +558,26 @@
           <p class="ft-text" id="ft-text" aria-live="polite"></p>
           <span class="ft-next" id="ft-next" hidden>▼</span>
           <div class="ft-choices" id="ft-choices"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- v2.0.6:アーケードの店(武器屋・道具屋・錬成)。占いの館と同じ画面いっぱいの別の画面。js/shop.js -->
+    <section id="screen-shop" class="screen">
+      <div class="ft-stage sp-stage" id="sp-stage">
+        <div class="ft-sign sp-sign" id="sp-sign"><small>― Weapon Shop ―</small>武器屋</div>
+        <button type="button" class="btn ft-exit" id="sp-exit">店を出る</button>
+        <div class="ft-curtain sp-curtain l" aria-hidden="true"></div><div class="ft-curtain sp-curtain r" aria-hidden="true"></div>
+        <div class="ft-gwin sp-gwin" id="sp-gwin">
+          <canvas id="sp-canvas" width="192" height="108" aria-label="店の中と店のお姉さん"></canvas>
+          <div class="ft-ticket sp-info" id="sp-info" hidden></div>
+        </div>
+        <div class="ft-mwin sp-mwin" id="sp-mwin">
+          <p class="ft-name">店のお姉さん</p>
+          <div class="sp-result" id="sp-result" hidden></div>
+          <p class="ft-text" id="sp-text" aria-live="polite"></p>
+          <span class="ft-next" id="sp-next" hidden>▼</span>
+          <div class="ft-choices sp-choices" id="sp-choices"></div>
         </div>
       </div>
     </section>
@@ -761,25 +784,26 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=2.0.3"></script>
-  <script src="js/config.js?v=2.0.3"></script>
-  <script src="js/rng.js?v=2.0.3"></script>
-  <script src="js/gamedb.js?v=2.0.3"></script>
-  <script src="js/generator.js?v=2.0.3"></script>
-  <script src="js/randomchar.js?v=2.0.3"></script>
-  <script src="js/battle.js?v=2.0.3"></script>
-  <script src="js/yourskill.js?v=2.0.3"></script>
-  <script src="js/tournament.js?v=2.0.3"></script>
-  <script src="js/arcade.js?v=2.0.3"></script>
-  <script src="js/teambattle.js?v=2.0.3"></script>
-  <script src="js/knockout.js?v=2.0.3"></script>
-  <script src="js/storage.js?v=2.0.3"></script>
-  <script src="js/ui.js?v=2.0.3"></script>
-  <script src="js/updates.js?v=2.0.3"></script>
+  <script src="js/gamedata.js?v=2.0.6"></script>
+  <script src="js/config.js?v=2.0.6"></script>
+  <script src="js/rng.js?v=2.0.6"></script>
+  <script src="js/gamedb.js?v=2.0.6"></script>
+  <script src="js/generator.js?v=2.0.6"></script>
+  <script src="js/randomchar.js?v=2.0.6"></script>
+  <script src="js/battle.js?v=2.0.6"></script>
+  <script src="js/yourskill.js?v=2.0.6"></script>
+  <script src="js/tournament.js?v=2.0.6"></script>
+  <script src="js/arcade.js?v=2.0.6"></script>
+  <script src="js/teambattle.js?v=2.0.6"></script>
+  <script src="js/knockout.js?v=2.0.6"></script>
+  <script src="js/storage.js?v=2.0.6"></script>
+  <script src="js/ui.js?v=2.0.6"></script>
+  <script src="js/updates.js?v=2.0.6"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=2.0.3"></script>
-  <script src="js/battleanim.js?v=2.0.3"></script>
-  <script src="js/fortune.js?v=2.0.3"></script>
-  <script src="js/main.js?v=2.0.3"></script>
+  <script src="js/battleanim_sprites.js?v=2.0.6"></script>
+  <script src="js/battleanim.js?v=2.0.6"></script>
+  <script src="js/fortune.js?v=2.0.6"></script>
+  <script src="js/shop.js?v=2.0.6"></script>
+  <script src="js/main.js?v=2.0.6"></script>
 </body>
 </html>

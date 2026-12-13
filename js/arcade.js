@@ -35,6 +35,12 @@
 //   ・倒した敵の武器が自分でも使えるなら、持っている武器と交換して手に入れられる(1対1だけ)
 //   ・流れを「敵のステータス確認 → スキル選択 → バトル準備 → バトル」に。確認のとき、イナ以外の敵を1度だけ変えられる(1対1だけ)
 //   ・レベルアップでは、最低でも2つの能力値が上がる(3on3も)
+// v2.0.4:1対1の21戦版(ガトー指示「既存の11戦は残しつつ21戦のものも作ってみて」。state.long)
+//   ・1〜11体目(イナ)までは11戦版とまったく同じ。イナを倒すと、EXTRA PLUS と同じく Lv+4・3つ目のスキル・★5の武器と交換 → 第2部へ
+//   ・12〜20体目:上級職の敵(Lv8から2つずつ、Lv20まで)・ラグズも出る(上級職の Lv+3)・敵のスキルは2つ。敵の変更は第2部でも1度だけ
+//   ・15体目を倒すと2回目の店(武器屋は★3〜5・錬成は★3以下)。16体目はアイク(ロード Lv15・守備24)。倒すと★★★
+//   ・21体目(FINAL)は闘技場の覇者ヴォルグラン(オリジナル)。倒すと本気の姿になって戦いが続く。倒すと★★★★、第2部のコンティニュー3回以内なら★★★★★
+//   ・ヴォルグラン戦のコンティニューは5回まで。ラグズの味方はイナを倒すと Lv+4・化身の石+3回、第2部は1勝ごとに Lv+2(Lv20まで)
 // 状態(state)はそのまま JSON にしてブラウザに保存できる形にしてある。
 (function (global) {
   "use strict";
@@ -84,6 +90,48 @@
     STAR5: 5,          // ★5の武器と交換できる
   };
   const isPlusMode = (state) => !!state && !isIke(state) && !isTeam(state);
+  // ---- v2.0.4:1対1の21戦版 ----
+  const LONG = {
+    STAGES: 21,
+    IKE: 16,          // 16体目はアイク(中ボス)
+    BOSS: 21,         // 21体目(FINAL)は闘技場の覇者ヴォルグラン
+    SHOP: 15,         // 15体目を倒すと2回目の店
+    SHOP_MIN_STARS: 3, SHOP_MAX_STARS: 5, FORGE_MAX_STARS: 3,
+    LV_FROM: 12,      // 12体目の敵の Lv(上級職)。そこから2つずつ上がり、Lv20まで(自動プレイで Lv8 からでは9割以上勝てたため)
+    LAGUZ_PLUS: 3,    // 第2部のラグズの敵の Lv = 上級職の敵の Lv + 3(アイクモードと同じ)
+    ELITE_FROM: 17,   // 17体目からの敵は★3以上の武器・スキル3つ(Lv20で打ち止めになり、楽に勝てたため)
+    IKE_LV: 12, IKE_DEF: 22,
+    BOSS_CONTINUES: 5, // ヴォルグラン戦のコンティニューは5回まで(6回目に負けると終わり)
+    STAR5_CONTINUES: 3, // 第2部(12〜21体目)のコンティニュー3回以内でヴォルグランを倒すと★★★★★
+  };
+  const isLong = (state) => !!state && !!state.long && !isIke(state) && !isTeam(state);
+  // 11戦版の EXTRA PLUS(12体目のアイク)か
+  const isPlusIke = (state) => isPlusMode(state) && !isLong(state);
+  // 第2部のコンティニューの回数
+  const part2Continues = (state) => Math.max(0, (state.continues || 0) - (state.contAtPart2 || 0));
+  // v2.0.4:闘技場の覇者ヴォルグラン(オリジナルのボス。ソードマスター Lv20・属性 雷)。倒すと本気の姿(phase2)になる
+  const VOLGRAN = {
+    NAME: "ヴォルグラン", TITLE: "闘技場の覇者", CLASS: "ソードマスター(男)", ELEMENT: "雷", COLOR: "#e0b830", CON: 11,
+    STATS: { hp: 44, str: 25, mag: 10, skl: 29, spd: 27, lck: 18, def: 19, res: 17 },
+    STATS2: { hp: 50, str: 28, mag: 12, skl: 32, spd: 29, lck: 22, def: 21, res: 19 },
+    WEAPON: "sword:ぎんの大剣", WEAPON2: "sword:ヴァーグ・カティ",
+    SKILLS: ["流星", "回復"], SKILLS2: ["流星", "怒り"],
+  };
+  function volgran(stage, form = 1) {
+    const st = form === 2 ? VOLGRAN.STATS2 : VOLGRAN.STATS;
+    const maxStats = Object.fromEntries(DB.STAT_KEYS.map((k) => [k, Math.max(VOLGRAN.STATS[k], VOLGRAN.STATS2[k], 40)]));
+    const weapon = form === 2 ? VOLGRAN.WEAPON2 : VOLGRAN.WEAPON;
+    const skills = form === 2 ? VOLGRAN.SKILLS2 : VOLGRAN.SKILLS;
+    const e = {
+      id: `arcade-enemy-${stage}`, enemy: true, boss: true, volgran: form, name: VOLGRAN.NAME, gender: "男", race: "ベオク",
+      level: MAX_LV, arcadeLv: MAX_LV, colorHex: VOLGRAN.COLOR, className: VOLGRAN.CLASS, baseClass: "剣士(男)", moveType: "歩行",
+      element: VOLGRAN.ELEMENT, kanjiType: "", growth: null, weapons: [weapon], marks: {}, stats: { ...st, con: VOLGRAN.CON }, maxStats,
+      weapon, skill: skills[0], extraSkills: skills.slice(1), noElite: true,
+      phaseText: form === 2 ? null : `${VOLGRAN.NAME}が本気を出した!`,
+    };
+    if (form === 1) e.phase2 = volgran(stage, 2);
+    return e;
+  }
 
   // ---- v1.6.1:アイクモード ----
   const IKE = {
@@ -130,7 +178,7 @@
   const WEAPON_LIMIT = 4;
   // v2.0.0(ガトー指示):ふつうのアーケードの1対1で、5体目を倒すと店。お金はなし
   //   ベオク:武器屋。使える武器種の★4以下からランダムに4つ並び、1つだけもらえる。錬成(★2以下だけ)も1本だけ(キャラ作成の錬成と同じ範囲のランダム)
-  //   ラグズ:道具屋。聖水・女神の像・化身の石(2回分)・天使の羽衣から1つ
+  //   ラグズ:道具屋。聖水・女神の像・化身の石(2回分)・天使の羽衣・野生の血・潜伏の香・獣の本能・王者の咆哮石(v2.0.6)から1つ
   const SHOP = {
     STAGE: 5, SIZE: 4, MAX_STARS: 4, FORGE_MAX_STARS: 2, BUY_LIMIT: 1, FORGE_LIMIT: 1,
     LIMIT: 4, // 持てる武器は4つまで(5つ目をもらうときは1つ手放す)
@@ -140,7 +188,14 @@
     statue: { name: "女神の像", desc: "幸運+2(手に入れたときに使う)", stat: "lck", n: 2 },
     stone2: { name: "化身の石(2回分)", desc: "使うと、その試合は化身ゲージ20(化身した状態)から始まる。2回分", stone: 2 },
     robe: { name: "天使の羽衣", desc: "最大HP+7(手に入れたときに使う)", stat: "hp", n: 7 },
+    // v2.0.6:ラグズの道具を3つ追加(ガトー指示)。聖水と同じく、バトル準備の「アイテム」で使う試合を選ぶ(使える回数は仮)
+    wild: { name: "野生の血", desc: "使うと、その試合は化身ゲージがたまる速さが2倍。化身が解けるのも2倍速い。3回分", use: "wild", uses: 3 },
+    incense: { name: "潜伏の香", desc: "使うと、その試合は化身する前の回避+20(化身すると消える)。3回分", use: "incense", uses: 3 },
+    instinct: { name: "獣の本能", desc: "使うと、その試合はHPが半分以下になったとき、すぐに化身する。3回分", use: "instinct", uses: 3 },
+    roarstone: { name: "王者の咆哮石", desc: "使うと、その試合で化身した瞬間に相手を麻痺させる(そのラウンドの終わりまで相手のスキルが働かない。1試合1回)。2回分", use: "roarstone", uses: 2 },
   };
+  // v2.0.6:使う試合を選ぶ道具(state.itemLeft[use] = 残りの回数、state.itemUse[use] = この試合で使う)と、キャラに付ける印
+  const USE_ITEMS = { wild: "wildBlood", incense: "incense", instinct: "instinct", roarstone: "roarStone" };
   const SHOP_ITEM_IDS = Object.keys(SHOP_ITEMS);
   // 7〜9体目の上級職の敵は守備(素の値)が15まで
   const IKE_DEF_CAP = { from: 7, to: 9, def: 15 };
@@ -188,7 +243,7 @@
   const isTraining = (id) => !!DB.weapons[id] && DB.weapons[id].name.includes("訓練用");
   const isIke = (state) => !!state && state.mode === "ike";
   // v1.6.2:アイクモードは、21体目に進めるようになったら全21面
-  const stagesOf = (state) => (isIke(state) ? (state.bonus ? IKE.ASHNARD : IKE.STAGES) : state && state.plus ? PLUS.STAGE : STAGES);
+  const stagesOf = (state) => (isIke(state) ? (state.bonus ? IKE.ASHNARD : IKE.STAGES) : isLong(state) ? LONG.STAGES : state && state.plus ? PLUS.STAGE : STAGES);
   // 最後の敵(ふつうはEXTRAのイナ、アイクモードは漆黒の騎士)
   const isFinal = (state, stage) => stage === stagesOf(state);
 
@@ -209,6 +264,8 @@
   function enemyLevel(stage, laguz, mode) {
     // v1.6.1:アイクモードの12〜17体目は、10体目(上級職Lv6)から3つずつ(Lv20まで)
     if (mode === "ike" && stage > IKE.KNIGHT1) return Math.min(MAX_LV, (STAR_STAGE - PROMOTED_FROM + 1) * 2 + IKE.LV_STEP * (stage - IKE.KNIGHT1));
+    // v2.0.4:21戦版の第2部(12体目から)。上級職 Lv8 から2つずつ(Lv20まで)
+    if (mode === "long" && stage > EXTRA) return Math.min(MAX_LV, LONG.LV_FROM + 2 * (stage - EXTRA - 1));
     if (stage === EXTRA) return 10;
     if (stage >= PROMOTED_FROM) return (stage - PROMOTED_FROM + 1) * 2;
     return laguz ? Math.max(1, stage * 2 - LAGUZ_LV_GAP) : stage * 2;
@@ -421,16 +478,19 @@
       if (stage === IKE.FERAL) return feral(stage);
       if (stage === IKE.ASHNARD) return ashnard(stage);
     } else if (stage === EXTRA) return ina();
+    else if (mode === "long" && stage === LONG.BOSS) return volgran(stage); // v2.0.4
     const rng = global.Rng.createSeededRng(`${seed}|enemy${stage}`);
     const rand = () => rng.next();
     const promoted = stage >= PROMOTED_FROM;
     const ike = mode === "ike";
     const strong = ike && stage >= IKE.STRONG_FROM; // v1.6.2:12体目から(★★以上の武器・ラグズも出る)
+    const part2 = mode === "long" && stage > EXTRA; // v2.0.4:21戦版の第2部(ラグズも出る・スキル2つ)
     // v1.6.2:アイクモードで使える武器(訓練用は装備しない。12体目からは★★以上)
     // v1.8.6:ふつうのアーケードの6体目からも★2以上(ラグズは除く)
     const strongW = strong || (!ike && stage >= STRONG_WEAPON_FROM);
+    const minStars = mode === "long" && stage >= LONG.ELITE_FROM ? 3 : strongW ? 2 : 0; // v2.0.4:21戦版の17体目からは★3以上
     const usableWeapons = (c) => c.weapons.filter((id) => DB.weapons[id] && !(ike && isTraining(id))
-      && !(strongW && !isLaguz(c) && DB.weaponStars(DB.weapons[id]) < 2));
+      && !(minStars && !isLaguz(c) && DB.weaponStars(DB.weapons[id]) < minStars));
     // v1.6.2:アイクモードに出さない敵(レンジャー・ロード・ワルキューレ、使える武器がない)
     const ikeOk = (c) => {
       const to = promoted && DB.promotionOf(c.className) ? DB.promotionOf(c.className).name : c.className;
@@ -451,7 +511,7 @@
     for (let i = 0; i < 200 && !g; i++) {
       // 5体目まで・8体目からはベオクだけ(ラグズは Lv1 でもベオクの Lv10 くらいの強さがあるため)
       // v1.6.2:アイクモードの12体目からはラグズも出る
-      const beorcOnly = (promoted && !strong) || stage < LAGUZ_FROM;
+      const beorcOnly = (promoted && !strong && !part2) || stage < LAGUZ_FROM;
       const n = global.Generator.normalizeInputs(global.RandomChar.randomInputs(rand, beorcOnly ? { race: "ベオク" } : {}));
       // v1.8.6:アーケードのランダムの敵は、ちくわソードもまれに持つ(arcadeEnemy)
       if (n.ok) g = global.Generator.generateCharacter(n.value, null, { arcadeEnemy: true });
@@ -461,7 +521,8 @@
     const laguz = isLaguz(g);
     // v1.6.2:12体目からのラグズは、上級職の敵のレベル + 3(Lv20まで)。
     //   同じレベルだと勝率がほぼ100%、+10だと2割ほどだったので、上級職の敵と同じくらい(7〜9割)になるように決めた
-    const level = strong && laguz ? Math.min(MAX_LV, enemyLevel(stage, false, mode) + IKE.LAGUZ_PLUS) : enemyLevel(stage, laguz, mode);
+    const level = strong && laguz ? Math.min(MAX_LV, enemyLevel(stage, false, mode) + IKE.LAGUZ_PLUS)
+      : part2 && laguz ? Math.min(MAX_LV, enemyLevel(stage, false, mode) + LONG.LAGUZ_PLUS) : enemyLevel(stage, laguz, mode);
     const cls = DB.classByName[g.className];
     let className = g.className, max = cls.max, stats;
     if (promoted && !laguz && DB.promotionOf(g.className)) {
@@ -515,10 +576,16 @@
     e.skill = stage >= SKILL_FROM ? global.Battle.drawSkill(unit, rng, noSkills) : null;
     e.extraSkills = [];
     // v1.6.3:アイクモードの18体目はスキル2つ(ランダム・同じものは選ばない)
-    if (ike && stage === IKE.INA && e.skill) {
+    if (((ike && stage === IKE.INA) || part2) && e.skill) { // v2.0.4:21戦版の第2部もスキル2つ
       let s2 = null;
       for (let i = 0; i < 40 && (!s2 || s2 === e.skill); i++) s2 = global.Battle.drawSkill(unit, rng, noSkills);
       if (s2 && s2 !== e.skill) e.extraSkills = [s2];
+      // v2.0.4:21戦版の17体目からはスキル3つ
+      if (part2 && stage >= LONG.ELITE_FROM && e.extraSkills.length) {
+        let s3 = null;
+        for (let i = 0; i < 40 && (!s3 || s3 === e.skill || s3 === e.extraSkills[0]); i++) s3 = global.Battle.drawSkill(unit, rng, noSkills);
+        if (s3 && s3 !== e.skill && s3 !== e.extraSkills[0]) e.extraSkills.push(s3);
+      }
     }
     // v2.0.3:アーケードの敵はマイスキル(旧マイスキル)を持たない(ガトー指示。v2.0.1〜v2.0.2は5体目から持っていた)
     return e;
@@ -558,6 +625,7 @@
       result: null,         // "clear"(イナを倒した)/"over"(イナに3回負けた)/"giveup"
       pending: [],          // これから見せるレベルアップ・スキルの選択
     };
+    if (mode === "normal" && opts.long && !opts.team) state.long = true; // v2.0.4:1対1の21戦版
     // v1.9.3:ラグズ(ふつうのアーケード1対1)は、開幕にアイテムを1つ選ぶ(前は3体目を倒したとき)
     if (mode === "normal" && isLaguz(char) && !opts.team) state.pending.push({ type: "itempick", options: ITEM_IDS.slice() });
     if (state.skillMode === "carry") {
@@ -568,32 +636,37 @@
 
   // v1.9.0:EXTRA PLUS のアイク。レンジャーLv1(アイクモードと同じ能力値・成長率)から Lv20 まで育ってロードにクラスチェンジ → ロード Lv5。
   //   守備は20で固定。武器はリガルソード(ここまでノーコンティニューならラグネル)。スキルは天空・挑発(瞬殺は効かない)
-  function plusIke(state) {
+  // v2.0.4:21戦版の16体目にも出す(stage・lv・def を変える)
+  function plusIke(state, stage = PLUS.STAGE, ikeLv = PLUS.IKE_LV, ikeDef = PLUS.IKE_DEF) {
     const rng = global.Rng.createSeededRng(`${state.seed}|plus`);
     const ranger = DB.classByName["レンジャー"], p = DB.promotionOf("レンジャー");
     const stats = { ...IKE_LV1 };
     for (let lv = 1; lv < MAX_LV; lv++) rollLevel(stats, IKE_GROWTH, ranger ? ranger.max : null, rng);
     if (p) promoteStats(stats, p);
-    for (let lv = 1; lv < PLUS.IKE_LV; lv++) rollLevel(stats, IKE_GROWTH, p ? p.max : null, rng);
-    stats.def = PLUS.IKE_DEF;
+    for (let lv = 1; lv < ikeLv; lv++) rollLevel(stats, IKE_GROWTH, p ? p.max : null, rng);
+    stats.def = ikeDef;
     const weapon = state.continues === 0 ? RAGNELL : REGAL;
     return {
-      id: `arcade-enemy-${PLUS.STAGE}`, enemy: true, boss: true, plusIke: true, ike: true, noInstantKill: true,
-      name: "アイク", gender: "男", race: "ベオク", level: PLUS.IKE_LV, arcadeLv: PLUS.IKE_LV, colorHex: "#3d6fd8",
+      id: `arcade-enemy-${stage}`, enemy: true, boss: true, plusIke: true, ike: true, noInstantKill: true,
+      name: "アイク", gender: "男", race: "ベオク", level: ikeLv, arcadeLv: ikeLv, colorHex: "#3d6fd8",
       className: p ? p.name : "ロード", baseClass: "レンジャー", moveType: "歩行", element: "地", kanjiType: "",
       growth: { ...IKE_GROWTH }, weapons: [weapon], marks: {}, stats: { ...stats, con: IKE_CON }, maxStats: p ? p.max : null,
       weapon, skill: PLUS.SKILLS[0], extraSkills: PLUS.SKILLS.slice(1),
     };
   }
   function ensureEnemy(state) {
-    if (!state.enemies[state.stage] && isPlusMode(state) && state.plus && state.stage === PLUS.STAGE) state.enemies[state.stage] = plusIke(state);
-    if (!state.enemies[state.stage]) state.enemies[state.stage] = isTeam(state) ? makeTeamEnemies(state.stage, state.seed) : makeEnemy(state.stage, state.seed, state.mode);
+    if (!state.enemies[state.stage] && isPlusIke(state) && state.plus && state.stage === PLUS.STAGE) state.enemies[state.stage] = plusIke(state);
+    // v2.0.4:21戦版の16体目はアイク
+    if (!state.enemies[state.stage] && isLong(state) && state.stage === LONG.IKE) state.enemies[state.stage] = plusIke(state, LONG.IKE, LONG.IKE_LV, LONG.IKE_DEF);
+    if (!state.enemies[state.stage]) state.enemies[state.stage] = isTeam(state) ? makeTeamEnemies(state.stage, state.seed) : makeEnemy(state.stage, state.seed, enemyMode(state));
     // v1.9.6(下方):イナ戦までは敵の『エリート』もクラスチェンジしない
     const e = state.enemies[state.stage];
     if (eliteLocked(state)) for (const x of [].concat(e)) if (x) x.noElite = true;
     return e;
   }
 
+  // v2.0.4:敵を作るときのモード(21戦版の第2部は "long"。1〜11体目は11戦版と同じ敵)
+  const enemyMode = (state) => (isLong(state) && state.stage > EXTRA ? "long" : state.mode);
   // バトルで使う味方のキャラ(保存されたキャラに、今のレベル・職業・能力値を入れたもの)
   function playerChar(state, saved, root = state) {
     const con = saved.stats.con;
@@ -619,6 +692,8 @@
       c.stats = { ...state.stats, con };
     }
     if (state.useHoly && (state.holyLeft || 0) > 0) c.holyWater = true; // v2.0.0:聖水を使う試合
+    // v2.0.6:野生の血・潜伏の香・王者の咆哮石を使う試合(ラグズだけ)
+    if (isLaguz(saved)) for (const [use, flag] of Object.entries(USE_ITEMS)) if ((state.itemUse || {})[use] && ((state.itemLeft || {})[use] || 0) > 0) c[flag] = true;
     return c;
   }
   // v1.9.0:アイテムを選ぶ(id は ITEMS のキー)。女神の像はその場で使う(幸運+2)
@@ -641,6 +716,22 @@
   function consumeHoly(state) {
     if (!state.useHoly || !(state.holyLeft > 0)) return false;
     state.holyLeft--; state.useHoly = false;
+    return true;
+  }
+  // v2.0.6:野生の血・潜伏の香・王者の咆哮石を使って試合を始めたら、残りの回数を減らす。使ったものの名前を返す
+  function consumeUseItems(state) {
+    const used = [];
+    for (const use of Object.keys(USE_ITEMS)) {
+      if (!(state.itemUse || {})[use] || !((state.itemLeft || {})[use] > 0)) continue;
+      state.itemLeft[use]--; state.itemUse[use] = false;
+      used.push(use);
+    }
+    return used;
+  }
+  function toggleUseItem(state, use) {
+    if (!USE_ITEMS[use] || !((state.itemLeft || {})[use] > 0)) return false;
+    state.itemUse = state.itemUse || {};
+    state.itemUse[use] = !state.itemUse[use];
     return true;
   }
   // v1.9.0:化身の石を使って試合を始めたら、残りの回数を減らす
@@ -696,13 +787,23 @@
     state.cleared = stage;
     if (!ike && stage >= STAR_STAGE) state.stars = Math.max(state.stars, stage === EXTRA ? 2 : 1);
     // v1.9.0:EXTRA PLUS。アイクを倒すと★★★、ノーコンティニューなら★★★★
-    if (isPlusMode(state) && stage === PLUS.STAGE) state.stars = Math.max(state.stars, state.continues === 0 ? 4 : 3);
+    if (isPlusIke(state) && stage === PLUS.STAGE) state.stars = Math.max(state.stars, state.continues === 0 ? 4 : 3);
+    // v2.0.4:21戦版。16体目のアイクで★★★、ヴォルグランで★★★★(第2部のコンティニュー3回以内なら★★★★★)
+    if (isLong(state) && stage === LONG.IKE) state.stars = Math.max(state.stars, 3);
+    if (isLong(state) && stage === LONG.BOSS) state.stars = Math.max(state.stars, part2Continues(state) <= LONG.STAR5_CONTINUES ? 5 : 4);
     // v1.9.0:イナを倒すと EXTRA PLUS へ(レベル+4・3つ目のスキル・★5の武器と交換)
     if (isPlusMode(state) && stage === EXTRA && !state.plus) {
       state.plus = true;
+      state.contAtPart2 = state.continues; // v2.0.4:第2部のコンティニューを数えるため
       // v1.9.3:ラグズは Lv+2(v1.9.4:化身の石は9体目を倒したときに変更)
       const lagz = isLaguz(saved);
-      levelUps(state, saved, Math.max(0, Math.min(lagz ? LAGUZ_INA_LV : PLUS.LV_UP, MAX_LV - state.level)), rng, true);
+      // v2.0.4:21戦版はラグズも Lv+4 と化身の石(+3回)。第2部の敵に、ラグズの Lv(Lv10 = ベオクの Lv20)が追いつかなかったため
+      levelUps(state, saved, Math.max(0, Math.min(lagz && !isLong(state) ? LAGUZ_INA_LV : PLUS.LV_UP, MAX_LV - state.level)), rng, true);
+      if (isLong(state) && lagz) {
+        const s0 = state.stoneLeft || 0;
+        state.stoneLeft = s0 + ITEMS.stone.uses; state.useStone = false;
+        state.pending.push({ type: "boost", item: ITEMS.stone.name, stone: true, from: s0, to: state.stoneLeft });
+      }
       const have = state.skills.slice();
       const third = skillPoolFor(saved, state.className).map((s) => s.name).filter((n) => !have.includes(n) && !PLUS.NO_THIRD.includes(n));
       if (state.skillMode === "carry" && third.length) state.pending.push({ type: "skill", mode: "add3", plus: true, options: third.map((name) => ({ name, from: "third" })) });
@@ -779,8 +880,10 @@
     } else {
       // レベルアップの回数:ベオクは2回(Lv21 になるところはクラスチェンジ)、ラグズはベオクのレベル − 10 に追いつく分
       // v1.9.3:ラグズは1勝ごとに1回(Lv10まで)
-      const ups = isLaguz(saved) ? laguzUps(state.level) : 2;
+      // v2.0.4:21戦版の第2部は、ラグズは1勝ごとに Lv+2(Lv20まで)。ベオクは上級職 Lv20 で打ち止め
+      const ups = isLaguz(saved) ? (isLong(state) && state.plus ? Math.min(2, MAX_LV - state.level) : laguzUps(state.level)) : 2;
       for (let i = 0; i < ups; i++) {
+        if (isLong(state) && state.level >= MAX_LV && (state.promoted || isLaguz(saved) || !DB.promotionOf(state.baseClass))) break;
         if (!isLaguz(saved) && !state.promoted && state.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(state.baseClass)) classChange(state);
         else levelUps(state, saved, 1, rng, true);
       }
@@ -799,16 +902,19 @@
       const tw = enemy && !Array.isArray(enemy) ? tradeWeaponOf(state, saved, enemy) : null;
       if (tw) state.pending.push({ type: "trade", weapon: tw, mark: (enemy.marks && enemy.marks[tw]) || null, from: enemy.name });
       // v2.0.0:店(1対1だけ。ベオクは武器屋・ラグズは道具屋)
-      if (!isTeam(state) && !state.plus && stage === SHOP.STAGE) {
-        state.pending.push(isLaguz(saved) ? { type: "shop", laguz: true, options: SHOP_ITEM_IDS.slice(), sold: [] }
-          : { type: "shop", options: shopOptions(state, saved), sold: [], forged: [] });
+      // v2.0.4:21戦版は15体目を倒したときにも(武器屋は★3〜5・錬成は★3以下)
+      const shop2 = isLong(state) && stage === LONG.SHOP;
+      if (!isTeam(state) && ((!state.plus && stage === SHOP.STAGE) || shop2)) {
+        state.pending.push(isLaguz(saved) ? { type: "shop", laguz: true, options: SHOP_ITEM_IDS.slice(), sold: [], forged: [], part2: shop2 }
+          : { type: "shop", options: shopOptions(state, saved, shop2), sold: [], forged: [], part2: shop2 });
       }
     }
     if (state.skillMode === "carry") {
       const have = state.skills.slice();
       const opts = [];
       // v1.6.4:アイクモードの11体目(漆黒の騎士)を倒したときは、ランダムの2つだけ(倒した敵のスキルは出ない)
-      const noEnemy = isIke(state) && stage === IKE.KNIGHT1;
+      // v2.0.4:21戦版の16体目のアイクのスキル(天空・挑発)も出ない
+      const noEnemy = (isIke(state) && stage === IKE.KNIGHT1) || !!(enemy && enemy.plusIke);
       if (!noEnemy && enemy && enemy.skill && !have.includes(enemy.skill) && usable(saved, state.className, enemy.skill)) opts.push({ name: enemy.skill, from: "enemy" });
       const rnd = drawSkills(skillPoolFor(saved, state.className), 2, have.concat(opts.map((o) => o.name)), rng);
       for (const name of rnd) opts.push({ name, from: "random" });
@@ -845,7 +951,14 @@
       if (state.ashLosses > IKE.ASH_CONTINUES) { state.done = true; state.result = "over"; return state; }
     }
     // v1.9.0:EXTRA PLUS(アイク)のコンティニューは5回まで(6回目に負けたら終わり。★★はそのまま)
-    if (isPlusMode(state) && state.plus && state.stage === PLUS.STAGE) {
+    // v2.0.4:21戦版のヴォルグラン戦のコンティニューは5回まで(6回目に負けたら終わり。それまでの★はそのまま)
+    if (isLong(state) && state.stage === LONG.BOSS) {
+      state.bossLosses = (state.bossLosses || 0) + 1;
+      if (state.bossLosses > LONG.BOSS_CONTINUES) { state.done = true; state.result = "bossover"; return state; }
+      state.continues++;
+      return state;
+    }
+    if (isPlusIke(state) && state.plus && state.stage === PLUS.STAGE) {
       state.plusLosses = (state.plusLosses || 0) + 1;
       if (state.plusLosses > PLUS.CONTINUES) { state.done = true; state.result = "plusover"; return state; }
       state.continues++;
@@ -860,6 +973,7 @@
   }
   const inaLeft = (state) => INA_TRIES - state.inaTries;
   const plusLeft = (state) => PLUS.CONTINUES - (state.plusLosses || 0); // v1.9.0
+  const bossLeft = (state) => LONG.BOSS_CONTINUES - (state.bossLosses || 0); // v2.0.4
   // v1.6.3:アシュナード戦の、残りのコンティニュー
   const ashLeft = (state) => IKE.ASH_CONTINUES - (state.ashLosses || 0);
 
@@ -1077,10 +1191,12 @@
   }
   // ================= v2.0.0:店(ふつうのアーケードの1対1、5体目を倒したあと) =================
   // 並べる武器:自分の職業で使える武器種の★1〜★4(専用・隠し・名前だけの武器、持っている武器は除く)からランダムに4つ(同じアーケードなら同じ)
-  function shopOptions(state, saved) {
+  // v2.0.4:part2(21戦版の15体目のあと)は★3〜5
+  function shopOptions(state, saved, part2 = false) {
     const held = heldWeapons(state, saved);
+    const lo = part2 ? LONG.SHOP_MIN_STARS : 1, hi = part2 ? LONG.SHOP_MAX_STARS : SHOP.MAX_STARS;
     const pool = Object.values(DB.weapons).filter((w) => !w.exclusive && !w.hidden && !w.nameOnly && !isTraining(w.id)
-      && DB.weaponStars(w) >= 1 && DB.weaponStars(w) <= SHOP.MAX_STARS && canWield(state, saved, w.id) && !held.includes(w.id)).map((w) => w.id).sort();
+      && DB.weaponStars(w) >= lo && DB.weaponStars(w) <= hi && canWield(state, saved, w.id) && !held.includes(w.id)).map((w) => w.id).sort();
     const rng = global.Rng.createSeededRng(`${state.seed}|shop${state.stage}`);
     const out = [];
     while (out.length < SHOP.SIZE && pool.length) out.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
@@ -1088,11 +1204,16 @@
   }
   const shopMarks = (state, saved) => ({ ...(state.marks || (state.weapons ? {} : saved.marks) || {}) });
   // 錬成できる武器:持っている★2以下の武器で、まだ錬成されていないもの(暗殺者のダガーなど錬成の除外は除く)
+  // v2.0.4:ラグズの武器(牙・爪など)も錬成できる。錬成済みでも、もう一度錬成して抽選をやり直せる(ガトー指示)
+  const canForgeLaguz = (state, saved, id) => isLaguz(saved) && !!DB.weapons[id] && DB.weapons[id].category === "laguz" && heldWeapons(state, saved).includes(id);
   function canForge(state, saved, id) {
     const w = DB.weapons[id];
-    if (!w || isLaguz(saved) || !heldWeapons(state, saved).includes(id)) return false;
+    if (isLaguz(saved)) return canForgeLaguz(state, saved, id);
+    if (!w || !heldWeapons(state, saved).includes(id)) return false;
     const st = DB.weaponStars(w);
-    if (st < 1 || st > SHOP.FORGE_MAX_STARS || (global.Config.weaponMark.exclude || []).includes(w.name)) return false;
+    const p = state.pending && state.pending[0];
+    const maxF = p && p.type === "shop" && p.part2 ? LONG.FORGE_MAX_STARS : SHOP.FORGE_MAX_STARS; // v2.0.4:2回目の店は★3以下
+    if (st < 1 || st > maxF || (global.Config.weaponMark.exclude || []).includes(w.name)) return false;
     return !shopMarks(state, saved)[id];
   }
   // 買う。give:手放す武器(持ち物が4つのときだけ必要)
@@ -1116,11 +1237,15 @@
   // 錬成する。数値はキャラ作成の錬成と同じ範囲からランダム(すべて0は引き直し)。結果の印を返す
   function forgeWeapon(state, saved, id) {
     const p = state.pending[0];
-    if (!p || p.type !== "shop" || p.laguz || p.forged.length >= SHOP.FORGE_LIMIT || !canForge(state, saved, id)) return null;
+    if (!p || p.type !== "shop" || (p.forged || []).length >= SHOP.FORGE_LIMIT || !canForge(state, saved, id)) return null;
     const M = global.Config.weaponMark;
-    const rng = global.Rng.createSeededRng(`${state.seed}|forge|${id}`);
+    // v2.0.4:やり直し(2回目の店)は別の結果になるように、店の場所もシードに入れる
+    const rng = global.Rng.createSeededRng(`${state.seed}|forge|${id}${isLaguz(saved) ? `|${state.stage}` : ""}`);
     let m;
     do { m = { might: rng.pick(M.might), hit: rng.pick(M.hit), crit: rng.pick(M.crit), weight: rng.pick(M.weight) }; } while (!m.might && !m.hit && !m.crit && !m.weight);
+    // v2.0.4:ラグズの武器は、特殊効果を1つ(化身ゲージ+1・ラグズ系に攻撃+3・HP5回復からランダム)
+    if (isLaguz(saved)) m.fx = rng.pick(Object.keys(global.Config.laguzForge.fx));
+    if (!p.forged) p.forged = [];
     const marks = shopMarks(state, saved);
     marks[id] = m;
     state.weapons = heldWeapons(state, saved); state.marks = marks;
@@ -1136,6 +1261,13 @@
       const h0 = state.holyLeft || 0;
       state.holyLeft = h0 + it.holy; state.useHoly = false;
       state.pending[0] = { type: "boost", item: it.name, holy: true, shop: true, from: h0, to: state.holyLeft, chosen: true };
+      return true;
+    }
+    if (it.use) { // v2.0.6
+      state.itemLeft = state.itemLeft || {}; state.itemUse = state.itemUse || {};
+      const u0 = state.itemLeft[it.use] || 0;
+      state.itemLeft[it.use] = u0 + it.uses; state.itemUse[it.use] = false;
+      state.pending[0] = { type: "boost", item: it.name, use: it.use, shop: true, from: u0, to: state.itemLeft[it.use], chosen: true };
       return true;
     }
     if (it.stone) {
@@ -1182,11 +1314,14 @@
     return true;
   }
   // 戦う敵を1度だけ変えられるか(イナ戦・アイクモード・3on3は変えられない)
-  const canReroll = (state) => !!state && !state.done && !isIke(state) && !isTeam(state) && state.stage < EXTRA && !state.rerolled;
+  // v2.0.4:21戦版は第2部でも1度だけ(アイク・ヴォルグランは変えられない)
+  const canReroll2 = (state) => isLong(state) && state.stage > EXTRA && state.stage !== LONG.IKE && state.stage !== LONG.BOSS && !state.rerolled2;
+  const canReroll = (state) => !!state && !state.done && !isIke(state) && !isTeam(state) && ((state.stage < EXTRA && !state.rerolled) || canReroll2(state));
   function rerollEnemy(state) {
     if (!canReroll(state)) return false;
-    state.enemies[state.stage] = makeEnemy(state.stage, `${state.seed}|re${state.stage}`, state.mode);
-    state.rerolled = state.stage;
+    const two = state.stage > EXTRA;
+    state.enemies[state.stage] = makeEnemy(state.stage, `${state.seed}|re${state.stage}`, enemyMode(state));
+    if (two) state.rerolled2 = state.stage; else state.rerolled = state.stage;
     return true;
   }
 
@@ -1199,7 +1334,9 @@
     return !!(state && state.v === 1 && state.charId && (isIke(state) || exists(state.charId)) && state.stats && state.enemies);
   }
 
-  const stageName = (stage, state) => (!isIke(state) && stage === EXTRA ? "EXTRA" : !isIke(state) && stage === PLUS.STAGE ? "EXTRA PLUS" : `${stage}体目`);
+  const stageName = (stage, state) => (!isIke(state) && stage === EXTRA ? "EXTRA"
+    : isLong(state) ? (stage === LONG.BOSS ? "FINAL" : `${stage}体目`) // v2.0.4:21戦版
+    : !isIke(state) && stage === PLUS.STAGE ? "EXTRA PLUS" : `${stage}体目`);
 
   global.Arcade = {
     STAGES, EXTRA, STAR_STAGE, PROMOTED_FROM, PROMO_BASE, SKILL_FROM, INA_TRIES, CLASS_CHANGE_LV, INA_STATS,
@@ -1209,8 +1346,9 @@
     ashnard, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,
     TEAM_SIZE, isTeam, createTeam, makeTeamEnemies, winTeam, teamSkillMode, teamCanTake, chooseTeamSkill, usable,
     ADD_SKILL_STAGE_NORMAL, addSkillStage, NO_FORGE_UNTIL, STRONG_WEAPON_FROM, EARLY_NO_CLASSES, MIN_LEVEL_GAINS, ensureMinGains,
-    SHOP, SHOP_ITEMS, consumeHoly, shopOptions, canForge, buyWeapon, forgeWeapon, buyShopItem, leaveShop, // v2.0.0
+    SHOP, SHOP_ITEMS, USE_ITEMS, consumeUseItems, toggleUseItem, canForgeLaguz, consumeHoly, shopOptions, canForge, buyWeapon, forgeWeapon, buyShopItem, leaveShop, // v2.0.0
     PLUS, isPlusMode, plusIke, plusLeft, star5Options, chooseStar5, ITEM_STAGE, ITEMS, ITEM_IDS, chooseItem, consumeStone, VALKYRIE, heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
+    LONG, isLong, isPlusIke, part2Continues, bossLeft, VOLGRAN, volgran, enemyMode, // v2.0.4:21戦版
     makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName, growthOf,
   };
 })(window);

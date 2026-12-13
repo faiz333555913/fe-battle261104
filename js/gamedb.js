@@ -150,6 +150,7 @@
       ...w, mark, base: w,
       might: w.might + (mark.might || 0), hit: w.hit + (mark.hit || 0),
       crit: w.crit + (mark.crit || 0), weight: Math.max(0, w.weight + (mark.weight || 0)),
+      markFx: mark.fx || null, // v2.0.4:ラグズの武器の錬成の特殊効果(gauge / laguz / heal)
     };
   }
 

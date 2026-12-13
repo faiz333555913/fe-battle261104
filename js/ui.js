@@ -120,8 +120,9 @@
     const n = char && char.arcade;
     if (!n) return "";
     // v1.9.0:EXTRA PLUS のアイクを倒すと★★★、ノーコンティニューなら★★★★
-    const title = n >= 4 ? "EXTRA PLUS ノーコンティニュー制覇" : n >= 3 ? "EXTRA PLUS 制覇(アイクを倒した)" : n >= 2 ? "アーケード完全制覇(EXTRAのイナを倒した)" : "アーケード達成(10体目まで勝ち抜いた)";
-    return `<span class="arc-mark${n >= 3 ? " arc-plus" : n >= 2 ? " arc-full" : ""}" title="${title}">${"★".repeat(Math.min(4, n))}</span>`;
+    // v2.0.4:21戦版でヴォルグランを倒すと★★★★、第2部のコンティニュー3回以内なら★★★★★
+    const title = n >= 5 ? "21戦 制覇(第2部のコンティニュー3回以内)" : n >= 4 ? "EXTRA PLUS ノーコンティニュー制覇 / 21戦 制覇" : n >= 3 ? "EXTRA PLUS 制覇(アイクを倒した)" : n >= 2 ? "アーケード完全制覇(EXTRAのイナを倒した)" : "アーケード達成(10体目まで勝ち抜いた)";
+    return `<span class="arc-mark${n >= 5 ? " arc-champ" : n >= 3 ? " arc-plus" : n >= 2 ? " arc-full" : ""}" title="${title}">${"★".repeat(Math.min(5, n))}</span>`;
   }
 
   // 能力値と上限。ラグズは form="human"(化身前)/"transformed"(化身後)
@@ -236,6 +237,9 @@
     const d = w.desc || w.effect; // v1.4.4:短い説明があればそちらを出す
     if (d) parts.push(d);
     if (w.category === "laguz") parts.push("化身前は威力0");
+    // v2.0.4:ラグズの武器の錬成の特殊効果
+    const fx = w.markFx && global.Config.laguzForge && global.Config.laguzForge.fx[w.markFx];
+    if (fx) parts.push("錬成:" + fx.label);
     return parts.join("/");
   }
 
