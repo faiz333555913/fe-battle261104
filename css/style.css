@@ -2983,6 +2983,10 @@ body:has(#screen-title.active) .topbar { background: none; }
 .sp-choices .ft-choice.has-sub { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
 .sp-choices .ft-choice small { color: #e9cf7a; font-size: .75rem; }
 .sp-choices.q3 .ft-choice { min-width: 150px; }
+/* v2.0.7:店の最初の選択肢は、2行(名前・小さい説明)の文字の位置をそろえる(左寄せ・同じ高さ。ガトー指示) */
+.sp-choices.q3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: stretch; }
+.sp-choices.q3 .ft-choice { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; text-align: left; line-height: 1.3; }
+.sp-choices.q3 .ft-choice.ft-leave { align-self: stretch; }
 .sp-choices.wcards, .sp-choices.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); max-height: 34vh; overflow-y: auto; }
 .sp-choices .ft-choice.sp-wcard { padding: 3px; text-align: left; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
 .sp-choices .ft-choice.sp-wcard .weapon-card { pointer-events: none; padding: 5px 10px; background: rgba(13, 18, 32, .75); }
@@ -3003,3 +3007,33 @@ body:has(#screen-title.active) .topbar { background: none; }
   .sp-choices.wcards, .sp-choices.items { grid-template-columns: 1fr; max-height: 38vh; }
   .sp-choices.q3 { display: grid; grid-template-columns: 1fr; }
 }
+
+/* ===== v2.0.7:闘技場(1対1)のキャラ選択 ===== */
+.apick { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.ap-slots { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.ap-slot { flex: 0 1 300px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; font: inherit; color: inherit; text-align: left; background: #141b33; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.ap-slot.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; background: linear-gradient(180deg, rgba(216, 183, 90, .18), rgba(216, 183, 90, .06)); }
+.ap-slot .li-text { display: flex; flex-direction: column; }
+.ap-k { color: var(--gold); font-weight: bold; min-width: 2em; }
+.ap-tag { margin-left: auto; padding: 0 6px; border: 1px solid var(--gold-soft); border-radius: 4px; color: var(--gold); font-size: .72rem; }
+.ap-set .bo-row { margin: 6px 0; }
+.ap-skill { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.ap-skill .sp-desc { flex: 1 1 100%; }
+/* 「タイトルへ戻る」の右に「キャラ選択へ戻る」 */
+.topbar .nav-apick { margin-left: 8px; }
+.topbar .nav-apick[hidden] { display: none; }
+@media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 600px) {
+  .topbar .nav-apick { background: #1b2546; border: 1px solid var(--gold); color: #ffe7a0; font-weight: bold; box-shadow: 0 2px 8px rgba(0, 0, 0, .7); backdrop-filter: none; opacity: 1; }
+}
+.transfer-pick select { max-width: 100%; }
+@media (max-width: 700px) {
+  .ap-slots { gap: 6px; }
+  .ap-slot { padding: 6px 8px; }
+  .apick .ts-chars { grid-template-columns: 1fr 1fr; max-height: 46vh; }
+}
+.ap-set .bo-row { justify-content: flex-start; }
+.ap-set .bo-row .bo-btn { flex: 0 1 120px; }
+.ap-skill select { padding: 4px 6px; font: inherit; color: var(--text, #e8e8f0); background: #141b33; border: 1px solid var(--line); border-radius: 6px; }
+.ap-skill .sp-desc { margin: 0; }
+/* 小さい画面では「タイトルへ戻る」が上に固定されるので、「キャラ選択へ戻る」は右上に */
+body:has(#screen-prep.active) .topbar #btn-prep-pick { left: auto; right: 8px; transform: none; }

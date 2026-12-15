@@ -191,6 +191,7 @@
       weapons,
       statsLv1,
     };
+    if (CASTER_BOOST.includes(cls.name)) char.casterBoost = 1; // v2.0.7:魔力の初期値+2・成長率+10%の後に作ったキャラ
     char.marks = weaponMarks(char); // v1.4.3:武器の印
     char.marksVersion = MARKS_VERSION;
     // ラグズ:stats は化身中の値、statsHuman は化身前の値
@@ -251,6 +252,22 @@
 
   // v1.4.4:ラグズの化身後の能力値を、化身前の能力値 + 今の化身の上がり幅で計算し直す(虎の速さ+1 を作成済みのキャラにも反映)。
   // 何度呼んでも同じ結果。変わったら true
+  // v2.0.7:クレリック・神官・炎特化の魔道士は魔力の初期値+2・成長率+10%(ガトー指示)。前に作ったキャラは、
+  //   同じ入力から作り直したときと同じ能力値・成長率・Lv1の値に入れかえる(武器・錬成の印・戦績などはそのまま)。入れかえたら true
+  const CASTER_BOOST = ["クレリック", "神官", "魔道士(炎特化・男)"];
+  function boostCasters(char) {
+    if (!char || char.casterBoost || !CASTER_BOOST.includes(char.className) || !char.inputs) return false;
+    char.casterBoost = 1;
+    try {
+      const n = normalizeInputs(char.inputs);
+      if (!n.ok) return true;
+      const fresh = generateCharacter(n.value);
+      if (fresh.className !== char.className) return true;
+      char.stats = fresh.stats; char.growth = fresh.growth; char.statsLv1 = fresh.statsLv1;
+    } catch (e) { /* 作り直せないときはそのまま */ }
+    return true;
+  }
+
   function refreshLaguzStats(char) {
     if (!char || char.race !== "ラグズ" || !char.statsHuman) return false;
     const cls = DB.classByName[char.className];
@@ -318,5 +335,5 @@
     return true;
   }
 
-  global.Generator = { chikuwaName, fixChikuwa, NO_CREATE_CLASSES, fixDragonAxes, elementOf, renameWeapons, normalizeInputs, generateCharacter, seedKey, classPool, weaponMarks, ensureMarks, needsMarks, refreshLaguzStats, GENERATOR_VERSION };
+  global.Generator = { chikuwaName, fixChikuwa, NO_CREATE_CLASSES, fixDragonAxes, elementOf, renameWeapons, normalizeInputs, generateCharacter, seedKey, classPool, weaponMarks, ensureMarks, needsMarks, refreshLaguzStats, boostCasters, GENERATOR_VERSION };
 })(window);

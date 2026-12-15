@@ -22,6 +22,7 @@
         if (G.fixChikuwa && G.fixChikuwa(c)) dirty = true; // v1.9.0:ちくわソードは4本のうちの1本・剣の職業だけ
         if (G.needsMarks(c)) { G.ensureMarks(c); dirty = true; }
         if (G.refreshLaguzStats(c)) dirty = true;
+        if (G.boostCasters && G.boostCasters(c)) dirty = true; // v2.0.7:クレリック・神官・炎特化の魔道士の魔力
       }
       if (dirty) { try { write(arr); } catch (e) { /* 保存できなくても動く */ } }
     }
@@ -63,6 +64,19 @@
     c.arcade = stars;
     write(arr);
     setUnexported(true); // 書き出し(JSON)にも★を残せるように
+    return true;
+  }
+
+  // v2.0.7:アーケード(1対1)をクリアしたときのステータス・スキル・武器を残す(キャラ一覧の「アーケード」で見る)。
+  //   ★が多いほうを残す(同じ★なら新しいほう)。rec = { stars, long, className, level, stats, statsHuman, skills, weapons, marks, equip, at }
+  function setArcadeRecord(id, rec) {
+    const arr = list();
+    const c = arr.find((x) => x.id === id);
+    if (!c || !rec) return false;
+    if (c.arcRecord && (c.arcRecord.stars || 0) > (rec.stars || 0)) return false;
+    c.arcRecord = rec;
+    write(arr);
+    setUnexported(true);
     return true;
   }
 
@@ -145,5 +159,5 @@
     return { added, skipped };
   }
 
-  global.Storage_ = { list, find, save, remove, markArcade, setYourSkill, exportJson, importJson, importPlan, hasUnexported };
+  global.Storage_ = { list, find, save, remove, markArcade, setArcadeRecord, setYourSkill, exportJson, importJson, importPlan, hasUnexported };
 })(window);

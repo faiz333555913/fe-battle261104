@@ -37,6 +37,7 @@ function rng(seed) { return () => (seed = (seed * 1103515245 + 12345) & 0x7fffff
 const bg = document.createElement('canvas');
 bg.width = W * S; bg.height = H * S;   // v1.9.9:情報ウィンドウ(下の58ドット)に隠れるところまで背景を描く(窓を閉じると見える)
 let hudOff = false;   // v1.9.9:情報ウィンドウを閉じている
+let frameStyle = 'normal';   // v2.0.7:情報ウィンドウの枠。'normal'(今までの枠)/ 'gold'(金の飾り枠。ガトー指示)
 const VH = () => (hudOff ? H : 120);   // 背景が見えている高さ
 const OY = (p) => (hudOff ? [0, p] : [0]);   // 上から降る粒:窓を閉じているときは、1周ぶん下にもう1つ描いて画面の下まで降らせる
 // 窓の下(120より下)だけに描く(見えている部分は変えない)
@@ -2652,9 +2653,12 @@ function hpLayout(max) {
 function panel(u, x0) {
   // v1.8.1:パネルを10ドット高くして、クラス/武器の下にスキルを出す(HPの行は下へ)
   const PB = H - 1;
+  if (frameStyle === 'gold') goldFrame(x0);
+  else {
   R(x0, 120, 128, H - 120, '#0e1636');
   R(x0, 120, 128, 1, '#d8cca0'); R(x0, PB, 128, 1, '#d8cca0'); R(x0, 120, 1, H - 120, '#d8cca0'); R(x0 + 127, 120, 1, H - 120, '#d8cca0');
   R(x0 + 2, 122, 124, 1, u.accent); R(x0 + 2, PB - 2, 124, 1, u.accent);
+  }
   txt(u.name, x0 + 6, 132, 8, '#ffffff', 'left', 84);
   elemChips(u, x0, 132); // v1.8.4
   txt(`${u.cls}／${u.wpn}`, x0 + 6, 142, 6, '#b8c4ff', 'left', 84);
@@ -2688,6 +2692,36 @@ function panel(u, x0) {
   });
   if (u.st.times > 1) txt(`×${u.st.times}`, x0 + 93, 133, 6, u.st.times >= 4 ? '#60e890' : '#ffd040', 'right'); // v1.9.3:×4 は緑
   gaugeBar(u, x0, two); // v1.8.3
+}
+// v2.0.7:金の飾り枠(オリジナル)。地は1Pが濃い青・2Pが濃い赤の、ひし形の織り模様。
+//   枠は金の2本線(明るい線・暗い線)、四すみに渦巻きの飾り、上と下のまん中に小さなひし形の飾り。中の文字の位置は今までの枠と同じ
+const GOLD = { hi: '#fff0a8', mid: '#e0b040', lo: '#8a5a14', dark: '#2a1804' };
+function goldFrame(x0) {
+  const y0 = 120, w = 128, h = H - 120, red = x0 >= 128;
+  const base = red ? '#3a0c14' : '#0c1640', lite = red ? '#4e1420' : '#16225a', dot = red ? '#6a2030' : '#24347a';
+  R(x0, y0, w, h, base);
+  // ひし形の織り模様(8ドットごと)
+  for (let y = y0 + 3; y < y0 + h - 3; y++) for (let x = x0 + 3; x < x0 + w - 3; x += 1) {
+    const a = (x - x0) % 8, b = (y - y0) % 8, d = Math.abs(a - 4) + Math.abs(b - 4);
+    if (d === 4) R(x, y, 1, 1, lite); else if (d === 0) R(x, y, 1, 1, dot);
+  }
+  // 内がわを少し暗く(文字を読みやすく)
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect((x0 + 4 + camX) * S, (y0 + 4 + camY) * S, (w - 8) * S, (h - 8) * S);
+  // 金の枠(外:暗い縁 → 明るい線 → 金 → 暗い金)
+  const box = (i, c) => { R(x0 + i, y0 + i, w - i * 2, 1, c); R(x0 + i, y0 + h - 1 - i, w - i * 2, 1, c); R(x0 + i, y0 + i, 1, h - i * 2, c); R(x0 + w - 1 - i, y0 + i, 1, h - i * 2, c); };
+  box(0, GOLD.dark); box(1, GOLD.hi); box(2, GOLD.mid); box(3, GOLD.lo);
+  // 四すみの渦巻き(5×5)
+  const SCROLL = ['.###.', '#...#', '#.##.', '#.#..', '.#...'];
+  const corner = (cx, cy, fx, fy) => SCROLL.forEach((row, j) => [...row].forEach((ch, i) => {
+    if (ch !== '#') return;
+    const px = cx + (fx ? 4 - i : i), py = cy + (fy ? 4 - j : j);
+    R(px, py, 1, 1, j === 0 || i === 0 ? GOLD.hi : GOLD.mid);
+  }));
+  corner(x0 + 2, y0 + 2, false, false); corner(x0 + w - 7, y0 + 2, true, false);
+  corner(x0 + 2, y0 + h - 7, false, true); corner(x0 + w - 7, y0 + h - 7, true, true);
+  // 上と下のまん中のひし形
+  const gem = (cx, cy) => { R(cx - 1, cy - 2, 3, 1, GOLD.hi); R(cx - 2, cy - 1, 5, 1, GOLD.mid); R(cx - 3, cy, 7, 1, GOLD.mid); R(cx - 2, cy + 1, 5, 1, GOLD.lo); R(cx - 1, cy + 2, 3, 1, GOLD.lo); R(cx, cy - 1, 1, 2, red ? '#ff6070' : '#70a0ff'); };
+  gem(x0 + w / 2, y0 + 1); gem(x0 + w / 2, y0 + h - 2);
 }
 // v1.9.3:パネルのスキルの行。左の欄(幅86ドット。右は ATK・HIT・CRT の列)に収める。
 //   1行に入るならそのまま → 字を小さくして1行 → 小さい字で2行(左右の長さがそろうように分ける)。2行なら true
@@ -2810,7 +2844,8 @@ const AIL_MARK = {
   睡眠: ['眠', '#3a62d0', '#d0e0ff'], 麻痺: ['麻', '#c8a010', '#fff6b0'], 混乱: ['混', '#d04a90', '#ffd0ea'], 沈黙: ['沈', '#5a6070', '#e0e4ec'],
 };
 function ailmentMarks(list) {
-  return (list || []).map((n) => AIL_MARK[n] || [String(n).slice(0, 1), '#5a6070', '#ffffff']);
+  // v2.0.7:精神攻撃のカウンター(「精神3」など)は紫の札
+  return (list || []).map((n) => AIL_MARK[n] || (/^精神\d/.test(String(n)) ? [String(n).slice(2), '#7a3aa0', '#d8a8ff'] : [String(n).slice(0, 1), '#5a6070', '#ffffff']));
 }
 function drawAilments(u) {
   const ms = ailmentMarks(u.ail);
@@ -7631,6 +7666,7 @@ global.BattleAnim = {
   setSpeed: (s) => { speed = s || 1; },
   // v1.9.9:情報ウィンドウ(下の名前・HP・ATKなどのパネルと状態異常の札)を閉じる/開く
   setHud: (on) => { hudOff = !on; }, getHud: () => !hudOff,
+  setFrame: (v) => { frameStyle = v === 'gold' ? 'gold' : 'normal'; }, getFrame: () => frameStyle, // v2.0.7:情報ウィンドウの枠
   isFast: () => fast,
   // テスト用
   _bg: () => bg, _fg: () => (fgOn ? fg : null), // 見本v40:手前の背景(テスト用) // v1.9.9:背景の絵(テスト用)

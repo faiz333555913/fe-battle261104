@@ -202,9 +202,10 @@
   function setInfo(s) {
     const el = $("#sp-info");
     if (!el || !s) return;
+    // v2.0.7:道具屋も武器屋と同じ札(もらう・錬成)
     el.innerHTML = s.laguz
-      ? `${s.forgeList.length ? `錬成 <b>${s.forged ? "済" : "1回"}</b>` : ""}`
-      : `武器 <b>${s.held.length}</b>/${s.limit} ・ もらう <b>${s.bought ? "済" : "1つ"}</b> ・ 錬成 <b>${s.forged ? "済" : "1本"}</b>`;
+      ? `もらう <b>${s.bought ? "済" : "1つ"}</b>${s.forgeList.length ? ` ・ 錬成 <b>${s.forged ? "済" : "1回"}</b>` : ""}`
+      : `武器 <b>${s.held.length}</b>/${s.limit} ・ もらう <b>${s.bought ? "済" : "1つ"}</b>${s.gearItems && s.gearItems.length ? ` ・ 道具 <b>${s.gearBought ? "済" : "1つ"}</b>` : ""} ・ 錬成 <b>${s.forged ? "済" : "1本"}</b>`;
     el.hidden = !el.innerHTML;
   }
   function showResult(html) {
@@ -228,7 +229,7 @@
     if (!s) { if (leaveHook) leaveHook(); return; }
     gfx.laguz = !!s.laguz;
     $("#sp-sign").innerHTML = s.laguz ? "<small>― Item Shop ―</small>道具屋" : "<small>― Weapon Shop ―</small>武器屋";
-    $("#sp-exit").hidden = !!s.laguz; // ラグズの道具屋は品物を1つ選ぶと店を出る(今までどおり)
+    $("#sp-exit").hidden = false; // v2.0.7:道具屋も「店を出る」で出る(品物を選んでも出ない)
     setInfo(s);
     loadFaces();
     void stage.offsetWidth;
@@ -252,18 +253,24 @@
     if (!(await next(tk))) return;
     if (!(await say(`並べた${s.options.length}つの武器から、1つだけタダで持っていっていいよ。錬成も1本だけしてあげる。`, tk, "normal"))) return;
     if (!(await next(tk))) return;
+    if (s.gearItems.length) {
+      if (!(await say("それと、魔法を使う人には道具屋の品物も1つあげてるの。指輪や腕輪、見ていってね。", tk, "wink"))) return;
+      if (!(await next(tk))) return;
+    }
     }
     for (;;) {
       s = S(); if (!s) return;
       setInfo(s);
-      if (!(await say(s.bought && s.forged ? "ほかに用はあるかな?" : "さあ、何にする?", tk, "normal"))) return;
+      if (!(await say(s.bought && s.forged && (!s.gearItems.length || s.gearBought) ? "ほかに用はあるかな?" : "さあ、何にする?", tk, "normal"))) return;
       const v = await choose([
         { label: "武器をもらう", value: "buy", sub: s.bought ? "もらいました" : `${s.options.length}つから1つ` },
+        ...(s.gearItems.length ? [{ label: "道具をもらう", value: "gear", sub: s.gearBought ? "もらいました" : `${s.gearItems.length}つから1つ` }] : []),
         { label: "錬成する", value: "forge", sub: s.forged ? "錬成しました" : `★${s.forgeMax}以下を1本` },
-        { label: "店を出る", value: "leave", cls: "ft-leave" },
+        { label: "店を出る", value: "leave", cls: "ft-leave", sub: "次の戦いへ" },
       ], tk, "q3");
       if (!v) return;
       if (v === "buy" && !(await buyFlow(tk))) return;
+      if (v === "gear" && !(await itemFlow(tk, true))) return;
       if (v === "forge" && !(await forgeFlow(tk))) return;
       if (v === "leave") { if (await leaveFlow(tk)) return; if (tk !== token) return; }
     }
@@ -333,8 +340,9 @@
   // 店を出る。true=出た(または画面を離れた)
   async function leaveFlow(tk) {
     const s = S();
-    if (s && !s.bought && s.options.length) {
-      if (!(await say("まだ武器を持っていってないけど、本当に出る?", tk, "trouble"))) return true;
+    const notYet = s && ((!s.bought && (s.laguz ? s.items.length : s.options.length)) || (s.gearItems && s.gearItems.length && !s.gearBought));
+    if (notYet) {
+      if (!(await say(`まだ${s.laguz ? "品物" : !s.bought && s.options.length ? "武器" : "道具"}を持っていってないけど、本当に出る?`, tk, "trouble"))) return true;
       const v = await choose([{ label: "店を出る", value: "go" }, { label: "もどる", value: "back" }], tk);
       if (!v) return true;
       if (v === "back") return false;
@@ -347,38 +355,50 @@
     return true;
   }
 
-  async function talkLaguz(tk) {
+  // v2.0.7:道具屋もベオクの武器屋と同じ画面の流れ(品物をもらう・錬成する・店を出る)。品物を選んでも店を出ない(ガトー指示)
+  async function talkLaguz(tk, greet = true) {
     let s = S();
-    if (!(await say(`いらっしゃい!${s.stage}体目突破、おめでとう。ここは闘技場のそばの道具屋だよ。`, tk, "smile"))) return;
-    if (!(await next(tk))) return;
-    const fl = s.forgeList.length;
-    if (!(await say(`並べた品物から、1つだけタダで持っていっていいよ。${fl ? "牙や爪の錬成も1回だけしてあげる。錬成するなら、品物を選ぶ前にね。" : ""}`, tk, "normal"))) return;
-    if (!(await next(tk))) return;
+    if (greet) {
+      if (!(await say(`いらっしゃい!${s.stage}体目突破、おめでとう。ここは闘技場のそばの道具屋だよ。`, tk, "smile"))) return;
+      if (!(await next(tk))) return;
+      const fl = s.forgeList.length;
+      if (!(await say(`並べた${s.items.length}つの品物から、1つだけタダで持っていっていいよ。${fl ? "牙や爪の錬成も1回だけしてあげる。" : ""}`, tk, "normal"))) return;
+      if (!(await next(tk))) return;
+    }
     for (;;) {
       s = S(); if (!s) return;
       setInfo(s);
-      if (!(await say("さあ、何にする?", tk, "normal"))) return;
+      if (!(await say(s.bought && (s.forged || !s.forgeList.length) ? "ほかに用はあるかな?" : "さあ、何にする?", tk, "normal"))) return;
       const v = await choose([
-        { label: "品物を選ぶ", value: "item", sub: `${s.items.length}つから1つ(選ぶと店を出ます)` },
-        ...(s.forgeList.length ? [{ label: "武器を錬成する", value: "forge", sub: s.forged ? "錬成しました" : "1回だけ・やり直しも可" }] : []),
+        { label: "品物をもらう", value: "item", sub: s.bought ? "もらいました" : `${s.items.length}つから1つ` },
+        ...(s.forgeList.length ? [{ label: "錬成する", value: "forge", sub: s.forged ? "錬成しました" : "1回だけ・やり直しも可" }] : []),
+        { label: "店を出る", value: "leave", cls: "ft-leave", sub: "次の戦いへ" },
       ], tk, "q3");
       if (!v) return;
-      if (v === "forge") { if (!(await forgeFlow(tk))) return; continue; }
-      if (!(await say("どれにする?", tk, "smile"))) return;
-      const id = await choose([...s.items.map((it) => ({ html: `<b class="sp-iname">${UI().esc(it.name)}</b><span class="sp-idesc">${UI().esc(it.desc)}</span>`, sub: it.sub, value: it.id, cls: "sp-item" })), back], tk, "items");
-      if (!id) return;
-      if (id === "back") continue;
-      const it = s.items.find((x) => x.id === id);
-      if (!(await say(`${it.name}だね。いい?`, tk, "normal"))) return;
-      const ok = await choose([{ label: "これにする", value: "go" }, { label: "やめる", value: "back" }], tk);
-      if (!ok) return;
-      if (ok === "back") continue;
-      if (!api.pickItem(id)) { if (!(await say("あれ、うまくいかなかったみたい。", tk, "trouble"))) return; if (!(await next(tk))) return; continue; }
-      if (!(await say(`まいどあり!${it.name}、役に立つといいな。またね!`, tk, "wink"))) return;
-      if (!(await next(tk))) return;
-      leave();
-      return;
+      if (v === "item" && !(await itemFlow(tk, false))) return;
+      if (v === "forge" && !(await forgeFlow(tk))) return;
+      if (v === "leave") { if (await leaveFlow(tk)) return; if (tk !== token) return; }
     }
+  }
+  // 品物を1つもらう(ラグズの道具屋 / gear=true:炎特化の魔道士・クレリック・神官の道具)
+  async function itemFlow(tk, gear) {
+    const s = S();
+    const done = gear ? s.gearBought : s.bought;
+    const list = gear ? s.gearItems : s.items;
+    if (done) { if (!(await say(`${gear ? "道具" : "品物"}は1つまでなの。ごめんね、決まりだから。`, tk, "trouble"))) return false; return next(tk); }
+    if (!(await say("どれにする?", tk, "smile"))) return false;
+    const id = await choose([...list.map((it) => ({ html: `<b class="sp-iname">${UI().esc(it.name)}</b><span class="sp-idesc">${UI().esc(it.desc)}</span>`, sub: it.sub, value: it.id, cls: "sp-item" })), back], tk, "items");
+    if (!id) return false;
+    if (id === "back") return true;
+    const it = list.find((x) => x.id === id);
+    if (!(await say(`${it.name}だね。いい?`, tk, "normal"))) return false;
+    const ok = await choose([{ label: "これにする", value: "go" }, { label: "やめる", value: "back" }], tk);
+    if (!ok) return false;
+    if (ok === "back") return true;
+    if (!(gear ? api.pickGear(id) : api.pickItem(id))) { if (!(await say("あれ、うまくいかなかったみたい。", tk, "trouble"))) return false; return next(tk); }
+    setInfo(S());
+    if (!(await say(`まいどあり!${it.name}、役に立つといいな。`, tk, "wink"))) return false;
+    return next(tk);
   }
 
   async function leave() {
@@ -400,7 +420,7 @@
       if (introSkip) return;
       const tk = ++token;
       showResult(""); gfx.hammer = 0;
-      leaveFlow(tk).then((out) => { if (!out && tk === token) talkBeorc(tk, false); });
+      leaveFlow(tk).then((out) => { const s = S(); if (!out && tk === token) (s && s.laguz ? talkLaguz : talkBeorc)(tk, false); });
       return;
     }
     if (introSkip && e.target.closest("#sp-stage")) { introSkip(); return; }

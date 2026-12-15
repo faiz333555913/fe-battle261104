@@ -60,7 +60,7 @@
       "name": "クレリック",
       "hp": 16,
       "str": 2,
-      "mag": 1,
+      "mag": 3,
       "skl": 2,
       "spd": 2,
       "lck": 0,
@@ -72,7 +72,8 @@
       "moveType": "歩行",
       "effectivenessTags": [],
       "gender": "女",
-      "race": "ベオク"
+      "race": "ベオク",
+      "note207": "v2.0.7:魔力の初期値+2(ガトー指示)"
     },
     {
       "name": "シーフ",
@@ -371,7 +372,7 @@
       "name": "神官",
       "hp": 18,
       "str": 0,
-      "mag": 3,
+      "mag": 5,
       "skl": 3,
       "spd": 3,
       "lck": 0,
@@ -383,7 +384,8 @@
       "moveType": "歩行",
       "effectivenessTags": [],
       "gender": "男",
-      "race": "ベオク"
+      "race": "ベオク",
+      "note207": "v2.0.7:魔力の初期値+2(ガトー指示)"
     },
     {
       "name": "重歩兵",
@@ -409,7 +411,7 @@
       "name": "魔道士(炎特化・男)",
       "hp": 16,
       "str": 0,
-      "mag": 1,
+      "mag": 3,
       "skl": 2,
       "spd": 3,
       "lck": 0,
@@ -420,7 +422,8 @@
       "moveType": "歩行",
       "effectivenessTags": [],
       "gender": "男",
-      "race": "ベオク"
+      "race": "ベオク",
+      "note207": "v2.0.7:魔力の初期値+2(ガトー指示)"
     },
     {
       "name": "魔道士(通常・女)",

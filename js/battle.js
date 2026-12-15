@@ -47,6 +47,7 @@
       cancelNext: 0,
       laguz: null,
       holy: char.holyWater ? C.holyWater.amount : 0, // v2.0.0:聖水(魔防+7、ラウンドごとに-1)
+      shackleMag: char.shackle ? C.shackle.amount : 0, // v2.0.7:魔力の枷(魔力+5。3ラウンド目から毎ラウンド-2)
     };
     // ラグズ(v1.3.0):最初は化身前。化身ゲージの初期値は幸運(上限20)
     if (char.race === "ラグズ" && char.statsHuman) {
@@ -79,6 +80,7 @@
     c.extraSkills = (u.extraSkills || []).slice();
     if (u.mercyDisabled) c.mercyDisabled = true; // v1.9.6:バトル準備で手加減を OFF にした
     c.ys = u.ys; // v2.0.1:マイスキル(OFF なら null のまま)
+    if (u.transferFrom) c.transferFrom = u.transferFrom; // v2.0.7:転写する武器
     return c;
   }
 
@@ -110,7 +112,9 @@
 
   function isSkillOwner(u, name) {
     // v1.8.6:武器スキルが2つの武器(暗殺者のダガー)も見る
-    return u.skill === name || u.weapon.weaponSkill === name || DB.weaponSkillsOf(u.weapon).includes(name) || !!(u.extraSkills && u.extraSkills.includes(name));
+    // v2.0.7:アーケードの装備品(神官の指輪・魔道士の指輪)で付いたスキル(char.accSkills)
+    return u.skill === name || u.weapon.weaponSkill === name || DB.weaponSkillsOf(u.weapon).includes(name) || !!(u.extraSkills && u.extraSkills.includes(name))
+      || !!(u.char && u.char.accSkills && u.char.accSkills.includes(name));
   }
 
   // v1.6.4:『衝撃』の麻痺。麻痺している間は、スキル(武器スキルも)が働かない
@@ -132,7 +136,8 @@
   function hasSkill(u, enemy, name) {
     if (!owns(u, name)) return false;
     if (enemy && name === "見切り" && cancelOut(enemy, u)) return false; // v1.6.4:相殺
-    if (enemy && name !== "見切り" && owns(enemy, "見切り") && !cancelOut(u, enemy)) return false;
+    // v2.0.7:『慧眼』相手の見切りの影響を受けない
+    if (enemy && name !== "見切り" && owns(enemy, "見切り") && !cancelOut(u, enemy) && !owns(u, "慧眼")) return false;
     if (enemy && name === "能力勝負" && cancelOut(u, enemy)) return false;
     if (name !== "能力勝負" && statsDuel(u, enemy)) return false;
     return true;
@@ -190,6 +195,11 @@
     return (name && C.classSkillEffects && C.classSkillEffects[name]) || {};
   }
 
+  // v2.0.7:兵種スキル『聖職者』(クレリック・神官)。安定のマイナスの補正を受けない効果・杖(+20%)・幸運の確率で追撃を受けない
+  const clericOn = (u) => !!u && !u.paralysis && DB.classSkillOf(u.className, u) === "聖職者";
+  const hasStaff = (u) => { const cs = DB.classSkillOf(u.className, u); return cs === "杖" || cs === "聖職者"; };
+  // 『安定』のマイナスの補正を受けない効果(安定・聖職者)。追撃を受けない効果は安定だけ
+  const stableOn = (u, enemy) => hasSkill(u, enemy, "安定") || clericOn(u);
   // v1.8.6:兵種スキル『スキル+10』(ソルジャー・ハルバーディア)。自分のスキルの発動率に足す
   // v1.9.6:裂空雷(武器の skillRate)も足す
   const skillRateBonus = (u) => (classEffect(u).skillRate || 0) + ((u.weapon && u.weapon.skillRate) || 0);
@@ -233,9 +243,13 @@
     if (u.holy > 0) s.res += u.holy; // v2.0.0:聖水(アイテムなので麻痺でも消えない)
     // v1.6.5:『盗む』で盗んだドーピングアイテム(戦闘中ずっと)
     for (const [k, v] of Object.entries(u.buff || {})) s[k] = (s[k] || 0) + v;
-    if (!hasSkill(u, enemy, "安定")) { // v1.4.3:安定は下がった能力を受けない
+    // v2.0.7:アーケードの道具・装備品(魔力の枷/剛魔の腕輪:力を魔力に足す/猛牙の首飾り:化身中 力+2・速さ+1)
+    if (u.shackleMag) s.mag = Math.max(0, s.mag + u.shackleMag);
+    if (u.char && u.char.fang && u.laguz && u.laguz.transformed) { s.str += 2; s.spd += 1; }
+    if (!stableOn(u, enemy)) { // v1.4.3:安定は下がった能力を受けない(v2.0.7:聖職者も)
       for (const [k, v] of Object.entries(u.debuff || {})) s[k] = Math.max(0, s[k] + v);
     }
+    if (u.char && u.char.gouma) s.mag += s.str; // v2.0.7:剛魔の腕輪(力の数値を魔力に足す)
     return s;
   }
 
@@ -244,7 +258,7 @@
   function biorhythmMod(u, enemy) {
     if (statsDuel(u, enemy)) return { hit: 0, avoid: 0, crit: 0 }; // 能力勝負:バイオリズムなし
     let b = u.bio;
-    if (b.name === "不調" && hasSkill(u, enemy, "安定")) b = C.biorhythm.find((x) => x.name === "普通");
+    if (b.name === "不調" && stableOn(u, enemy)) b = C.biorhythm.find((x) => x.name === "普通"); // v2.0.7:聖職者も
     const m = hasSkill(u, enemy, "気分屋") ? 2 : 1;
     return { hit: b.hit * m, avoid: b.avoid * m, crit: b.crit * m };
   }
@@ -252,7 +266,7 @@
   // 『護り手』『安定』(v1.4.3):相手のスキル・武器の効果で能力などが下がらない
   // v1.9.3:護り手の「能力が下がらない」は廃止(ガトー指示)。安定だけ
   function resistsDown(u, enemy) {
-    return hasSkill(u, enemy, "安定");
+    return stableOn(u, enemy); // v2.0.7:聖職者も
   }
 
   // v1.5.0:属性の不利(炎<水<雷<風<炎、光⇔闇。天・地はなし)。不利な側は属性の補正が無効
@@ -308,7 +322,7 @@
   // 3すくみの、実際に効く値(v1.4.3:『安定』は不利の-1を受けない)
   function triangleFor(u, enemy) {
     const t = triangle(u.weapon, enemy.weapon);
-    return t < 0 && hasSkill(u, enemy, "安定") ? 0 : t;
+    return t < 0 && stableOn(u, enemy) ? 0 : t; // v2.0.7:聖職者も
   }
 
   // 3すくみ:+1 有利 / -1 不利 / 0 なし
@@ -346,7 +360,9 @@
   // v1.9.4:オリジナルスキル『守護方陣』。開幕に発動し、味方に地形効果(防御+1・回避+10・ラウンドの終わりにHP10%回復)。
   //   全ての勝敗が付くまで残る(guardField)。発動前の戦闘予測にも入れる。『能力勝負』は地形効果も無効
   const NO_FIELD = { defense: 0, avoid: 0 };
+  // v2.0.7:『落石』の地形効果(rockField。守護方陣と同じ数値で重ならない・回復はなし)
   function fieldOf(u, enemy) {
+    if (u && !(u.guardField || hasSkill(u, enemy, "守護方陣")) && u.rockField && !u.paralysis && !statsDuel(u, enemy)) return { defense: C.rockfall.defense, avoid: C.rockfall.avoid, rock: true };
     if (!u || !(u.guardField || hasSkill(u, enemy, "守護方陣"))) return NO_FIELD;
     if (u.paralysis) return NO_FIELD; // v2.0.2:麻痺の間は地形効果(防御+1・回避+10・回復)もなし(前は回復だけ止めていた)
     if (statsDuel(u, enemy)) return NO_FIELD;
@@ -362,7 +378,8 @@
     const triEff = triangleFor(att, def); // 実際に効く3すくみ(安定は不利を受けない)
     // v1.9.0:アーケードのアイテム『ベオクガード』を持つラグズは、ベオクの特効を受けない
     // v1.9.3:『女神の加護』『護り手』を持つ相手には特効が効かない
-    const effective = DB.isEffective(w, def.className) && !(def.char && def.char.beorcGuard && att.char && att.char.race === "ベオク") && !effGuard(def, att);
+    // v2.0.7:アーケードの装備品『フルガード』を持つと、特効を受けない
+    const effective = DB.isEffective(w, def.className) && !(def.char && def.char.beorcGuard && att.char && att.char.race === "ベオク") && !(def.char && def.char.fullGuard) && !effGuard(def, att);
     const eA = elemOf(att, def), eD0 = elemOf(def, att);
     const fD = fieldOf(def, att); // v1.9.4:守護方陣(防御+1・回避+10)
     const eD = fD.defense ? { ...eD0, defense: eD0.defense + fD.defense } : eD0;
@@ -389,6 +406,7 @@
     const bioA = biorhythmMod(att, def), bioD = biorhythmMod(def, att);
     let hit = w.hit + a.skl * 2 + a.lck + bioA.hit + triEff * C.triangleHit + eA.hit;
     if (hasSkill(att, def, "千里眼")) hit += 20;
+    if (hasSkill(att, def, "慧眼")) hit += C.keenEye.hit; // v2.0.7
     hit += classEffect(att).hit || 0; // v1.9.6:兵種スキル『命中+10』(アーチャー・スナイパー)
     // 『護り手』(v1.3.4)は、相手のスキルで能力・命中・必殺が下がらない(v1.4.3:『安定』も)
     const guarded = resistsDown(att, def);
@@ -489,7 +507,7 @@
     return {
       attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble + (w.effBonus && DB.isEffective(w, enemy.className) ? w.effBonus : 0),
       defense: el.defense + (ew.isMagic ? sb.res || 0 : sb.def || 0) + fd.defense,
-      hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) + (ce.hit || 0) - taunted - feared - lightDown,
+      hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) + (hasSkill(u, enemy, "慧眼") ? C.keenEye.hit : 0) + (ce.hit || 0) - taunted - feared - lightDown,
       avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared + fd.avoid + incenseAvoid(u),
       crit: b.crit + (w.critBonus || 0) + classCrit(u) + Math.floor((sb.skl || 0) / 2) + (Math.floor(now.skl / 2) - Math.floor(form.skl / 2)) + (rageSkills(u, enemy).includes("怒り") && !w.noCrit ? 50 : 0) + tauntCrit - shadowCrit - (w.noCrit ? 0 : feared),
     };
@@ -537,6 +555,46 @@
 
   // 武器破壊(v1.3.4):威力0・効果なし。武器で上がっていた能力値も戻す
   // v2.0.3:『錬金』で錬成できる武器(★4以下・専用武器/錬成済み/壊れた武器/ラグズの武器・錬成の除外は対象外)
+  // v2.0.7:『転写』選んだ武器の効果(威力・命中・必殺・重さ・能力値以外)を、装備している武器に写す。
+  //   写す効果:特効・2回攻撃・吸収・状態異常・先攻・必殺+・回避+・武器スキル・速さ-・命中-・能力ダウン・麻痺・最低ダメージ・特効の攻撃+・相手の必殺0・スキルの発動率+
+  //   (必殺が出ない・暴発などの悪い効果は写さない)。数値の効果は大きいほう、特効の相手・武器スキルは足し合わせる
+  const TRANSFER_FX = ["brave", "drain", "status", "alwaysFirst", "critBonus", "avoidBonus", "spdDownOnHit", "foeHitDown", "hitDownOnHit", "statDown", "paralyzeOnHit", "minDamage", "effBonus", "critGuard", "skillRate"];
+  function transferFx(w) {
+    if (!w) return 0;
+    return TRANSFER_FX.filter((k) => !!w[k]).length + (w.effectiveTargets || []).length + DB.weaponSkillsOf(w).length;
+  }
+  function transferWeapon(base, src) {
+    if (!base || !src || base.id === src.id || base.category === "laguz") return base;
+    const nw = { ...base, transferred: src.name };
+    for (const k of TRANSFER_FX) {
+      const v = src[k];
+      if (!v) continue;
+      nw[k] = typeof v === "number" ? Math.max(base[k] || 0, v) : base[k] && typeof base[k] !== "boolean" && base[k] !== true ? base[k] : v;
+    }
+    nw.effectiveTargets = Array.from(new Set([...(base.effectiveTargets || []), ...(src.effectiveTargets || [])]));
+    const ws = Array.from(new Set([...DB.weaponSkillsOf(base), ...DB.weaponSkillsOf(src)]));
+    nw.weaponSkills = ws; nw.weaponSkill = ws[0] || null;
+    return nw;
+  }
+  // 写す元の武器(選んでいなければ、効果の一番多い持ち武器を自動で選ぶ)
+  function transferSource(u) {
+    const ch = u.char || {};
+    const list = (ch.weapons || []).filter((id) => id !== (u.equip || u.weapon).id && DB.weapons[id] && DB.weapons[id].category !== "laguz");
+    if (u.transferFrom && list.includes(u.transferFrom)) return DB.withMark(DB.weapons[u.transferFrom], ch.marks && ch.marks[u.transferFrom]);
+    let best = null, bn = 0;
+    for (const id of list) { const n = transferFx(DB.weapons[id]); if (n > bn) { bn = n; best = id; } }
+    return best ? DB.withMark(DB.weapons[best], ch.marks && ch.marks[best]) : null;
+  }
+  function applyTransfer(u) {
+    if (!u || u.transferDone || u.weapon.category === "laguz") return null;
+    const src = transferSource(u);
+    if (!src || !transferFx(src)) return null;
+    u.transferDone = true;
+    const nw = transferWeapon(u.weapon, src);
+    if (u.equip === u.weapon) u.equip = nw;
+    u.weapon = nw;
+    return src;
+  }
   function alchemyOk(w) {
     if (!w || w.category === "laguz" || w.exclusive || w.mark || w.broken || w.chikuwa) return false;
     if ((C.weaponMark.exclude || []).includes(w.name)) return false;
@@ -670,7 +728,7 @@
     const gaugeOf = (u) => (u.laguz ? { gauge: u.laguz.gauge, transformed: u.laguz.transformed } : null);
     const push = (e) => {
       e.hp = { left: left.hp, right: right.hp };
-      const st = (u) => [u.status && u.status.name, u.sleep && "睡眠", u.paralysis && "麻痺", u.confusion && "混乱", u.silence && "沈黙"].filter(Boolean).join("・") || null;
+      const st = (u) => [u.status && u.status.name, u.sleep && "睡眠", u.paralysis && "麻痺", u.confusion && "混乱", u.silence && "沈黙", u.mind > 0 && `精神${u.mind}`].filter(Boolean).join("・") || null; // v2.0.7:精神攻撃のカウンター
       e.status = { left: st(left), right: st(right) };
       e.laguz = { left: gaugeOf(left), right: gaugeOf(right) };
       e.rage = { left: left.rageOn, right: right.rageOn };
@@ -723,7 +781,37 @@
     const sklRoll = (u, enemy, name) => rateRoll(u, curStats(u, enemy).skl + ougiPlus(u, enemy, name));
     const dead = () => left.hp <= 0 || right.hp <= 0;
     const damageTo = (u, amount) => { const dealt = Math.min(amount, u.hp); u.hp -= dealt; return dealt; };
-    const heal = (u, amount) => { if (YSH()) amount = YSH().healMod(u, amount); const h = Math.min(amount, u.maxHp - u.hp); u.hp += h; return h; };
+    const heal0 = (u, amount) => { if (YSH()) amount = YSH().healMod(u, amount); const h = Math.min(amount, u.maxHp - u.hp); u.hp += h; return h; };
+    // v2.0.7:『呪癒』相手(foe)が持っていると、回復は相手へのダメージ(HP1残る)か、相手(呪癒の持ち主)の回復に変わる(半々)。0 を返す
+    const heal = (u, amount) => {
+      const foe = other(u);
+      const want = Math.min(amount, u.maxHp - u.hp);
+      if (!(want > 0) || !foe || foe.hp <= 0 || u.hp <= 0 || !hasSkill(foe, u, "呪癒")) return heal0(u, amount);
+      if (rng.next() < 0.5) {
+        const d = Math.min(want, u.hp - 1);
+        u.hp -= d;
+        skillUp(foe, "呪癒", `${u.name}の回復が呪いに変わった!${u.name}に${d}ダメージ`, { target: u.side, forecast: fc() });
+        if (d > 0) push({ type: "status", target: u.side, damage: d, curse: true, text: `呪いの効果!${u.name}に${d}ダメージ` });
+      } else {
+        const h = Math.min(want, foe.maxHp - foe.hp);
+        foe.hp += h;
+        skillUp(foe, "呪癒", `${u.name}の回復を奪った!HPを${h}回復`, { heal: h, forecast: fc() });
+      }
+      return 0;
+    };
+    // v2.0.7:『精神攻撃』攻撃を当てたとき、技+魔力の確率で相手にカウンター+1。5つで倒れる
+    const mindRoll = (att, def) => {
+      if (def.hp <= 0 || att.hp <= 0 || !hasSkill(att, def, "精神攻撃")) return;
+      const st = curStats(att, def);
+      if (!rateRoll(att, st.skl + st.mag)) return;
+      def.mind = (def.mind || 0) + 1;
+      skillUp(att, "精神攻撃", `${def.name}にカウンター+1(${def.mind}/${C.mindAttack.lost})`, { target: def.side, forecast: fc() });
+      if (def.mind >= C.mindAttack.lost) {
+        const d = def.hp;
+        def.hp = 0;
+        push({ type: "status", target: def.side, damage: d, mindLost: true, text: `精神が砕けた!${def.name}は倒れた` });
+      }
+    };
     // v1.6.3:『手加減』相手を倒すダメージのとき、1度だけHPを1残す
     const mercy = (att, def, amount) => {
       if (amount < def.hp || def.hp <= 1 || att.mercyUsed || !hasSkill(att, def, "手加減")) return amount;
@@ -915,12 +1003,14 @@
       // 『衝撃』(v1.4.3:守備→速さ):速さの値を攻撃力に加える
       let shock = false;
       if (hasSkill(att, def, "衝撃") && sklRoll(att, def, "衝撃")) {
-        atk += curStats(att, def).spd;
+        atk += Math.min(C.impact.maxSpd, curStats(att, def).spd); // v2.0.7:速さは15まで
         shock = true;
         skillUp(att, "衝撃", "速さを乗せた一撃");
       }
       let damage = finalDamage(atk, defense, c, isCrit); if (YSH()) damage = YSH().damage(att, def, damage, isCrit);
       if (charged) damage = Math.floor(damage * C.crouch.rate); // v2.0.3:雌伏
+      // v2.0.7:アーケードの装備品『ラグズガード』(ベオク)。ラグズから受けるダメージを半分に
+      if (def.char && def.char.laguzGuard && (att.laguz || (att.char && att.char.race === "ラグズ"))) damage = Math.floor(damage / 2);
       if (opts.half) damage = Math.floor(damage / 2);
       if (damage >= def.hp && def.hp > 0 && hasSkill(def, att, "祈り")) {
         // v1.6.1:アイクモードのアイクの祈りは「幸運%でHPが1残る」(発動しなければそのまま)
@@ -950,6 +1040,7 @@
         lead, result, fx: hitFx, n: opts.n, text: `${lead}${isCrit ? "必殺の一撃!" : ""}${result}`,
       });
       hurtGauge(def, dealt); // 化身するならダメージの後に出す
+      mindRoll(att, def); // v2.0.7:精神攻撃
 
       // v1.5.0:『ぶちかまし』体格×1.5の確率で、通常の攻撃のあとに、体格の数値のダメージを別に与える
       if (def.hp > 0 && hasSkill(att, def, "ぶちかまし") && rateRoll(att, Math.floor(curStats(att, def).con * C.bodySlam.chanceRate))) {
@@ -1148,7 +1239,7 @@
       Object.assign(u, {
         char: p, name: nu.name, className: nu.className, weapon: nu.weapon, equip: nu.equip, stats: nu.stats,
         maxHp: nu.maxHp, hp: nu.hp, elem: nu.elem, status: null, sleep: null, debuff: {}, roarStacks: 0,
-        rageOn: false, broken: false, cancelNext: 0, phase2: null,
+        rageOn: false, broken: false, cancelNext: 0, phase2: null, mind: 0, // v2.0.7:精神攻撃のカウンターは新しい姿で0から
       });
       u.skill = p.skill !== undefined ? p.skill : u.skill;
       u.extraSkills = (p.extraSkills || u.extraSkills || []).slice();
@@ -1198,7 +1289,7 @@
         skillUp(u, name, `HPを${h}回復`, { heal: h });
       }
       // v1.9.4:『守護方陣』の地形効果。ラウンドの終わりに最大HPの10%回復(援軍・3on3の味方も)
-      if (u.hp > 0 && u.hp < u.maxHp && !u.paralysis && fieldOf(u, other(u)).avoid) { // v1.9.6:麻痺の間は地形の回復もなし
+      if (u.hp > 0 && u.hp < u.maxHp && !u.paralysis && fieldOf(u, other(u)).avoid && !fieldOf(u, other(u)).rock) { // v2.0.7:落石の地形効果は回復しない // v1.9.6:麻痺の間は地形の回復もなし
         const h = heal(u, Math.floor(u.maxHp * C.guardField.healPercent / 100));
         if (h > 0) push({ type: "skill", actor: u.side, skill: "守護方陣", field: true, heal: h, healFx: true, forecast: fc(), text: `守護方陣の地形効果!${u.name}のHPを${h}回復` });
       }
@@ -1308,6 +1399,18 @@
           for (const o of bench[u.side] || []) o.guardField = true; // 3on3の味方にも(全ての勝敗が付くまで)
           skillUp(u, "守護方陣", `味方に地形効果(防御+${C.guardField.defense}・回避+${C.guardField.avoid}・ラウンドの終わりにHP${C.guardField.healPercent}%回復)`, { forecast: fc() });
         }
+        // v2.0.7:『落石』開幕に発動し、自分に地形効果(防御+1・回避+10)
+        for (const u of [first, second]) {
+          if (dead() || u.rockField || !hasSkill(u, other(u), "落石")) continue;
+          u.rockField = true;
+          skillUp(u, "落石", `地形効果(防御+${C.rockfall.defense}・回避+${C.rockfall.avoid})。ラウンドの終わりに落石が起きる`, { forecast: fc() });
+        }
+        // v2.0.7:『転写』選んだ武器の効果を装備している武器に写す
+        for (const u of [first, second]) {
+          if (dead() || u.transferDone || !hasSkill(u, other(u), "転写")) continue;
+          const src = applyTransfer(u);
+          if (src) skillUp(u, "転写", `${src.name}の効果を${u.weapon.name}に写した`, { forecast: fc() });
+        }
         for (const u of [first, second]) {
           const foe = other(u);
           if (dead() || !absorbOn(u, foe) || u.absorbFoe === foe.char) continue;
@@ -1330,6 +1433,7 @@
             debuff: {}, roarStacks: 0, rageOn: false, broken: false, cancelNext: 0, laguz: null, phase2: null,
             returnTo: owner, reinforced: true, lateBloom: false, mercyUsed: false, rumbleShown: false, goddessShown: false,
             teamFearSelf: false, // v2.0.2:援軍は恐怖の持ち主ではない(控えに回った呼んだキャラの恐怖は働く)
+            mind: 0, shackleMag: 0, transferDone: true, curseDone: true, // v2.0.7
           });
           push({ type: "swap", actor: u.side, char: ally, weaponId: ally.weapon, forecast: fc(), text: `${name}の援軍:${ally.className}の${ally.name}(Lv${ally.level})が代わりに戦う!` });
         }
@@ -1350,7 +1454,7 @@
             debuff: {}, buff: {}, roarStacks: 0, rageOn: false, broken: false, cancelNext: 0, laguz: cu.laguz, phase2: null,
             returnTo: owner, reinforced: true, cloned: true, clone: true, lateBloom: false, mercyUsed: false, mercyHp: true, rumbleShown: false, goddessShown: false,
             elited: true, alchemyDone: true, charge: null, deathLine: false, deathLineUsed: true, roarStoneUsed: true, holy: owner.holy,
-            teamFearSelf: false,
+            teamFearSelf: false, mind: 0, transferDone: true, curseDone: true, // v2.0.7
           });
           push({ type: "swap", actor: u.side, char: cc, weaponId: (cu.equip || cu.weapon).id, clone: true, forecast: fc(), text: `${name}の分身が代わりに戦う!(HP${half}。本体はHP${owner.hp}で裏に下がる)` });
         }
@@ -1439,6 +1543,22 @@
           u.charge = { round }; u.crouchRound = round;
           skillUp(u, "雌伏", `このラウンドは力を溜める(次のラウンドの最初の一撃が必中・ダメージ${C.crouch.rate}倍)`);
         }
+        // v2.0.7:『呪癒』ラウンドの始めに技の確率で、相手のスキルの1つをランダムに『太陽』に変える(1回だけ)
+        if (!u.curseDone && hasSkill(u, foe, "呪癒") && !isSkillOwner(foe, C.curseHeal.to)) {
+          const list = [foe.skill, ...(foe.extraSkills || [])].filter((n) => n && n !== C.curseHeal.to);
+          if (list.length && rateRoll(u, curStats(u, foe).skl)) {
+            u.curseDone = true;
+            const pick = list[rng.int(0, list.length - 1)];
+            if (foe.skill === pick) foe.skill = C.curseHeal.to;
+            else foe.extraSkills = foe.extraSkills.map((n) => (n === pick ? C.curseHeal.to : n));
+            skillUp(u, "呪癒", `${foe.name}の『${pick}』を『${C.curseHeal.to}』に変えた!`, { target: foe.side, forecast: fc() });
+          }
+        }
+        // v2.0.7:魔力の枷。3ラウンド目から、ラウンドの始めごとに魔力-2(最低 -5 まで)
+        if (u.char && u.char.shackle && round >= C.shackle.fromRound) {
+          const v = Math.max(C.shackle.minTotal, C.shackle.amount - C.shackle.step * (round - C.shackle.fromRound + 1));
+          if (v !== u.shackleMag) { u.shackleMag = v; push({ type: "item", actor: u.side, item: "魔力の枷", forecast: fc(), text: `魔力の枷の反動!${u.name}の魔力-${C.shackle.step}(枷の補正 ${v > 0 ? "+" : ""}${v})` }); }
+        }
         // v1.7.4:『空の祝福』はラウンドの始め → 戦闘の終わり(ラウンドの終わり。『回復』と同じところ)
         if (hasSkill(u, foe, "咆哮") && foe.roarStacks < C.roar.maxStacks && sklRoll(u, foe, "咆哮")) {
           if (resistsDown(foe, u)) { // v1.4.3:安定も下がらない
@@ -1467,19 +1587,37 @@
       const act = (a, d) => { a.roundNo = round; d.roundNo = round; attack(a, d); swapBack(); }; // v2.0.3:roundNo(迅雷)
       act(first, second);
       act(second, first);
-      if (!dead() && calc(first, second).doubles) act(first, second);
-      if (!dead() && calc(second, first).doubles) act(second, first);
+      // v2.0.7:『聖職者』幸運の確率で相手の追撃を受けない
+      const clericBlock = (def, att) => {
+        if (!clericOn(def) || !rng.percent(curStats(def, att).lck)) return false;
+        push({ type: "skill", actor: def.side, skill: "聖職者", classSkill: true, guardFor: att.side, text: `${def.name}の『聖職者』発動!${att.name}の追撃を受けない` });
+        return true;
+      };
+      if (!dead() && calc(first, second).doubles && !clericBlock(second, first)) act(first, second);
+      if (!dead() && calc(second, first).doubles && !clericBlock(first, second)) act(second, first);
       // v1.6.3:『再行動』幸運の確率で、自分だけもう一度攻撃(追撃も含む)。1ラウンドに1回
       for (const u of [first, second]) {
         const foe = other(u);
         if (dead() || !hasSkill(u, foe, "再行動") || u.sleep || !rateRoll(u, curStats(u, foe).lck)) continue;
         skillUp(u, "再行動", "もう一度攻撃");
         act(u, foe);
-        if (!dead() && calc(u, foe).doubles) act(u, foe);
+        if (!dead() && calc(u, foe).doubles && !clericBlock(foe, u)) act(u, foe);
       }
 
       // v1.7.5:状態異常(ポイズン・燃焼)は、ラウンドの終わりにダメージ(前はラウンドの始め)
       for (const u of [first, second]) if (!dead()) slipDamage(u);
+      // v2.0.7:『落石』ラウンドの終わりに、自分・相手・お互いのどれか(同じ確率)に10ダメージ(落石では倒れずHP1残る)。麻痺の間は起きない
+      for (const u of [first, second]) {
+        if (dead() || !u.rockField || u.paralysis || !hasSkill(u, other(u), "落石")) continue;
+        const k = rng.int(0, 2), who = k === 0 ? [u] : k === 1 ? [other(u)] : [u, other(u)];
+        push({ type: "skill", actor: u.side, skill: "落石", rock: k, text: `${u.name}の『落石』!岩が降ってきた!` });
+        for (const t of who) {
+          const d = Math.min(C.rockfall.damage, Math.max(0, t.hp - 1));
+          t.hp -= d;
+          push({ type: "status", target: t.side, damage: d, rock: true, text: `落石が${t.name}に当たった!${d}ダメージ` });
+          if (d > 0) hurtGauge(t, d);
+        }
+      }
       // 『回復』・『空の祝福』(v1.7.4:どちらも戦闘の終わりに回復)
       for (const u of [first, second]) if (!dead()) endHeal(u);
 
@@ -1521,7 +1659,8 @@
       // v1.8.6:『杖』(神官・司祭の兵種スキル)。ラウンドの終わりに幸運%で、6つのうち意味のあるものから1つ
       for (const u of [first, second]) {
         const foe = other(u);
-        if (dead() || u.sleep || u.paralysis || DB.classSkillOf(u.className, u) !== "杖" || !rateRoll(u, curStats(u, foe).lck)) continue;
+        // v2.0.7:『聖職者』(クレリック・神官)も杖を使う。発動率+20%
+        if (dead() || u.sleep || u.paralysis || !hasStaff(u) || !rateRoll(u, curStats(u, foe).lck + (clericOn(u) ? C.cleric.staffRate : 0))) continue;
         const sick = !!(u.status || u.paralysis || u.confusion || u.silence);
         const list = [
           !foe.sleep && "睡眠", !foe.paralysis && "麻痺", !foe.confusion && "混乱", sick && "状態異常回復",
@@ -1679,5 +1818,5 @@
     return { events, winner };
   }
 
-  global.Battle = { cloneChar, incenseAvoid, alchemyOk, fieldOf, elementDrained, absorbOn, chikuwaNext, weaponCategoriesOf, skillRateBonus, fearOn, foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
+  global.Battle = { transferWeapon, transferSource, transferFx, applyTransfer, clericOn, stableOn, cloneChar, incenseAvoid, alchemyOk, fieldOf, elementDrained, absorbOn, chikuwaNext, weaponCategoriesOf, skillRateBonus, fearOn, foeLevelOf, reinforcementChar, elementWeak, promote, classEffect, makeUnit, cloneUnit, previewRoundOne, calc, forecast, bonusSummary, transformPlan, simulate, decideFirst, hasPriority, priorityReason, triangle, attackSpeed, biorhythmMod, drawSkill, skillPool, statsDuel, hasSkill, elemOf, classCrit, elementsOf };
 })(window);

@@ -11,15 +11,17 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=2.0.6">
+<link rel="stylesheet" href="css/style.css?v=2.0.7">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=2.0.6">
-<link rel="stylesheet" href="css/portrait.css?v=2.0.6">
+<link rel="stylesheet" href="css/portrait_auto.css?v=2.0.7">
+<link rel="stylesheet" href="css/portrait.css?v=2.0.7">
 </head>
 <body>
 
   <header class="topbar">
     <button type="button" class="link-btn" data-goto="title" id="nav-home" hidden>タイトルへ戻る</button>
+    <!-- v2.0.7:闘技場の1対1のバトル準備から、キャラ選択に戻る -->
+    <button type="button" class="link-btn nav-apick" id="btn-prep-pick" hidden>キャラ選択へ戻る</button>
     <!-- v1.8.5:アーケードの準備では、「タイトルへ戻る」と同じ段の一番右に「アーケード開始」をいつも出す(下の開始ボタンと同じ) -->
     <button type="button" class="btn btn-main nav-arcstart" id="nav-arcstart" hidden disabled>アーケード開始</button>
   </header>
@@ -46,7 +48,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v2.0.6</p>
+          <p class="version">v2.0.7</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -153,6 +155,28 @@
       <div class="list-layout">
         <ul id="char-list" class="char-list"></ul>
         <div id="char-detail" class="char-detail"></div>
+      </div>
+    </section>
+
+    <!-- v2.0.7:闘技場(1対1)のキャラ選択。誰が戦うかを決めてから、バトル準備へ(ガトー指示) -->
+    <section id="screen-apick" class="screen">
+      <h2 class="screen-title">キャラ選択</h2>
+      <div class="tsetup apick" id="apick">
+        <div class="panel ap-slots" id="ap-slots"></div>
+        <div class="panel tsetup-pick">
+          <div class="ts-pick-head"><span class="ts-picked" id="ap-target"></span>
+            <select id="ap-sort" class="list-sort pick-sort" aria-label="並び順"></select>
+            <button type="button" class="btn btn-small sort-dir" id="ap-dir">昇順 ▲</button>
+            <div class="spacer"></div>
+            <button type="button" class="btn btn-small" id="ap-random">🎲 ランダムに選ぶ</button>
+            <button type="button" class="btn btn-small" id="ap-gen" title="だれも知らないキャラを生み出す(キャラ一覧には入らない。2Pだけ)">🎲 ランダムに生まれたキャラ</button></div>
+          <ul class="ts-chars" id="ap-chars"></ul>
+        </div>
+        <div class="panel ap-set" id="ap-set"></div>
+        <div class="ts-start">
+          <button type="button" class="btn btn-main" id="ap-go">バトル準備へ</button>
+          <p class="muted" id="ap-note">1P・2Pの枠を押してから、下のキャラを選びます。武器・ラグズの化身はバトル準備で選びます。</p>
+        </div>
       </div>
     </section>
 
@@ -273,7 +297,7 @@
           <h3>アーケード</h3>
           <ul class="howto-ul">
             <li>キャラを1人選んで、<b>11連戦</b>を勝ち抜くモードです。敵はランダムに生まれたキャラです(キャラ一覧には入りません)。</li>
-            <li>自分のキャラは<b>Lv1</b>から始まり、敵を倒すたびにレベルが2つ上がります(ラグズはもともと強いので、1勝ごとに1つずつ上がり、イナ戦まではLv10までです。9体目を倒すとエナジーの雫(力+2)と化身の石、イナを倒すとLv+2。アイテムはアーケードの始まりに1つ選びます)。<b>Lv21</b>になるところで上級職にクラスチェンジします。</li>
+            <li>自分のキャラは<b>Lv1</b>から始まり、敵を倒すたびにレベルが2つ上がります(ラグズはもともと強いので、1勝ごとに1つずつ上がり、イナ戦まではLv10までです。9体目を倒すとエナジーの雫(力+2)と化身の石。10体目を倒すと、イナ戦に向けてさらにLv+3(ラグズはLv+5)。アイテムはアーケードの始まりに1つ選びます)。<b>Lv21</b>になるところで上級職にクラスチェンジします。</li>
             <li>敵はLv2から2つずつ強くなり、5体目からスキルを使い、8体目からは上級職です。11体目(<b>EXTRA</b>)は赤竜の<b>イナ</b>(回復・祈り・地の祝福)。</li>
             <li>スキルは最初に2つから1つを選び、勝つたびに「ランダムの2つ」か「倒した敵のスキル」と交換できます(交換しなくてもよい)。<b>9体目</b>を倒すと<b>2つ目のスキル</b>を追加でき、10体目からは1つ目・2つ目の<b>どちらと交換するか</b>を選べます。</li>
             <li>アーケードでは、先攻・後攻を<b>選ぶ権利</b>をルーレットで決めます。権利をもらったら、先攻か後攻を自分で選べます。</li>
@@ -606,6 +630,8 @@
         <button type="button" class="btn btn-small" id="btn-bg" data-bgopen="short" title="戦闘アニメの背景(場所・時間帯・天候)">背景</button>
         <!-- v1.9.9:戦闘アニメの情報ウィンドウ(名前・HP・ATKなどの下のパネル)を閉じる/開く。閉じると隠れていた背景が見える -->
         <button type="button" class="btn btn-small btn-hud" id="btn-hud" title="戦闘アニメの情報ウィンドウ(名前・HPなど)を閉じる/開く">情報:表示</button>
+        <!-- v2.0.7:情報ウィンドウの枠(いつもの枠 ⇄ 金の飾り枠)。背景の設定の中でも変えられる -->
+        <button type="button" class="btn btn-small btn-frame" id="btn-frame" title="戦闘アニメの情報ウィンドウの枠(いつもの枠/金の飾り枠)">枠:いつもの</button>
       </div>
       <ol id="battle-log" class="battle-log"></ol>
       <div id="battle-result" class="battle-result" hidden>
@@ -699,6 +725,8 @@
       <div class="bg-row"><span class="bg-k">場所</span><div class="bo-row bg-v" data-bgk="stage"></div></div>
       <div class="bg-row"><span class="bg-k">時間帯</span><div class="bo-row bg-v" data-bgk="time"></div></div>
       <div class="bg-row"><span class="bg-k">天候</span><div class="bo-row bg-v" data-bgk="weather"></div></div>
+      <!-- v2.0.7:情報ウィンドウ(下のパネル)の枠 -->
+      <div class="bg-row"><span class="bg-k">枠</span><div class="bo-row bg-v" id="bg-frame"><button type="button" class="bo-btn" data-frame="normal">いつもの枠</button><button type="button" class="bo-btn" data-frame="gold">金の飾り枠</button></div></div>
       <div class="warn-buttons"><button type="button" class="btn btn-main" id="btn-bg-close">決定</button></div>
     </div>
   </div>
@@ -784,26 +812,26 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=2.0.6"></script>
-  <script src="js/config.js?v=2.0.6"></script>
-  <script src="js/rng.js?v=2.0.6"></script>
-  <script src="js/gamedb.js?v=2.0.6"></script>
-  <script src="js/generator.js?v=2.0.6"></script>
-  <script src="js/randomchar.js?v=2.0.6"></script>
-  <script src="js/battle.js?v=2.0.6"></script>
-  <script src="js/yourskill.js?v=2.0.6"></script>
-  <script src="js/tournament.js?v=2.0.6"></script>
-  <script src="js/arcade.js?v=2.0.6"></script>
-  <script src="js/teambattle.js?v=2.0.6"></script>
-  <script src="js/knockout.js?v=2.0.6"></script>
-  <script src="js/storage.js?v=2.0.6"></script>
-  <script src="js/ui.js?v=2.0.6"></script>
-  <script src="js/updates.js?v=2.0.6"></script>
+  <script src="js/gamedata.js?v=2.0.7"></script>
+  <script src="js/config.js?v=2.0.7"></script>
+  <script src="js/rng.js?v=2.0.7"></script>
+  <script src="js/gamedb.js?v=2.0.7"></script>
+  <script src="js/generator.js?v=2.0.7"></script>
+  <script src="js/randomchar.js?v=2.0.7"></script>
+  <script src="js/battle.js?v=2.0.7"></script>
+  <script src="js/yourskill.js?v=2.0.7"></script>
+  <script src="js/tournament.js?v=2.0.7"></script>
+  <script src="js/arcade.js?v=2.0.7"></script>
+  <script src="js/teambattle.js?v=2.0.7"></script>
+  <script src="js/knockout.js?v=2.0.7"></script>
+  <script src="js/storage.js?v=2.0.7"></script>
+  <script src="js/ui.js?v=2.0.7"></script>
+  <script src="js/updates.js?v=2.0.7"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=2.0.6"></script>
-  <script src="js/battleanim.js?v=2.0.6"></script>
-  <script src="js/fortune.js?v=2.0.6"></script>
-  <script src="js/shop.js?v=2.0.6"></script>
-  <script src="js/main.js?v=2.0.6"></script>
+  <script src="js/battleanim_sprites.js?v=2.0.7"></script>
+  <script src="js/battleanim.js?v=2.0.7"></script>
+  <script src="js/fortune.js?v=2.0.7"></script>
+  <script src="js/shop.js?v=2.0.7"></script>
+  <script src="js/main.js?v=2.0.7"></script>
 </body>
 </html>
