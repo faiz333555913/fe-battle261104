@@ -2740,6 +2740,11 @@ body:has(#screen-title.active) .topbar { background: none; }
 .arc-item-row b { color: #9fe3b0; }
 .arc-item-row .btn.on { border-color: var(--gold); color: var(--gold); }
 .arc-item-row .arc-item-desc { flex: 1 1 100%; margin: 0; font-size: .75rem; color: var(--muted); }
+/* v2.0.8:敵の持ち物(倒すと手に入る)は小豆色 */
+.arc-item-row.arc-drop-row { border-color: #96514d; background: rgba(150, 81, 77, .22); }
+.arc-item-row.arc-drop-row b { color: #d98a84; }
+.scout-skill.scout-drop .dope-name { color: #d98a84; }
+.arc-drop-row .arc-drop-tag { padding: 1px 8px; border-radius: 999px; background: #96514d; color: #fff; font-size: .72rem; }
 .arc-items4 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 
 /* v1.9.0:EXTRA PLUS(★★★・★★★★) */

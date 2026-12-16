@@ -420,3 +420,33 @@
   body:has(#screen-battle.active) .battle-controls .btn-frame { display: none; }
   .arena .ba-hud-tab { display: none; }
 }
+
+/* v2.0.8:闘技場(1対1)のキャラ選択のスマホ縦。横にはみ出していた(枠の名前・職業が長い)のを直し、
+   押したキャラの能力値は画面の下のパネル(キャラ一覧・アーケードと同じ)で見る(ガトー指示) */
+@media (orientation: portrait) and (max-width: 600px) {
+  .apick { gap: 8px; }
+  .apick > .panel { min-width: 0; padding: 8px 10px; }
+  .ap-slots { gap: 4px; }
+  .ap-slots .tn-v { flex: none; font-size: 14px; }
+  .ap-slot { flex: 1 1 0; min-width: 0; gap: 6px; padding: 6px 6px; }
+  .ap-slot .ap-k { min-width: 0; font-size: 12px; }
+  .ap-slot .char-icon.small { flex: none; }
+  .ap-slot .ap-text { min-width: 0; }
+  .ap-slot .li-name, .ap-slot .li-sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ap-slot .li-sub { font-size: 11px; }
+  .apick .ts-pick-head { flex-wrap: wrap; gap: 6px; }
+  .apick .ts-pick-head .ts-picked { flex: 1 1 100%; }
+  .apick .ts-pick-head .spacer { display: none; }
+  .apick .ts-pick-head select { flex: 1 1 0; min-width: 0; }
+  .apick .ts-chars li { position: relative; }
+  .apick .ts-chars .li-text { min-width: 0; }
+  .apick .ts-chars .li-name, .apick .ts-chars .li-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .apick .ts-chars .ap-tag { position: absolute; top: 3px; right: 4px; margin: 0; }
+  .ap-set .bo-row { flex-wrap: wrap; gap: 6px; }
+  .ap-set .bo-row .bo-btn { flex: 1 1 0; min-width: 0; }
+  .ap-set .fx-toggle { font-size: 12px; }
+  .ap-skill select { flex: 1 1 0; min-width: 0; max-width: 100%; }
+  #screen-apick .ts-start { position: sticky; bottom: calc(var(--pk-h, 0px) + 4px); z-index: 5; margin: 0; }
+  #screen-apick #ap-note { display: none; }
+  #screen-apick #ap-go { box-shadow: 0 4px 14px rgba(0, 0, 0, .7); }
+}

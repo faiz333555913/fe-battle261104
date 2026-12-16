@@ -78,6 +78,8 @@
     statue: { name: "女神の像", desc: "ドーピングアイテム。幸運+2(手に入れたときに使う)", stat: "lck", n: 2 },
   };
   const ITEM_IDS = Object.keys(ITEMS);
+  // v2.0.8:アーケードの始まりに選ぶのは化身の石か女神の像(半化身の腕輪・ベオクガードは道具屋の装備品に。ガトー指示)
+  const START_ITEMS = ["stone", "statue"];
   // v1.9.0:EXTRA PLUS(ふつうのアーケード1対1)。イナを倒すと12体目にアイク(情報は戦うまで出さない)
   const PLUS = {
     STAGE: 12,
@@ -91,7 +93,7 @@
   };
   const isPlusMode = (state) => !!state && !isIke(state) && !isTeam(state);
   // v2.0.7:イナ戦の前のレベルアップ(10体目を倒したとき、ふだんの分に足す)。ベオクはクラスチェンジのあと+3、ラグズはさらに+2
-  const PRE_INA = { beorc: 3, laguz: 5 };
+  const PRE_INA = { beorc: 3, laguz: 2 }; // v2.0.8:ラグズ +5 → +2(ガトー指示)
   // ---- v2.0.4:1対1の21戦版 ----
   const LONG = {
     STAGES: 21,
@@ -195,10 +197,18 @@
     incense: { name: "潜伏の香", desc: "使うと、その試合は化身する前の回避+20(化身すると消える)。3回分", use: "incense", uses: 3 },
     instinct: { name: "獣の本能", desc: "使うと、その試合はHPが半分以下になったとき、すぐに化身する。3回分", use: "instinct", uses: 3 },
     roarstone: { name: "王者の咆哮石", desc: "使うと、その試合で化身した瞬間に相手を麻痺させる(そのラウンドの終わりまで相手のスキルが働かない。1試合1回)。2回分", use: "roarstone", uses: 2 },
+    // v2.0.8:ラグズの道具屋の見直し(ガトー指示)。闘志の薬と、装備品(ベオクガード・半化身の腕輪・ラグズアーマー。GEAR)
+    potion: { name: "闘志の薬", desc: "使うと、その試合は力+6。攻撃するたびに1ずつ下がる(0まで)。2回分", use: "potion", uses: 2 },
+    beorcGuard: { name: "ベオクガード", desc: "装備すると、ベオクから受ける、ラグズに特効の武器の特効が無効になる", gear: "beorcGuard" },
+    bracelet: { name: "半化身の腕輪", desc: "装備すると、いつも化身した状態になる。装備中は力・技・速さ・魔防-2、守備-1", gear: "bracelet" },
+    laguzArmor: { name: "ラグズアーマー", desc: "装備すると守備・魔防+2。化身する前にダメージを受けたときの化身ゲージ+1", gear: "laguzArmor" },
   };
+  // v2.0.8:ラグズの道具屋に並ぶ品物(王者の咆哮石のほかは削除。ガトー指示)。持っている装備品は並ばない
+  const LAGUZ_SHOP = ["roarstone", "potion", "beorcGuard", "bracelet", "laguzArmor"];
+  const laguzShopOptions = (state) => LAGUZ_SHOP.filter((id) => !(SHOP_ITEMS[id].gear && (state.gear || []).includes(SHOP_ITEMS[id].gear)));
   // v2.0.6:使う試合を選ぶ道具(state.itemLeft[use] = 残りの回数、state.itemUse[use] = この試合で使う)と、キャラに付ける印
-  const USE_ITEMS = { wild: "wildBlood", incense: "incense", instinct: "instinct", roarstone: "roarStone", shackle: "shackle" };
-  const USE_LAGUZ_ONLY = ["wild", "incense", "instinct", "roarstone"]; // v2.0.7:魔力の枷はだれでも
+  const USE_ITEMS = { wild: "wildBlood", incense: "incense", instinct: "instinct", roarstone: "roarStone", shackle: "shackle", potion: "fightPotion" };
+  const USE_LAGUZ_ONLY = ["wild", "incense", "instinct", "roarstone", "potion"]; // v2.0.7:魔力の枷はだれでも
   // ================= v2.0.7:装備品・道具(アーケード1対1。ガトー指示) =================
   //   ・炎特化の魔道士・クレリック・神官は、店(5体目のあと・21戦版の15体目のあと)で、道具屋の品物(MAGE_SHOP)から1つもらえる
   //   ・ボス以外の敵は DROP.percent% で品物を1つ持つ(装備できるものは装備している)。倒すと必ず手に入る(ドロップでしか手に入らないものもある)
@@ -224,6 +234,11 @@
     statue: { name: "女神の像", kind: "dope", drop: true, stat: "lck", n: 2, desc: "ドーピング。幸運+2(手に入れたときに使う)" },
     dshield: { name: "竜の盾", kind: "dope", drop: true, stat: "def", n: 2, desc: "ドーピング。守備+2(手に入れたときに使う)" },
     talisman: { name: "魔除け", kind: "dope", drop: true, stat: "res", n: 2, desc: "ドーピング。魔防+2(手に入れたときに使う)" },
+    // v2.0.8:ラグズの道具屋の装備品(ガトー指示)。ベオクガード・半化身の腕輪は、前はアーケードの始まりに選ぶアイテムだった
+    beorcGuard: { name: "ベオクガード", kind: "equip", who: "laguz", desc: "ラグズ専用。装備すると、ベオクから受ける、ラグズに特効の武器の特効が無効になる", flag: "beorcGuard" },
+    bracelet: { name: "半化身の腕輪", kind: "equip", who: "laguz", desc: "ラグズ専用。装備すると、いつも化身した状態になる。装備中は力・技・速さ・魔防-2、守備-1",
+      stats: { str: -2, skl: -2, spd: -2, res: -2, def: -1 }, set: { alwaysTransformed: true, gaugeStart: 20, bracelet: true } },
+    laguzArmor: { name: "ラグズアーマー", kind: "equip", who: "laguz", desc: "ラグズ専用。装備すると守備・魔防+2。化身する前にダメージを受けたときの化身ゲージ+1", stats: { def: 2, res: 2 }, flag: "laguzArmor" },
   };
   const MAGE_SHOP = ["priestRing", "mageRing", "shackle", "gouma"];
   const MAGE_CLASSES = ["クレリック", "神官", "魔道士(炎特化・男)"];
@@ -287,6 +302,7 @@
       if (c.statsHuman) c.statsHuman[k] = Math.max(0, (c.statsHuman[k] || 0) + v);
     }
     if (g.flag) c[g.flag] = true;
+    if (g.set) Object.assign(c, g.set); // v2.0.8:半化身の腕輪
     if (g.skills) c.accSkills = (c.accSkills || []).concat(g.skills);
     c.gearName = g.name;
     return c;
@@ -313,7 +329,7 @@
   const IKE_NO_ENEMY_SKILLS = ["天空", "勇将", "瞬殺", "援軍"];
   const NORMAL_NO_ENEMY_SKILLS = ["天空"]; // v1.9.6(ガトー指示)
   // v1.6.7:アーケードのランダムの敵に出さないスキル(ふつう・アイクモードとも)
-  const NO_ENEMY_SKILLS = ["女神の加護", "転写"]; // v2.0.7:転写は味方専用
+  const NO_ENEMY_SKILLS = ["女神の加護", "転写"]; // v2.0.7:転写は味方専用 v2.0.8:転写はベオク専用(敵は武器が1つなので今までどおり持たない)
   // 18体目のイナ:半化身の指輪(化身ゲージ20でスタート)・能力値を下げる
   const IKE_INA_DELTA = { str: -5, skl: -2, spd: -1, def: -2, res: -2 };
   const ROBE_STAGE = 1, ROBE_HP = 7;
@@ -678,6 +694,7 @@
     }
     // スキル:5体目から(抽選と同じ。武器スキルとかぶらない)
     const unit = global.Battle.makeUnit(e, e.weapon, "right");
+    unit.arcEnemy = true; // v2.0.8:アーケードの敵専用のスキル(慧眼)も抽選に入る
     // v1.6.5:アイクモードでは天空・勇将・瞬殺・援軍は出ない
     // v1.6.7:ランダムの敵は(ふつう・アイクとも)女神の加護を持たない。持つのはアシュナードだけ
     // v1.9.6:ふつうのアーケード(1対1・3on3)の敵にも天空は出ない(アイクモードは前から出ない)
@@ -737,7 +754,7 @@
     };
     if (mode === "normal" && opts.long && !opts.team) state.long = true; // v2.0.4:1対1の21戦版
     // v1.9.3:ラグズ(ふつうのアーケード1対1)は、開幕にアイテムを1つ選ぶ(前は3体目を倒したとき)
-    if (mode === "normal" && isLaguz(char) && !opts.team) state.pending.push({ type: "itempick", options: ITEM_IDS.slice() });
+    if (mode === "normal" && isLaguz(char) && !opts.team) state.pending.push({ type: "itempick", options: START_ITEMS.slice() }); // v2.0.8:化身の石か女神の像
     if (state.skillMode === "carry") {
       state.pending.push({ type: "skill", mode: "start", options: drawSkills(skillPoolFor(char), 2, [], rng).map((name) => ({ name, from: "random" })) });
     }
@@ -795,7 +812,7 @@
         // 半化身の腕輪:いつも化身。力・技・速さ・魔防-2、守備-1(化身前・化身後とも。0より下にはならない)
         for (const [k, d] of Object.entries(ITEMS.bracelet.penalty)) { c.stats[k] = Math.max(0, c.stats[k] + d); c.statsHuman[k] = Math.max(0, c.statsHuman[k] + d); }
         c.alwaysTransformed = true; c.gaugeStart = 20; c.bracelet = true;
-      } else if (state.useStone && (state.stoneLeft || 0) > 0) { // v1.9.3:イナのあとの化身の石も(アイテム欄とは別)
+      } else if (state.useStone && (state.stoneLeft || 0) > 0 && state.equip !== "bracelet") { // v2.0.8:半化身の腕輪(装備品)のときは使わない // v1.9.3:イナのあとの化身の石も(アイテム欄とは別)
         c.gaugeStart = 20; c.stoneOn = true; // 化身の石:化身ゲージ20から
       }
       if (state.item === "guard") c.beorcGuard = true; // ベオクガード
@@ -1007,7 +1024,7 @@
         if (!isLaguz(saved) && !state.promoted && state.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(state.baseClass)) classChange(state);
         else levelUps(state, saved, 1, rng, true);
       }
-      // v2.0.7:イナ戦の前(10体目を倒したとき)に、さらにレベルアップ(クラスチェンジのあと Lv+3、ラグズは Lv+5。11戦・21戦とも。ガトー指示)
+      // v2.0.7:イナ戦の前(10体目を倒したとき)に、さらにレベルアップ(クラスチェンジのあと Lv+3、ラグズは Lv+5 → v2.0.8:Lv+2。11戦・21戦とも。ガトー指示)
       if (stage === STAR_STAGE && isPlusMode(state)) levelUps(state, saved, Math.max(0, Math.min(isLaguz(saved) ? PRE_INA.laguz : PRE_INA.beorc, MAX_LV - state.level)), rng, true);
       // v1.9.0:ラグズは3体目を倒すと、アイテムを1つ選んで手に入れる → v1.9.3:アーケードの開幕に(create)
       // v1.8.6:倒した敵の武器が自分でも使えるなら、持っている武器と交換して手に入れられる
@@ -1029,7 +1046,7 @@
       // v2.0.4:21戦版は15体目を倒したときにも(武器屋は★3〜5・錬成は★3以下)
       const shop2 = isLong(state) && stage === LONG.SHOP;
       if (!isTeam(state) && ((!state.plus && stage === SHOP.STAGE) || shop2)) {
-        state.pending.push(isLaguz(saved) ? { type: "shop", laguz: true, options: SHOP_ITEM_IDS.slice(), sold: [], forged: [], part2: shop2 }
+        state.pending.push(isLaguz(saved) ? { type: "shop", laguz: true, options: laguzShopOptions(state), sold: [], forged: [], part2: shop2 } // v2.0.8:LAGUZ_SHOP
           : { type: "shop", options: shopOptions(state, saved, shop2), sold: [], forged: [], part2: shop2,
             ...(MAGE_CLASSES.includes(state.baseClass) ? { gear: MAGE_SHOP.slice(), gearSold: [] } : {}) }); // v2.0.7:炎特化の魔道士・クレリック・神官は道具屋の品物も
       }
@@ -1056,11 +1073,15 @@
       // v1.8.6:ふつうのアーケードは7体目(addSkillStage)
       const AS = addSkillStage(state);
       const mode = stage === AS || (stage > AS && have.length < 2) ? "add" : stage > AS ? "swap2" : "swap";
-      if (opts.length) state.pending.push({ type: "skill", mode, options: opts });
+      // v2.0.8:21戦版の16体目(アイク)からは、3つ目のスキルとも交換できる(ガトー指示)
+      const three = mode === "swap2" && isLong(state) && stage >= LONG.IKE && have.length >= 3;
+      if (opts.length) state.pending.push({ type: "skill", mode, options: opts, ...(three ? { three: true } : {}) });
       // v2.0.7:21戦版は15体目を倒したとき(アイク戦の前)に3つ目のスキル(前はイナのあと。ガトー指示)
       if (isLong(state) && stage === LONG.SHOP && state.skills.length < 3) {
-        const third = skillPoolFor(saved, state.className).map((s) => s.name).filter((n) => !have.includes(n) && !PLUS.NO_THIRD.includes(n));
-        if (third.length) state.pending.push({ type: "skill", mode: "add3", plus: true, long: true, options: third.map((name) => ({ name, from: "third" })) });
+        // v2.0.8:好きなスキルから選ぶのはやめ、ランダムな3つから1つ(ガトー指示)
+        const pool = skillPoolFor(saved, state.className).filter((s) => !PLUS.NO_THIRD.includes(s.name));
+        const third = drawSkills(pool, 3, have, global.Rng.createSeededRng(`${state.seed}|third${stage}`));
+        if (third.length) state.pending.push({ type: "skill", mode: "add3", plus: true, long: true, random3: true, options: third.map((name) => ({ name, from: "random" })) });
       }
       // v1.6.3:21体目(アシュナード)に進めるときは、3つ目のスキルを選べる
       if (isIke(state) && stage === IKE.BOSS && state.bonus) {
@@ -1125,6 +1146,7 @@
       if (p.mode === "start") state.skills = [name];
       else if (p.mode === "add") state.skills = [state.skills[0], name].filter(Boolean);
       else if (p.mode === "add3") state.skills = state.skills.slice(0, 2).concat([name]); // v1.6.3:3つ目
+      else if (p.mode === "swap2" && p.three) state.skills[Math.max(0, Math.min(slot | 0, state.skills.length - 1))] = name; // v2.0.8:3つ目とも交換
       else if (p.mode === "swap2") state.skills[slot === 1 && state.skills.length > 1 ? 1 : 0] = name;
       else state.skills[0] = name;
     }
@@ -1406,6 +1428,7 @@
   }
   function buyShopItem0(state, id) {
     const it = SHOP_ITEMS[id];
+    if (it.gear) { const g = giveGear(state, it.gear, { shop: true }); return g ? { ...g, chosen: true } : null; } // v2.0.8:ラグズの道具屋の装備品
     if (it.holy) {
       const h0 = state.holyLeft || 0;
       state.holyLeft = h0 + it.holy; state.useHoly = false;
@@ -1495,7 +1518,7 @@
     TEAM_SIZE, isTeam, createTeam, makeTeamEnemies, winTeam, teamSkillMode, teamCanTake, chooseTeamSkill, usable,
     ADD_SKILL_STAGE_NORMAL, addSkillStage, NO_FORGE_UNTIL, STRONG_WEAPON_FROM, EARLY_NO_CLASSES, MIN_LEVEL_GAINS, ensureMinGains,
     GEAR, MAGE_SHOP, MAGE_CLASSES, DROP, PRE_INA, USE_LAGUZ_ONLY, gearFits, gearWho, giveGear, equipGear, applyGear, rollDrop, buyGear, // v2.0.7
-    SHOP, SHOP_ITEMS, USE_ITEMS, consumeUseItems, toggleUseItem, canForgeLaguz, consumeHoly, shopOptions, canForge, buyWeapon, forgeWeapon, buyShopItem, leaveShop, // v2.0.0
+    SHOP, SHOP_ITEMS, LAGUZ_SHOP, START_ITEMS, laguzShopOptions, USE_ITEMS, consumeUseItems, toggleUseItem, canForgeLaguz, consumeHoly, shopOptions, canForge, buyWeapon, forgeWeapon, buyShopItem, leaveShop, // v2.0.0
     PLUS, isPlusMode, plusIke, plusLeft, star5Options, chooseStar5, ITEM_STAGE, ITEMS, ITEM_IDS, chooseItem, consumeStone, VALKYRIE, heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
     LONG, isLong, isPlusIke, part2Continues, bossLeft, VOLGRAN, volgran, enemyMode, // v2.0.4:21戦版
     makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName, growthOf,

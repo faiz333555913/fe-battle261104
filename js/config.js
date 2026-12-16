@@ -230,8 +230,8 @@
         heal: { label: "攻撃を当てるとHP5回復", hp: 5 },
       },
     },
-    jinrai: { rounds: 2 },
-    crouch: { chanceDiv: 2, rate: 2.5 },
+    jinrai: { rounds: 1 }, // v2.0.8:2 → 1ラウンド(ガトー指示)
+    crouch: { chanceDiv: 1, rate: 2.5 }, // v2.0.8:技÷2 → 技%(ガトー指示)
     alchemy: { maxStars: 4 },
     // v2.0.6:『分身』(検閲と置きかえ。ガトー指示)。開幕に自分のHPを hpRate だけ分身に分ける(分身のHPは切り捨て、本体に残りが残る)
     clone: { hpRate: 0.5 },
@@ -246,13 +246,16 @@
     //   精神攻撃:攻撃を当てたとき 技+魔力 の確率で相手にカウンター+1。lost 個で倒れる
     //   呪癒:相手の回復を、相手へのダメージ(HP1残る)か自分の回復に(半々)。ラウンドの始めに技の確率で相手のスキル1つを太陽に(1回だけ)
     //   慧眼:相手の見切りの影響を受けない・命中+hit
-    impact: { maxSpd: 15 },
+    impact: { maxSpd: 10 }, // v2.0.8:15 → 10(ガトー指示)
     // v2.0.7:魔力の枷(アーケードの道具)。使った試合は魔力+amount、fromRound ラウンド目からラウンドの始めごとに -step(最低 minTotal まで)
     shackle: { amount: 5, fromRound: 3, step: 2, minTotal: -5 },
-    rockfall: { damage: 10, defense: 1, avoid: 10 },
+    // v2.0.8:ラグズの道具屋(ガトー指示)。闘志の薬:使った試合は力+str、攻撃するたびに -step(0まで)。ラグズアーマー:化身前にダメージを受けたときの化身ゲージ+gauge
+    fightPotion: { str: 6, step: 1 },
+    laguzArmor: { gauge: 1 },
+    rockfall: { damage: 10, defense: 1, avoid: 10, priority: 2 }, // v2.0.8:優先度+2(ガトー指示)
     mindAttack: { lost: 5 },
     curseHeal: { to: "太陽" },
-    keenEye: { hit: 10 },
+    keenEye: { hit: 5, avoid: 5 }, // v2.0.8:命中+10 → 命中・回避+5、アーケードの敵専用(ガトー指示)
     deathLine: { stats: { str: 5, spd: 5, def: -5, res: -5 } },
     // 援軍:ペガサスナイト Lv15(v1.6.4:Lv10→15)・手槍。falconPercent%(v1.6.4:5→8、v1.6.7:8→12)でファルコンナイト Lv1・ぎんの槍
     // v1.6.7:ファルコンナイトは、ペガサスナイトを falconFromLevel(20)まで上げてからクラスチェンジした強さ

@@ -276,6 +276,7 @@
     // v1.9.6:職業名そのまま(パラディン(弓・男)など)でも照合する
     if (s.onlyClasses && !s.onlyClasses.includes(base) && !s.onlyClasses.includes(who.className || "")) return false;
     if (s.raceOnly && who.race !== s.raceOnly) return false;
+    if (s.arcEnemyOnly && !who.arcEnemy) return false; // v2.0.8:慧眼はアーケードの敵だけ
     if (s.laguzOnly && (!laguz || (s.excludeClasses || []).includes(base))) return false;
     return true;
   }

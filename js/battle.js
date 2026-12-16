@@ -48,6 +48,7 @@
       laguz: null,
       holy: char.holyWater ? C.holyWater.amount : 0, // v2.0.0:聖水(魔防+7、ラウンドごとに-1)
       shackleMag: char.shackle ? C.shackle.amount : 0, // v2.0.7:魔力の枷(魔力+5。3ラウンド目から毎ラウンド-2)
+      potion: char.fightPotion ? C.fightPotion.str : 0, // v2.0.8:闘志の薬(力+6。攻撃するたびに-1、0まで)
     };
     // ラグズ(v1.3.0):最初は化身前。化身ゲージの初期値は幸運(上限20)
     if (char.race === "ラグズ" && char.statsHuman) {
@@ -172,7 +173,7 @@
   // v1.6.3:使える・使えないの判定は DB.skillFits にまとめた(翼の守護はタカ・カラスだけ、v1.8.5:大盾はベオクだけ)
   function skillPool(u) {
     const ws = u && u.weapon ? DB.weaponSkillsOf(u.weapon) : [];
-    const who = u ? { race: u.laguz || (u.char && u.char.race === "ラグズ") ? "ラグズ" : "ベオク", className: u.className, magic: !!u.weapon.isMagic } : { race: "ベオク", className: "", magic: false };
+    const who = u ? { race: u.laguz || (u.char && u.char.race === "ラグズ") ? "ラグズ" : "ベオク", className: u.className, magic: !!u.weapon.isMagic, arcEnemy: !!u.arcEnemy } : { race: "ベオク", className: "", magic: false };
     return DB.skills.filter((s) => !ws.includes(s.name) && DB.skillFits(s, who));
   }
   // v1.6.5:exclude に入っているスキルは出さない(アイクモードの敵)
@@ -245,6 +246,7 @@
     for (const [k, v] of Object.entries(u.buff || {})) s[k] = (s[k] || 0) + v;
     // v2.0.7:アーケードの道具・装備品(魔力の枷/剛魔の腕輪:力を魔力に足す/猛牙の首飾り:化身中 力+2・速さ+1)
     if (u.shackleMag) s.mag = Math.max(0, s.mag + u.shackleMag);
+    if (u.potion > 0) s.str += u.potion; // v2.0.8:闘志の薬(アイテムなので麻痺でも消えない)
     if (u.char && u.char.fang && u.laguz && u.laguz.transformed) { s.str += 2; s.spd += 1; }
     if (!stableOn(u, enemy)) { // v1.4.3:安定は下がった能力を受けない(v2.0.7:聖職者も)
       for (const [k, v] of Object.entries(u.debuff || {})) s[k] = Math.max(0, s[k] + v);
@@ -419,6 +421,7 @@
     // 回避
     let avoid = attackSpeed(def, att) * 2 + d.lck + bioD.avoid + eD.avoid + def.weapon.avoidBonus + fD.avoid;
     if (hasSkill(def, att, "順風耳")) avoid += 20;
+    if (hasSkill(def, att, "慧眼")) avoid += C.keenEye.avoid; // v2.0.8:慧眼の回避+5
     avoid += classEffect(def).avoid || 0; // v1.4.5:俊足
     avoid += incenseAvoid(def); // v2.0.6:潜伏の香
     // v1.8.6:『恐怖』相手(恐怖をかけられた側)の回避-10。護り手・安定は下がらない
@@ -464,7 +467,7 @@
     const enemyAs = attackSpeed(def, att);
     // v1.4.3:『安定』を持つ相手には追撃できない
     // v1.6.1:holdBack(アイクモード11体目の漆黒の騎士)は2回攻撃しない
-    // v2.0.3:『迅雷』1・2ラウンド目は攻速に関わらず必ず追撃(roundNo はラウンドの始めに入る。戦闘の外の予測は1ラウンド目)
+    // v2.0.3:『迅雷』1・2ラウンド目(v2.0.8:1ラウンド目だけ)は攻速に関わらず必ず追撃(roundNo はラウンドの始めに入る。戦闘の外の予測は1ラウンド目)
     const jinrai = hasSkill(att, def, "迅雷") && (att.roundNo || 1) <= C.jinrai.rounds;
     const doubles = (as - enemyAs >= C.doubleAttackThreshold || jinrai) && !hasSkill(def, att, "安定") && !att.holdBack && !(YSH() && YSH().noDouble(att, def));
     const hits = w.brave ? 2 : 1;
@@ -508,7 +511,7 @@
       attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble + (w.effBonus && DB.isEffective(w, enemy.className) ? w.effBonus : 0),
       defense: el.defense + (ew.isMagic ? sb.res || 0 : sb.def || 0) + fd.defense,
       hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) + (hasSkill(u, enemy, "慧眼") ? C.keenEye.hit : 0) + (ce.hit || 0) - taunted - feared - lightDown,
-      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared + fd.avoid + incenseAvoid(u),
+      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (hasSkill(u, enemy, "慧眼") ? C.keenEye.avoid : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared + fd.avoid + incenseAvoid(u),
       crit: b.crit + (w.critBonus || 0) + classCrit(u) + Math.floor((sb.skl || 0) / 2) + (Math.floor(now.skl / 2) - Math.floor(form.skl / 2)) + (rageSkills(u, enemy).includes("怒り") && !w.noCrit ? 50 : 0) + tauntCrit - shadowCrit - (w.noCrit ? 0 : feared),
     };
   }
@@ -783,6 +786,7 @@
     const damageTo = (u, amount) => { const dealt = Math.min(amount, u.hp); u.hp -= dealt; return dealt; };
     const heal0 = (u, amount) => { if (YSH()) amount = YSH().healMod(u, amount); const h = Math.min(amount, u.maxHp - u.hp); u.hp += h; return h; };
     // v2.0.7:『呪癒』相手(foe)が持っていると、回復は相手へのダメージ(HP1残る)か、相手(呪癒の持ち主)の回復に変わる(半々)。0 を返す
+    const cursedBy = (u) => { const foe = other(u); return !!(foe && foe.hp > 0 && u.hp > 0 && u.hp < u.maxHp && hasSkill(foe, u, "呪癒")); }; // v2.0.8
     const heal = (u, amount) => {
       const foe = other(u);
       const want = Math.min(amount, u.maxHp - u.hp);
@@ -867,7 +871,8 @@
         if (u.hurtRound === round) return;
         u.hurtRound = round;
       }
-      gainGauge(u, C.laguzGauge.damageGain);
+      // v2.0.8:ラグズアーマー。化身する前にダメージを受けたときの化身ゲージ+1
+      gainGauge(u, C.laguzGauge.damageGain + (u.char && u.char.laguzArmor && u.laguz && !u.laguz.transformed ? C.laguzArmor.gauge : 0));
       if (combo === 0) transformNow(u);
     };
     // (v1.6.4 の「化身前に攻撃が当たると自分のゲージ+1」は v1.6.5 で廃止)
@@ -890,7 +895,15 @@
     }
 
     // 1発の攻撃
+    // v2.0.8:闘志の薬。攻撃するたびに(当たっても外れても)力の上がり分-1。0になったら知らせる
     function strike(att, def, opts = {}) {
+      strikeBody(att, def, opts);
+      if (att.potion > 0) {
+        att.potion -= C.fightPotion.step;
+        if (att.potion <= 0) { att.potion = 0; push({ type: "item", actor: att.side, item: "闘志の薬", float: "闘志の薬が切れた", forecast: fc(), text: `${att.name}の闘志の薬の効果が切れた` }); }
+      }
+    }
+    function strikeBody(att, def, opts = {}) {
       // v1.6.4:『キャンセル』は攻撃(流星・連続・天空などの1撃ずつ)のたびに、発動するかを決める
       // v1.9.1:発動は「攻撃した瞬間」(戦闘アニメでは、その1撃が届いたときに帯を出す。guardFor = 攻撃した側)。
       //   連続攻撃(流星・天空・連続・勇者の武器・追撃など)は、1撃ごとに判定し、発動した回数だけ相手の攻撃を無効にする
@@ -1285,7 +1298,10 @@
       if (YSH() && u.hp > 0) { const h = YSH().endHeal(u, other(u)); for (const t of YSH().take(u)) push({ type: "ys", actor: u.side, text: t }); if (h) { const hh = heal(u, h); if (hh) push({ type: "ys", actor: u.side, text: `${u.name}のマイスキル!HPを${hh}回復` }); } }
       for (const [name, pct] of [["回復", 10], ["空の祝福", C.skyBlessingPercent]]) {
         if (u.hp <= 0 || u.hp >= u.maxHp || !hasSkill(u, other(u), name)) continue;
-        const h = heal(u, Math.floor(u.maxHp * pct / 100));
+        const amt = Math.floor(u.maxHp * pct / 100);
+        // v2.0.8:相手の『呪癒』で変わるときは、先に回復のスキルを出してから呪癒(前は呪癒のあとに「HPを0回復」と出て、変わっていないように見えた)
+        if (amt > 0 && cursedBy(u)) { skillUp(u, name, "……しかし回復の力が呪われた!"); heal(u, amt); continue; }
+        const h = heal(u, amt);
         skillUp(u, name, `HPを${h}回復`, { heal: h });
       }
       // v1.9.4:『守護方陣』の地形効果。ラウンドの終わりに最大HPの10%回復(援軍・3on3の味方も)
@@ -1433,7 +1449,7 @@
             debuff: {}, roarStacks: 0, rageOn: false, broken: false, cancelNext: 0, laguz: null, phase2: null,
             returnTo: owner, reinforced: true, lateBloom: false, mercyUsed: false, rumbleShown: false, goddessShown: false,
             teamFearSelf: false, // v2.0.2:援軍は恐怖の持ち主ではない(控えに回った呼んだキャラの恐怖は働く)
-            mind: 0, shackleMag: 0, transferDone: true, curseDone: true, // v2.0.7
+            mind: 0, shackleMag: 0, potion: 0, transferDone: true, curseDone: true, // v2.0.7 v2.0.8:闘志の薬
           });
           push({ type: "swap", actor: u.side, char: ally, weaponId: ally.weapon, forecast: fc(), text: `${name}の援軍:${ally.className}の${ally.name}(Lv${ally.level})が代わりに戦う!` });
         }
@@ -1537,9 +1553,9 @@
           const up = [m.might && `威力+${m.might}`, m.hit && `命中+${m.hit}`, m.crit && `必殺+${m.crit}`, m.weight && `重さ${m.weight}`].filter(Boolean).join("・");
           skillUp(u, "錬金", `${nw.name}を錬成!${up}`, { buffText: "錬成", mark: m, forecast: fc() });
         }
-        // v2.0.3:『雌伏』ラウンドの始めに技÷2の確率。そのラウンドは攻撃せず力を溜める(溜められるのは1回分)
+        // v2.0.3:『雌伏』ラウンドの始めに技÷2(v2.0.8:技)の確率。そのラウンドは攻撃せず力を溜める(溜められるのは1回分)
         crouchLost(u);
-        if (!u.charge && !u.paralysis && hasSkill(u, foe, "雌伏") && rateRoll(u, Math.floor(curStats(u, foe).skl / C.crouch.chanceDiv))) {
+        if (!u.charge && !u.paralysis && hasSkill(u, foe, "雌伏") && rateRoll(u, Math.floor(curStats(u, foe).skl / C.crouch.chanceDiv))) { // v2.0.8:技÷2 → 技%(chanceDiv 1)
           u.charge = { round }; u.crouchRound = round;
           skillUp(u, "雌伏", `このラウンドは力を溜める(次のラウンドの最初の一撃が必中・ダメージ${C.crouch.rate}倍)`);
         }
@@ -1551,13 +1567,13 @@
             const pick = list[rng.int(0, list.length - 1)];
             if (foe.skill === pick) foe.skill = C.curseHeal.to;
             else foe.extraSkills = foe.extraSkills.map((n) => (n === pick ? C.curseHeal.to : n));
-            skillUp(u, "呪癒", `${foe.name}の『${pick}』を『${C.curseHeal.to}』に変えた!`, { target: foe.side, forecast: fc() });
+            skillUp(u, "呪癒", `${foe.name}の『${pick}』を『${C.curseHeal.to}』に変えた!`, { target: foe.side, forecast: fc(), skillSwap: { side: foe.side, name: foe.name, from: pick, to: C.curseHeal.to } }); // v2.0.8:画面のスキルも書きかえる
           }
         }
         // v2.0.7:魔力の枷。3ラウンド目から、ラウンドの始めごとに魔力-2(最低 -5 まで)
         if (u.char && u.char.shackle && round >= C.shackle.fromRound) {
           const v = Math.max(C.shackle.minTotal, C.shackle.amount - C.shackle.step * (round - C.shackle.fromRound + 1));
-          if (v !== u.shackleMag) { u.shackleMag = v; push({ type: "item", actor: u.side, item: "魔力の枷", forecast: fc(), text: `魔力の枷の反動!${u.name}の魔力-${C.shackle.step}(枷の補正 ${v > 0 ? "+" : ""}${v})` }); }
+          if (v !== u.shackleMag) { u.shackleMag = v; push({ type: "item", actor: u.side, item: "魔力の枷", float: `魔力-${C.shackle.step}`, forecast: fc(), text: `魔力の枷の反動!${u.name}の魔力-${C.shackle.step}(枷の補正 ${v > 0 ? "+" : ""}${v})` }); }
         }
         // v1.7.4:『空の祝福』はラウンドの始め → 戦闘の終わり(ラウンドの終わり。『回復』と同じところ)
         if (hasSkill(u, foe, "咆哮") && foe.roarStacks < C.roar.maxStacks && sklRoll(u, foe, "咆哮")) {
