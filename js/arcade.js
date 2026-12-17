@@ -753,6 +753,7 @@
       pending: [],          // これから見せるレベルアップ・スキルの選択
     };
     if (mode === "normal" && opts.long && !opts.team) state.long = true; // v2.0.4:1対1の21戦版
+    if (mode === "normal" && opts.road && !opts.team) roadInit(state); // 試作:遠征モード
     // v1.9.3:ラグズ(ふつうのアーケード1対1)は、開幕にアイテムを1つ選ぶ(前は3体目を倒したとき)
     if (mode === "normal" && isLaguz(char) && !opts.team) state.pending.push({ type: "itempick", options: START_ITEMS.slice() }); // v2.0.8:化身の石か女神の像
     if (state.skillMode === "carry") {
@@ -782,6 +783,16 @@
     };
   }
   function ensureEnemy(state) {
+    // 試作:遠征モードは、戦うマスに入ったときに敵を作る(マップを見ている間は敵なし)
+    if (isRoad(state)) {
+      const cur = state.road.cur;
+      if (!cur || !["battle", "elite", "boss"].includes(cur.type)) return null;
+      if (!state.enemies[state.stage]) state.enemies[state.stage] = roadMakeEnemy(state, null, cur.floor, cur.col, cur.type);
+      const e0 = state.enemies[state.stage];
+      rollDrop(state, e0);
+      if (eliteLocked(state)) e0.noElite = true;
+      return e0;
+    }
     if (!state.enemies[state.stage] && isPlusIke(state) && state.plus && state.stage === PLUS.STAGE) state.enemies[state.stage] = plusIke(state);
     // v2.0.4:21戦版の16体目はアイク
     if (!state.enemies[state.stage] && isLong(state) && state.stage === LONG.IKE) state.enemies[state.stage] = plusIke(state, LONG.IKE, LONG.IKE_LV, LONG.IKE_DEF);
@@ -824,7 +835,9 @@
     // v2.0.7:魔力の枷はラグズでなくても
     for (const [use, flag] of Object.entries(USE_ITEMS)) if ((isLaguz(saved) || !USE_LAGUZ_ONLY.includes(use)) && (state.itemUse || {})[use] && ((state.itemLeft || {})[use] || 0) > 0) c[flag] = true;
     // v2.0.7:装備品(1つだけ)
-    if (state.equip && (state.gear || []).includes(state.equip) && gearFits(state.equip, gearWho(state, saved))) applyGear(c, state.equip);
+    if (isRoad(state)) { for (const id of state.gear || []) if (gearFits(id, gearWho(state, saved))) applyGear(c, id); } // 試作:遠征は装備品が全部効く
+    else if (state.equip && (state.gear || []).includes(state.equip) && gearFits(state.equip, gearWho(state, saved))) applyGear(c, state.equip);
+    if (isRoad(state)) c.koDmg = state.road.dmg || 0; // 試作:遠征はHPを持ち越す(受けたダメージの分だけ減って始まる。battle.js makeUnit)
     return c;
   }
   // v1.9.0:アイテムを選ぶ(id は ITEMS のキー)。女神の像はその場で使う(幸運+2)
@@ -876,7 +889,7 @@
   // v1.9.6:『エリート』を持っていると、アーケードでは成長率がすべて+10%、1勝で上がるレベルが+1(ふつうのアーケード。ガトー指示)
   const ELITE = { growth: 10 }; // v1.9.6(下方):Lv+1は削除。成長率+10だけ
   // v1.9.6(下方):ふつうのアーケードでは、イナ戦(EXTRA)まで『エリート』でクラスチェンジしない(アイクモードは対象外)
-  const eliteLocked = (root) => !!root && !isIke(root) && typeof root.stage === "number" && root.stage < EXTRA;
+  const eliteLocked = (root) => !!root && !isIke(root) && typeof root.stage === "number" && (isRoad(root) ? roadCh(root) === 1 && roadFloorOf(root) < ROAD.BOSS : root.stage < EXTRA); // 試作:遠征はボスまで
   const hasElite = (st) => !!(st && st.skills && st.skills.includes("エリート"));
   const LATE_BLOOMER = { growth: 10 }; // v2.0.3
   const hasLateBloomer = (st) => !!(st && st.skills && st.skills.includes("大器晩成"));
@@ -889,7 +902,7 @@
     const y = global.YourSkill && g ? global.YourSkill.ofChar(saved) : null;
     if (y && y.eff === "grow" && y.param && g[y.param] != null) g = { ...g, [y.param]: g[y.param] + y.val };
     // v2.0.7:装備品の成長率(騎士の護り:速さ+30%)
-    const eg = state.equip && GEAR[state.equip] && GEAR[state.equip].growth;
+    const eg = isRoad(state) ? (state.gear || []).map((id) => GEAR[id] && GEAR[id].growth).find(Boolean) : state.equip && GEAR[state.equip] && GEAR[state.equip].growth;
     if (eg && g) g = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v + (eg[k] || 0)]));
     return g;
   };
@@ -1496,6 +1509,509 @@
     return true;
   }
 
+  // ================= 試作:遠征モード(1章だけ。分かれ道のマップを進む) =================
+  //   ・分かれ道のマップ(12階+ボス)を下から上へ進む。1階ごとに、つながっているマスから1つを選ぶ
+  //   ・マス:戦(戦闘)・強(強敵)・店・休(休憩)・?(出来事)・宝(宝箱)。13階はボスの赤竜イナ
+  //   ・HPは持ち越し(戦いで減ったHPは、休憩・出来事・レベルアップの分しか戻らない)。負けたら遠征は終わり
+  //   ・勝つと、スキル・武器・道具の3つから1つを選ぶ。スキルは3つまで(3つあるときは入れ替え)
+  //   ・装備品は全部いっしょに効く(アーケードは1つだけ装備)
+  //   ・敵の強さは、その階に合わせたアーケードの「何体目」(1〜10)。強敵はその+2・スキル2つ・装備品を必ず持つ
+  //   state.stage は 100 + 階(アーケードの何体目と重ならないように)
+  const ROAD = {
+    FLOORS: 12,          // ボスの前の階の数
+    BOSS: 13,            // ボスの階
+    COLS: 6,             // 横の列の数(0〜5)
+    PATHS: 6,            // 道の本数(下から上へ引く)
+    STAGE_BASE: 100,     // state.stage = 100 + (章-1)×20 + 階
+    CH_SPAN: 20,
+    CHAPTERS: 2,         // 第1章 赤竜の巣(ボス イナ)・第2章 闘技場の奥(ボス アイク)
+    CH2_FROM: 12, CH2_TO: 16, // 第2章の敵の強さ = 21戦版の12〜16体目(強敵は+1、20まで)
+    TREASURE_FLOOR: 7,   // この階は全部が宝箱
+    REST_FLOOR: 12,      // ボスの前の階は全部が休憩
+    ELITE_FROM: 4,       // 強敵は4階から
+    SHOP_FROM: 3,        // 店は3階から
+    REST_FROM: 5,        // 休憩は5階から(12階はいつも休憩)
+    // マスの出やすさ(%)。合計100
+    WEIGHTS: { battle: 46, event: 22, elite: 12, shop: 10, rest: 10 },
+    ELITE_PLUS: 1,       // 強敵の強さ = その階 +1(何体目)
+    REST_HEAL: 50,       // 休むと最大HPの50%回復
+    TRAIN_LV: 1,         // 鍛えると Lv+1
+    PRE_BOSS: { beorc: 3, laguz: 2 }, // ボスの前のレベルアップ(アーケードのイナ戦の前と同じ)
+    SKILL_MAX: 3,
+    LIVES: 3,            // 女神の加護:負けても3回までは遠征が続く(HPが半分になって先へ。ボスはやり直し)
+    LOSE_HP: 50,
+    WIN_HEAL: 30,        // 勝つと最大HPの30%回復(戦いはどちらかが倒れるまで続き、勝っても大きく減るため)
+    LV_AHEAD: 2,         // 自分のレベルは、アーケードの同じ強さのときより2つ上(負けたら終わりなので)。始まりは Lv3
+  };
+  const ROAD_TYPES = {
+    battle: { label: "戦", name: "戦闘", desc: "ふつうの敵と戦う。勝つと3つの報酬から1つ" },
+    elite: { label: "強", name: "強敵", desc: "強い敵(+2体目分・スキル2つ)。必ず装備品を持っていて、報酬も良い" },
+    shop: { label: "店", name: "店", desc: "アーケードと同じ店(武器を1つ・錬成を1回)" },
+    rest: { label: "休", name: "休憩", desc: "HPを50%回復するか、鍛えて Lv+1" },
+    event: { label: "?", name: "出来事", desc: "何かが起こる" },
+    treasure: { label: "宝", name: "宝箱", desc: "装備品を1つ手に入れる" },
+    boss: { label: "竜", name: "ボス", desc: "赤竜イナ" },
+  };
+  const ROAD_CHAPTERS = [null,
+    { name: "赤竜の巣", boss: "赤竜イナ", label: "竜" },
+    { name: "闘技場の奥", boss: "蒼炎の勇者アイク", label: "勇" }];
+  const isRoad = (state) => !!state && !!state.road;
+  const roadCh = (state) => (isRoad(state) ? state.road.chapter || 1 : 1);
+  const roadStageOf = (state, floor) => ROAD.STAGE_BASE + (roadCh(state) - 1) * ROAD.CH_SPAN + floor;
+  const roadFloorOf = (state) => (isRoad(state) ? (state.stage - ROAD.STAGE_BASE) % ROAD.CH_SPAN : 0);
+  // 階 → アーケードの何体目の強さ。第1章は1〜10、第2章は21戦版の12〜16
+  const roadDiff = (floor, chapter = 1) => (chapter >= 2
+    ? Math.min(LONG.STAGES - 1, ROAD.CH2_FROM + Math.round((Math.max(1, floor) - 1) * (ROAD.CH2_TO - ROAD.CH2_FROM) / (ROAD.FLOORS - 1)))
+    : Math.min(STAR_STAGE, Math.max(1, Math.round(floor * STAR_STAGE / ROAD.FLOORS))));
+  const roadDiffOf = (state, floor) => roadDiff(floor, roadCh(state));
+
+  // ---- マップを作る(シードで決まる) ----
+  // v2(ガトーの友人の意見):道を「線」で引いて作る。
+  //   ・横6列。1階のどこかから道を6本、上へ1階ずつ伸ばす(となりの列か、まっすぐ)。道どうしは交差しない
+  //   ・道が重なったところは合流、離れたところは分かれ道になる。マスは道が通ったところだけ
+  //   ・強敵・休憩・店は、道でつながった前後に続けて出ない。同じマスから分かれた先は、なるべく違う種類
+  function roadMap(seed, chapter = 1) {
+    const rng = global.Rng.createSeededRng(`${seed}|roadmap2|${chapter}`);
+    const F = ROAD.FLOORS, C = ROAD.COLS;
+    const edges = Array.from({ length: F - 1 }, () => new Set()); // i階→i+1階 "a>b"
+    const used = Array.from({ length: F }, () => new Set());
+    const starts = [];
+    for (let p = 0; p < ROAD.PATHS; p++) {
+      let c = rng.int(0, C - 1);
+      // 1本目と2本目は別の列から(出発点を2つ以上に)
+      for (let k = 0; p === 1 && c === starts[0] && k < 20; k++) c = rng.int(0, C - 1);
+      starts.push(c);
+      used[0].add(c);
+      for (let i = 0; i < F - 1; i++) {
+        const opts = [c - 1, c, c + 1].filter((n) => n >= 0 && n < C);
+        for (let k = opts.length - 1; k > 0; k--) { const j = rng.int(0, k); [opts[k], opts[j]] = [opts[j], opts[k]]; }
+        // 斜めの線は、逆向きの斜めの線と交差する(a→b と b→a)
+        const nxt = opts.find((n) => n === c || !edges[i].has(`${n}>${c}`));
+        edges[i].add(`${c}>${nxt}`);
+        used[i + 1].add(nxt);
+        c = nxt;
+      }
+    }
+    const floors = used.map((set, i) => [...set].sort((a, b) => a - b).map((col) => ({
+      col, type: "battle",
+      next: i < F - 1 ? [...edges[i]].filter((e) => +e.split(">")[0] === col).map((e) => +e.split(">")[1]).sort((a, b) => a - b) : [],
+    })));
+    // マスの種類(下の階から)
+    const SPECIAL = ["elite", "rest", "shop"];
+    const parentsOf = (i, col) => (i === 0 ? [] : floors[i - 1].filter((x) => x.next.includes(col)));
+    const roll = (f, ban) => {
+      const w = { ...ROAD.WEIGHTS };
+      if (f < ROAD.ELITE_FROM) w.elite = 0;
+      if (f < ROAD.SHOP_FROM) w.shop = 0;
+      if (f < ROAD.REST_FROM || f === ROAD.REST_FLOOR - 1) w.rest = 0;
+      for (const b of ban) w[b] = 0;
+      const sum = Object.values(w).reduce((s, v) => s + v, 0);
+      let r = rng.next() * sum;
+      for (const [k, v] of Object.entries(w)) { if ((r -= v) < 0) return k; }
+      return "battle";
+    };
+    floors.forEach((row, i) => {
+      const f = i + 1;
+      for (const x of row) {
+        if (f === 1) { x.type = "battle"; continue; }
+        if (f === ROAD.TREASURE_FLOOR) { x.type = "treasure"; continue; }
+        if (f === ROAD.REST_FLOOR) { x.type = "rest"; continue; }
+        const parents = parentsOf(i, x.col);
+        const ban = new Set();
+        for (const p of parents) {
+          if (SPECIAL.includes(p.type)) ban.add(p.type); // 続けて出ない
+          // 同じ親から分かれた先(もう決まった兄弟)と同じ種類にしない(戦闘は除く)
+          for (const sc of p.next) { const s = row.find((y) => y.col === sc); if (s && s !== x && s.type !== "battle" && row.indexOf(s) < row.indexOf(x)) ban.add(s.type); }
+        }
+        x.type = roll(f, ban);
+      }
+    });
+    // 12階のマスは全部ボスへ
+    for (const x of floors[F - 1]) x.next = [0];
+    floors.push([{ col: 0, type: "boss", next: [], boss: true }]);
+    return floors;
+  }
+  function roadNode(state, floor, col) {
+    const row = state.road.map[floor - 1];
+    return row ? row.find((x) => x.col === col) || null : null;
+  }
+  // いま選べるマス(次の階の、つながっているマス)
+  function roadChoices(state) {
+    const r = state.road;
+    if (!r || state.done || r.cur) return [];
+    const nextFloor = r.floor + 1;
+    const row = r.map[nextFloor - 1];
+    if (!row) return [];
+    if (r.floor === 0) return row.slice();
+    if (nextFloor === ROAD.BOSS) return row.slice();
+    const here = roadNode(state, r.floor, r.col);
+    return row.filter((x) => here && here.next.includes(x.col));
+  }
+
+  // ---- 始める ----
+  function roadInit(state) {
+    state.road = { chapter: 1, map: roadMap(state.seed, 1), floor: 0, col: null, cur: null, dmg: 0, path: [], wins: 0, log: [], lives: ROAD.LIVES };
+    state.stage = ROAD.STAGE_BASE;
+    return state;
+  }
+  // 始まりのレベルアップ(Lv1 → Lv3。ラグズはなし)。create のあと、キャラが分かってから
+  function roadStart(state, saved, rng) {
+    if (!isRoad(state) || state.road.started) return;
+    state.road.started = true;
+    if (!isLaguz(saved)) for (let i = 0; i < ROAD.LV_AHEAD; i++) { const g = rollLevel(state.stats, growthOf(state, saved), capOf(state), rng); ensureMinGains(state.stats, g, growthOf(state, saved), capOf(state), rng); state.level++; }
+  }
+  // 最大HP(バトルと同じ計算。武器・装備品・兵種スキルの分も)
+  function roadMaxHp(state, saved) {
+    const c = playerChar(state, saved);
+    const wid = state.weapon && (c.weapons || []).includes(state.weapon) ? state.weapon : (c.weapons || [])[0];
+    try { return global.Battle.makeUnit({ ...c, koHp: null }, wid, "left").maxHp; } catch (e) { return c.stats.hp; }
+  }
+  const roadHp = (state, saved) => { const m = roadMaxHp(state, saved); return { hp: Math.max(1, m - (state.road.dmg || 0)), max: m }; };
+  function roadHeal(state, n) { state.road.dmg = Math.max(0, (state.road.dmg || 0) - n); }
+
+  // ---- マスに入る ----
+  function roadEnter(state, saved, col, rng) {
+    const r = state.road;
+    const choice = roadChoices(state).find((x) => x.col === col);
+    if (!choice) return false;
+    const floor = r.floor + 1;
+    state.stage = roadStageOf(state, floor);
+    r.cur = { floor, col, type: choice.type };
+    r.path.push({ floor, col, type: choice.type });
+    const done = () => { r.floor = floor; r.col = col; r.cur = null; };
+    if (choice.type === "battle" || choice.type === "elite" || choice.type === "boss") {
+      if (!state.enemies[state.stage]) state.enemies[state.stage] = roadMakeEnemy(state, saved, floor, col, choice.type);
+      // ボスの前に、アーケードのイナ戦の前と同じレベルアップ
+      if (choice.type === "boss" && r.preBoss !== r.chapter) {
+        r.preBoss = r.chapter;
+        const n = isLaguz(saved) ? ROAD.PRE_BOSS.laguz : ROAD.PRE_BOSS.beorc;
+        roadLevel(state, saved, n, rng, MAX_LV);
+      }
+      return true;
+    }
+    if (choice.type === "shop") {
+      state.pending.push(isLaguz(saved) ? { type: "shop", laguz: true, options: laguzShopOptions(state), sold: [], forged: [] }
+        : { type: "shop", options: shopOptions(state, saved, roadCh(state) >= 2), sold: [], forged: [],
+          ...(MAGE_CLASSES.includes(state.baseClass) ? { gear: MAGE_SHOP.slice(), gearSold: [] } : {}) });
+    } else if (choice.type === "rest") {
+      state.pending.push({ type: "rest" });
+    } else if (choice.type === "event") {
+      state.pending.push(roadEvent(state, saved, floor, col));
+    } else if (choice.type === "treasure") {
+      const g = roadGear(state, saved, `${state.seed}|treasure${r.chapter}|${floor}|${col}`, true);
+      if (g) { const got = giveGear(state, g, { road: "treasure" }); if (got) state.pending.push(got); }
+      // 宝箱の階(7階)は、昇格の証(ベオクはその場でクラスチェンジ。8階から敵が上級職になるため)。
+      // ラグズは、アーケードの9体目と同じくエナジーの雫(力+2)と化身の石(+3回)
+      if (floor === ROAD.TREASURE_FLOOR && (r.chapter === 1 || (!isLaguz(saved) && !state.promoted))) {
+        if (!isLaguz(saved) && !state.promoted && DB.promotionOf(state.baseClass)) { state.pending.push({ type: "boost", item: "昇格の証", promo: true, chosen: true }); classChange(state); }
+        else if (isLaguz(saved)) {
+          const it = STAT_ITEMS[0], before = state.stats[it.stat];
+          state.stats[it.stat] = Math.min(before + it.n, (capOf(state) || {})[it.stat] || 99);
+          state.pending.push({ type: "boost", item: it.item, stat: it.stat, from: before, to: state.stats[it.stat] });
+          const s0 = state.stoneLeft || 0;
+          state.stoneLeft = s0 + ITEMS.stone.uses; state.useStone = false;
+          state.pending.push({ type: "boost", item: ITEMS.stone.name, stone: true, from: s0, to: state.stoneLeft });
+        }
+      }
+    }
+    done();
+    return true;
+  }
+
+  // ---- 敵 ----
+  function roadMakeEnemy(state, saved, floor, col, type) {
+    const ch = roadCh(state), sid = roadStageOf(state, floor);
+    if (type === "boss") {
+      // 第1章はイナ、第2章はアイク(21戦版の16体目と同じ。ここまで負けなしならラグネル)
+      const e = ch >= 2 ? plusIke(state, sid, LONG.IKE_LV, LONG.IKE_DEF) : ina();
+      e.id = `road-enemy-${sid}`; e.roadType = "boss"; return e;
+    }
+    const diff = ch >= 2 ? Math.min(LONG.STAGES - 1, roadDiff(floor, ch) + (type === "elite" ? ROAD.ELITE_PLUS : 0))
+      : Math.min(STAR_STAGE, roadDiff(floor) + (type === "elite" ? ROAD.ELITE_PLUS : 0));
+    const e = makeEnemy(diff, `${state.seed}|road${ch > 1 ? ch : ""}${floor}|${col}`, ch >= 2 ? "long" : "normal");
+    e.id = `road-enemy-${sid}`;
+    e.roadType = type;
+    e.roadDiff = diff;
+    if (type === "elite") {
+      const rng = global.Rng.createSeededRng(`${state.seed}|elite${ch}|${floor}|${col}`);
+      const no = NORMAL_NO_ENEMY_SKILLS.concat(NO_ENEMY_SKILLS);
+      const unit = { char: e, className: e.className, weapon: DB.weapons[e.weapon] || {} };
+      if (!e.skill) e.skill = global.Battle.drawSkill(unit, rng, no);
+      if (!(e.extraSkills || []).length) {
+        let s2 = null;
+        for (let i = 0; i < 40 && (!s2 || s2 === e.skill); i++) s2 = global.Battle.drawSkill(unit, rng, no);
+        e.extraSkills = s2 && s2 !== e.skill ? [s2] : [];
+      }
+      // 装備品を必ず持つ(自分が使えるもの)
+      const g = roadGear(state, saved, `${state.seed}|elitegear${ch}|${floor}|${col}`, true);
+      e.dropChecked = true;
+      if (g) {
+        e.drop = g;
+        if (GEAR[g].kind === "equip" && gearFits(g, e)) { e.dropEquip = true; applyGear(e, g); }
+      }
+    }
+    return e;
+  }
+  // 自分が使える品物を1つ(equipOnly:装備品だけ。なければ何でも)
+  function roadGear(state, saved, seed, equipOnly) {
+    const rng = global.Rng.createSeededRng(seed);
+    const who = { baseClass: state.baseClass, className: state.className, race: saved ? saved.race : state.race };
+    const all = Object.keys(GEAR).filter((id) => gearFits(id, who) && !(GEAR[id].kind === "equip" && (state.gear || []).includes(id))
+      && (GEAR[id].drop || MAGE_SHOP.includes(id) || GEAR[id].who === "laguz"));
+    const eq = all.filter((id) => GEAR[id].kind === "equip");
+    const pool = equipOnly && eq.length ? eq : all;
+    return pool.length ? pool[rng.int(0, pool.length - 1)] : null;
+  }
+
+  // ---- レベルアップ(アーケードと同じ。Lv21でクラスチェンジ) ----
+  function roadLevel(state, saved, n, rng, laguzCap = roadCh(state) >= 2 ? MAX_LV : LAGUZ_LV_CAP) {
+    for (let i = 0; i < n; i++) {
+      if (isLaguz(saved)) { if (state.level >= laguzCap) break; levelUps(state, saved, 1, rng, true); continue; }
+      if (state.level >= MAX_LV && (state.promoted || !DB.promotionOf(state.baseClass))) break;
+      if (!state.promoted && state.level + 1 >= CLASS_CHANGE_LV && DB.promotionOf(state.baseClass)) classChange(state);
+      else levelUps(state, saved, 1, rng, true);
+    }
+  }
+  // 勝ったときに上がるレベル:2(強敵は3)。その階の強さに追いついていなければ、追いつくまで
+  function roadUps(state, saved, diff, elite) {
+    const base = elite ? 3 : 2;
+    if (isLaguz(saved)) {
+      const target = Math.max(1, 2 * diff + 1 - LAGUZ_LV_GAP) + (elite ? 1 : 0);
+      return Math.max(1 + (elite ? 1 : 0), target - state.level);
+    }
+    const total = state.promoted ? CLASS_CHANGE_LV - 1 + state.level : state.level;
+    const target = 2 * diff + 1 + ROAD.LV_AHEAD + (elite ? 1 : 0);
+    return Math.max(base, target - total);
+  }
+
+  // ---- 戦いが終わった ----
+  // hpLeft:残りのHP、maxHp:そのバトルの最大HP
+  function roadWin(state, saved, rng, hpLeft, maxHp) {
+    if (state.done || !state.road.cur) return state;
+    const r = state.road, cur = r.cur;
+    const enemy = state.enemies[state.stage];
+    if (maxHp) r.dmg = Math.max(0, maxHp - Math.max(1, hpLeft));
+    r.floor = cur.floor; r.col = cur.col; r.cur = null;
+    r.wins++;
+    state.cleared = r.wins;
+    if (cur.type === "boss" && r.chapter >= ROAD.CHAPTERS) { state.done = true; state.result = "clear"; state.stars = 0; return state; }
+    if (cur.type === "boss") {
+      // 次の章へ:新しいマップ・HP全回復・強敵と同じ報酬(ラグズは化身の石+3回)
+      const reward = roadReward(state, saved, { ...cur, type: "elite" }, enemy, rng);
+      reward.boss = true;
+      r.chapter++; r.map = roadMap(state.seed, r.chapter); r.floor = 0; r.col = null; r.dmg = 0; r.cleared = (r.cleared || 0) + 1;
+      state.stage = roadStageOf(state, 0);
+      state.pending.push({ type: "chapter", chapter: r.chapter });
+      if (isLaguz(saved)) {
+        const s0 = state.stoneLeft || 0;
+        state.stoneLeft = s0 + ITEMS.stone.uses; state.useStone = false;
+        state.pending.push({ type: "boost", item: ITEMS.stone.name, stone: true, from: s0, to: state.stoneLeft });
+      }
+      state.pending.push(reward);
+      return state;
+    }
+    const elite = cur.type === "elite";
+    roadLevel(state, saved, roadUps(state, saved, roadDiffOf(state, cur.floor), elite), rng);
+    roadHeal(state, Math.ceil(roadMaxHp(state, saved) * ROAD.WIN_HEAL / 100));
+    // 敵の持ち物(強敵は必ず。ふつうの敵はアーケードと同じ5%)
+    if (enemy && enemy.drop && GEAR[enemy.drop]) { const g = giveGear(state, enemy.drop, { drop: enemy.name }); if (g) state.pending.push(g); }
+    state.pending.push(roadReward(state, saved, cur, enemy, rng));
+    return state;
+  }
+  // 負けた:女神の加護が残っていれば、1つ使ってHP半分で先へ(報酬・レベルアップなし)。ボスはHP半分でやり直し
+  function roadLose(state, saved) {
+    if (state.done || !state.road.cur) return state;
+    const r = state.road, cur = r.cur;
+    state.continues++;
+    if (!(r.lives > 0)) { state.done = true; state.result = "over"; return state; }
+    r.lives--;
+    const m = roadMaxHp(state, saved);
+    r.dmg = cur.type === "boss" ? 0 : m - Math.max(1, Math.ceil(m * ROAD.LOSE_HP / 100)); // ボスはHP全回復でやり直し
+    if (cur.type !== "boss") { r.floor = cur.floor; r.col = cur.col; r.cur = null; }
+    return state;
+  }
+
+  // ---- 報酬(スキル・武器・道具の3つから1つ) ----
+  function roadReward(state, saved, cur, enemy, rng) {
+    const elite = cur.type === "elite";
+    const diff = roadDiffOf(state, cur.floor) + (elite ? 1 : 0);
+    const options = [];
+    // スキル:倒した敵のスキル(使えて、持っていないもの)か、ランダム
+    const have = state.skills.slice();
+    const foeSkills = enemy ? [enemy.skill, ...(enemy.extraSkills || [])].filter((n) => n && !have.includes(n) && usable(saved, state.className, n)) : [];
+    const rnd = drawSkills(skillPoolFor(saved, state.className), 2, have.concat(foeSkills), rng);
+    const skillOpts = (foeSkills.length ? [{ name: foeSkills[0], from: "enemy" }] : []).concat(rnd.map((name) => ({ name, from: "random" }))).slice(0, 2);
+    if (skillOpts.length) options.push({ kind: "skill", skills: skillOpts });
+    // 武器:使える武器種の、その階に合った★
+    const lo = Math.min(4, diff <= 3 ? 1 : diff <= 6 ? 2 : 3), hi0 = Math.min(5, lo + 1 + (elite ? 1 : 0)), hi = diff > EXTRA ? 5 : hi0; // 第2章は★3〜5
+    const held = heldWeapons(state, saved);
+    const pool = Object.values(DB.weapons).filter((w) => !w.exclusive && !w.hidden && !w.nameOnly && !isTraining(w.id)
+      && DB.weaponStars(w) >= lo && DB.weaponStars(w) <= hi && canWield(state, saved, w.id) && !held.includes(w.id)).map((w) => w.id).sort();
+    if (pool.length) {
+      const id = pool[rng.int(0, pool.length - 1)];
+      // 強敵の報酬の武器は錬成ずみ
+      let mark = null;
+      if (elite && DB.isMarkable && DB.isMarkable(DB.weapons[id])) {
+        const M = global.Config.weaponMark;
+        do { mark = { might: rng.pick(M.might), hit: rng.pick(M.hit), crit: rng.pick(M.crit), weight: rng.pick(M.weight) }; } while (!mark.might && !mark.hit && !mark.crit && !mark.weight);
+      }
+      options.push({ kind: "weapon", weapon: id, mark });
+    }
+    // 道具:装備品・ドーピングなど(強敵は装備品)
+    const g = roadGear(state, saved, `${state.seed}|rewardgear${roadCh(state)}|${cur.floor}|${cur.col}`, elite);
+    if (g) options.push({ kind: "gear", gear: g });
+    // 武器がない(ラグズなど)ときは、ドーピングをもう1つ
+    if (options.length < 3) {
+      const d = DOPE_ITEMS[rng.int(0, DOPE_ITEMS.length - 1)];
+      options.push({ kind: "dope", item: d.item, stat: d.stat, n: d.n });
+    }
+    return { type: "reward", elite, floor: cur.floor, options: options.slice(0, 3) };
+  }
+  // 報酬を選ぶ(index:options の番号。-1 は何も取らない)
+  function roadTakeReward(state, saved, index, skillName) {
+    const p = state.pending[0];
+    if (!p || p.type !== "reward") return false;
+    if (index < 0) { state.pending.shift(); return true; }
+    const o = p.options[index];
+    if (!o) return false;
+    state.pending.shift();
+    if (o.kind === "skill") {
+      const opts = o.skills.filter((x) => !skillName || x.name === skillName);
+      state.pending.unshift(roadSkillPending(state, opts));
+    } else if (o.kind === "weapon") {
+      const held = heldWeapons(state, saved);
+      if (held.length < WEAPON_LIMIT) {
+        const marks = { ...(state.marks || (state.weapons ? {} : saved.marks) || {}) };
+        held.push(o.weapon);
+        if (o.mark) marks[o.weapon] = o.mark; else delete marks[o.weapon];
+        state.weapons = held; state.marks = marks;
+        state.pending.unshift({ type: "item", weapon: o.weapon, mark: o.mark, why: "road" });
+      } else {
+        state.pending.unshift({ type: "trade", weapon: o.weapon, mark: o.mark, from: "報酬", road: true });
+      }
+    } else if (o.kind === "gear") {
+      const got = giveGear(state, o.gear, { road: "reward" });
+      if (got) state.pending.unshift({ ...got, shown: true });
+    } else if (o.kind === "dope") {
+      const before = state.stats[o.stat];
+      state.stats[o.stat] = Math.min(before + o.n, (capOf(state) || {})[o.stat] || 99);
+      if (o.stat === "hp") { /* 最大HPが増えた分だけ、いまのHPも増える(dmg はそのまま) */ }
+      state.pending.unshift({ type: "boost", item: o.item, stat: o.stat, from: before, to: state.stats[o.stat], chosen: true });
+    }
+    return true;
+  }
+  // スキルの選び方:1つなら追加、2つなら3つ目に追加、3つあれば入れ替え
+  function roadSkillPending(state, options) {
+    const n = state.skills.length;
+    const mode = n === 0 ? "start" : n === 1 ? "add" : n === 2 ? "add3" : "swap2";
+    return { type: "skill", mode, options, road: true, ...(mode === "swap2" ? { three: true } : {}) };
+  }
+
+  // ---- 休憩 ----
+  function roadRest(state, saved, act, rng) {
+    const p = state.pending[0];
+    if (!p || p.type !== "rest") return null;
+    state.pending.shift();
+    if (act === "heal") {
+      const m = roadMaxHp(state, saved), n = Math.ceil(m * ROAD.REST_HEAL / 100);
+      const before = m - state.road.dmg;
+      roadHeal(state, n);
+      return { msg: `ひと休みした。HP ${before} → ${m - state.road.dmg}` };
+    }
+    roadLevel(state, saved, ROAD.TRAIN_LV, rng);
+    return { msg: "鍛錬した。" };
+  }
+
+  // ---- 出来事(?マス) ----
+  const ROAD_EVENTS = {
+    spring: { title: "癒しの泉", text: "森の奥に、澄んだ泉が湧いている。",
+      choices: [{ id: "heal", label: "泉の水を飲む", desc: "HPが全回復" }, { id: "hp", label: "水筒に汲んでおく", desc: "最大HP+3(いまのHPはそのまま)" }] },
+    altar: { title: "古い祭壇", text: "崩れかけた祭壇がある。血をささげれば、力を授けるという。",
+      choices: [{ id: "pray", label: "血をささげる", desc: "最大HPの25%を失い、ランダムなドーピングを2つ" }, { id: "leave", label: "立ち去る", desc: "何も起こらない" }] },
+    fortune: { title: "旅の占い師", text: "「あなたの運命、占ってさしあげましょう」",
+      choices: [{ id: "read", label: "占ってもらう", desc: "ランダムなスキル3つから1つ(3つあるときは入れ替え)" }, { id: "leave", label: "断る", desc: "何も起こらない" }] },
+    smith: { title: "鍛冶屋の跡", text: "使われなくなった鍛冶場。炉にはまだ火が残っている。",
+      choices: [{ id: "forge", label: "武器を打ち直す", desc: "いま使っている武器を錬成(数値はランダム。錬成ずみならやり直し)" }, { id: "leave", label: "立ち去る", desc: "何も起こらない" }] },
+    gamble: { title: "闇の賭場", text: "「腕に自信があるなら、ひと勝負どうだい?」",
+      choices: [{ id: "bet", label: "賭ける", desc: "50%で装備品を1つ。はずれるとHPを30%失う" }, { id: "leave", label: "やめておく", desc: "何も起こらない" }] },
+  };
+  const ROAD_EVENT_IDS = Object.keys(ROAD_EVENTS);
+  function roadEvent(state, saved, floor, col) {
+    const rng = global.Rng.createSeededRng(`${state.seed}|event${roadCh(state)}|${floor}|${col}`);
+    // 同じ出来事が続かないように(見たものは後回し)
+    const seen = state.road.events || [];
+    const fresh = ROAD_EVENT_IDS.filter((id) => !seen.includes(id));
+    const pool = fresh.length ? fresh : ROAD_EVENT_IDS;
+    const id = pool[rng.int(0, pool.length - 1)];
+    state.road.events = seen.concat([id]);
+    return { type: "event", id, floor, col };
+  }
+  function roadEventChoose(state, saved, choiceId, rng) {
+    const p = state.pending[0];
+    if (!p || p.type !== "event") return null;
+    const ev = ROAD_EVENTS[p.id];
+    if (!ev || !ev.choices.some((c) => c.id === choiceId)) return null;
+    state.pending.shift();
+    const m = roadMaxHp(state, saved);
+    const dope = (n) => {
+      const out = [];
+      const pool = DOPE_ITEMS.filter((d) => d.stat !== "hp" && d.stat !== "lck");
+      for (let i = 0; i < n; i++) {
+        const d = pool[rng.int(0, pool.length - 1)], before = state.stats[d.stat];
+        state.stats[d.stat] = Math.min(before + d.n, (capOf(state) || {})[d.stat] || 99);
+        out.push({ type: "boost", item: d.item, stat: d.stat, from: before, to: state.stats[d.stat], chosen: true });
+      }
+      return out;
+    };
+    if (choiceId === "leave") return { msg: "何もせずに先へ進んだ。" };
+    if (choiceId === "heal") { state.road.dmg = 0; return { msg: "HPが全回復した。" }; }
+    if (choiceId === "hp") {
+      const before = state.stats.hp;
+      state.stats.hp = Math.min(before + 3, (capOf(state) || {}).hp || 99);
+      state.pending.unshift({ type: "boost", item: "泉の水", stat: "hp", from: before, to: state.stats.hp, chosen: true });
+      return { msg: "" };
+    }
+    if (choiceId === "pray") {
+      const loss = Math.ceil(m * 0.25);
+      state.road.dmg = Math.min(m - 1, state.road.dmg + loss);
+      state.pending.unshift(...dope(2));
+      return { msg: `HPを${loss}失った。` };
+    }
+    if (choiceId === "read") {
+      const have = state.skills.slice();
+      const opts = drawSkills(skillPoolFor(saved, state.className), 3, have, rng).map((name) => ({ name, from: "random" }));
+      if (opts.length) state.pending.unshift(roadSkillPending(state, opts));
+      return { msg: "" };
+    }
+    if (choiceId === "forge") {
+      const held = heldWeapons(state, saved);
+      const id = state.weapon && held.includes(state.weapon) ? state.weapon : held[0];
+      const w = DB.weapons[id];
+      if (!w || (global.Config.weaponMark.exclude || []).includes(w.name)) return { msg: "この武器は打ち直せなかった……" };
+      const M = global.Config.weaponMark;
+      let mk;
+      do { mk = { might: rng.pick(M.might), hit: rng.pick(M.hit), crit: rng.pick(M.crit), weight: rng.pick(M.weight) }; } while (!mk.might && !mk.hit && !mk.crit && !mk.weight);
+      if (isLaguz(saved) && w.category === "laguz") mk.fx = rng.pick(Object.keys(global.Config.laguzForge.fx));
+      const marks = { ...(state.marks || (state.weapons ? {} : saved.marks) || {}) };
+      marks[id] = mk;
+      state.weapons = held; state.marks = marks;
+      state.pending.unshift({ type: "item", weapon: id, mark: mk, why: "forge" });
+      return { msg: "" };
+    }
+    if (choiceId === "bet") {
+      if (rng.next() < 0.5) {
+        const g = roadGear(state, saved, `${state.seed}|bet${roadCh(state)}|${p.floor}`, true);
+        const got = g ? giveGear(state, g, { road: "bet" }) : null;
+        if (got) state.pending.unshift({ ...got, shown: true });
+        return { msg: "賭けに勝った!" };
+      }
+      const loss = Math.ceil(m * 0.3);
+      state.road.dmg = Math.min(m - 1, state.road.dmg + loss);
+      return { msg: `賭けに負けた……HPを${loss}失った。` };
+    }
+    return { msg: "" };
+  }
+
   // 保存された状態が使えるか(キャラが削除されていないか)
   function valid(state, exists) {
     if (isTeam(state)) {
@@ -1505,7 +2021,8 @@
     return !!(state && state.v === 1 && state.charId && (isIke(state) || exists(state.charId)) && state.stats && state.enemies);
   }
 
-  const stageName = (stage, state) => (!isIke(state) && stage === EXTRA ? "EXTRA"
+  const stageName = (stage, state) => (isRoad(state) ? ((stage - ROAD.STAGE_BASE) % ROAD.CH_SPAN >= ROAD.BOSS ? "ボス" : `${(stage - ROAD.STAGE_BASE) % ROAD.CH_SPAN}階`) // 試作:遠征
+    : !isIke(state) && stage === EXTRA ? "EXTRA"
     : isLong(state) ? (stage === LONG.BOSS ? "FINAL" : `${stage}体目`) // v2.0.4:21戦版
     : !isIke(state) && stage === PLUS.STAGE ? "EXTRA PLUS" : `${stage}体目`);
 
@@ -1521,6 +2038,7 @@
     SHOP, SHOP_ITEMS, LAGUZ_SHOP, START_ITEMS, laguzShopOptions, USE_ITEMS, consumeUseItems, toggleUseItem, canForgeLaguz, consumeHoly, shopOptions, canForge, buyWeapon, forgeWeapon, buyShopItem, leaveShop, // v2.0.0
     PLUS, isPlusMode, plusIke, plusLeft, star5Options, chooseStar5, ITEM_STAGE, ITEMS, ITEM_IDS, chooseItem, consumeStone, VALKYRIE, heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
     LONG, isLong, isPlusIke, part2Continues, bossLeft, VOLGRAN, volgran, enemyMode, // v2.0.4:21戦版
+    ROAD, ROAD_TYPES, ROAD_EVENTS, ROAD_CHAPTERS, roadCh, roadDiffOf, isRoad, roadFloorOf, roadDiff, roadMap, roadChoices, roadEnter, roadMaxHp, roadHp, roadWin, roadLose, roadStart, roadTakeReward, roadRest, roadEventChoose, roadSkillPending, // 試作:遠征
     makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName, growthOf,
   };
 })(window);

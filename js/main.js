@@ -3924,7 +3924,7 @@
   // ================= アーケード(v1.6.0) =================
   // 計算は js/arcade.js。ここは画面(準備・勝ち抜きの表・スキルの選択・レベルアップの演出・結果)とバトルとのつなぎ
   // v1.6.1:スキルは持ち越しだけ・選んだキャラの能力値と武器・先攻後攻を選ぶ権利・クリア/ゲームオーバーの演出・アイクモード(会話とイベント)
-  const ARC_KEY = "arenaBattle.arcade";
+  const ARC_KEY = "arenaBattle.arcade.roadSample"; // 試作:本体のアーケードの続きを上書きしないよう、別の場所に保存
   function loadArc() {
     if (arcState && !A_.valid(arcState, (id) => !!S.find(id))) clearArc(); // キャラが削除された(v1.7.1:3on3は3人とも見る)
     if (arcState) return arcState;
@@ -3962,6 +3962,7 @@
   }
   function arcNextTitle(st, en) {
     const stage = st.stage;
+    if (A_.isRoad(st) && st.road.cur) return `${A_.stageName(stage, st)} ― ${A_.ROAD_TYPES[st.road.cur.type].name}${st.road.cur.type === "boss" ? `・${A_.ROAD_CHAPTERS[A_.roadCh(st)].boss}` : ""} ・ Lv${en.arcadeLv}${en.race === "ラグズ" || st.road.cur.type === "boss" ? "" : en.roadDiff >= A_.PROMOTED_FROM ? " ・ 上級職" : ""}`; // 試作:遠征
     if (A_.isIke(st)) {
       const I = A_.IKE;
       const extra = { [I.KNIGHT1]: " ― 漆黒の騎士(ラウンド1だけ)", [I.FERAL]: " ― なりそこない", [I.BOSS]: " ― 漆黒の騎士との決戦", [I.ASHNARD]: " ― 狂王アシュナード" }[stage] || "";
@@ -4012,7 +4013,7 @@
   // ---- 準備:モード・キャラ(v1.6.1:スキルは持ち越しだけ。選んだキャラの能力値と武器を出す) ----
   const asetup = { pick: null, mode: "normal", view: "human", picks: [], long: false }; // v1.7.1:picks は3on3の3人。v2.0.4:long = 21戦版
   const ARC_LEN_KEY = "arenaBattle.arcLength"; // v2.0.4:1対1の戦数(11戦 / 21戦)をブラウザに覚えておく
-  try { asetup.long = global.localStorage.getItem(ARC_LEN_KEY) === "21"; } catch (e) { /* 11戦のまま */ }
+  try { asetup.long = global.localStorage.getItem(ARC_LEN_KEY) === "21"; asetup.road = global.localStorage.getItem(ARC_LEN_KEY) === "road"; } catch (e) { /* 11戦のまま */ }
   const AS_RULES = {
     normal: [
       "11連戦を勝ち抜く。敵はランダムに生まれたキャラ",
@@ -4046,6 +4047,20 @@
       "21体目(FINAL)は闘技場の覇者。倒すと★★★★、第2部のコンティニュー3回以内なら★★★★★",
       "第2部でも戦う敵を1度だけ変えられる。FINALのコンティニューは5回まで(ほかは回数の制限なし)",
       "自分はLv20で打ち止め(ラグズは第2部で1勝ごとにLv+2)",
+    ],
+    // 試作:遠征モード(1章だけ)
+    road: [
+      "全2章。各章は分かれ道のマップ(12階+ボス)。マップは最初から全部見えるので、先のマスを見て道を選ぶ",
+      "道はとなりの列にだけつながり、交差しない。分かれた道は、また合流することもある",
+      "マス:戦=戦闘 / 強=強敵 / 店=店 / 休=休憩 / ?=出来事 / 宝=宝箱。1階は戦闘、7階は宝箱、12階は休憩。強敵・休憩・店は続けて出ない",
+      "第1章のボスは赤竜イナ、第2章(敵は21戦版の第2部の強さ)のボスはアイク。章をクリアするとHP全回復と報酬",
+      "HPは次の戦いに持ち越し。勝つとHPが30%回復。休憩でHP50%回復か、鍛えてLv+1",
+      "勝つと、スキル・武器・道具の3つから1つを選ぶ。スキルは3つまで(4つ目は入れ替え)",
+      "装備品は手に入れたものが全部いっしょに効く",
+      "強敵はスキル2つで、必ず装備品を持っている。倒すと錬成された武器など、報酬が良い",
+      "Lv3から始まる。勝つとLv+2(強敵はLv+3)。その階の強さに追いついていなければ、追いつくまで上がる。7階の宝箱で昇格の証(クラスチェンジ)",
+      "女神の加護が3つ。負けると1つ使い、HP半分で先へ進む(報酬なし)。ボスに負けたときはHP全回復でやり直し。加護がないときに負けると遠征は終わり",
+      "キャラ一覧の能力値・★・戦績は変わらない(試作)",
     ],
     // v1.7.1:アーケードの3on3
     team: [
@@ -4086,11 +4101,12 @@
     $("#asetup").classList.toggle("ike", ike);
     $("#as-pick").hidden = ike;
     // v2.0.4:1対1は 11戦 / 21戦 を選べる
-    const long = !ike && asetup.long;
+    const road = !ike && !!asetup.road; // 試作:遠征モード
+    const long = !ike && !road && asetup.long;
     $("#as-len-row").hidden = ike;
-    $$("#as-len .bo-btn").forEach((b) => b.classList.toggle("on", b.dataset.v === (long ? "21" : "11")));
-    $("#as-mode-note").textContent = ike ? "アイクで全20面を勝ち抜く、物語つきのモードです。" : long ? "自分のキャラを1人選んで、21連戦を勝ち抜きます(イナのあとに第2部)。" : "自分のキャラを1人選んで、11連戦を勝ち抜きます。";
-    $("#as-rules").innerHTML = (long ? AS_RULES.normal.slice(0, 1).map(() => "21連戦を勝ち抜く。敵はランダムに生まれたキャラ").concat(AS_RULES.normal.slice(1), AS_RULES.long) : AS_RULES[asetup.mode]).map((t) => `<li>${UI.esc(t)}</li>`).join("");
+    $$("#as-len .bo-btn").forEach((b) => b.classList.toggle("on", b.dataset.v === (road ? "road" : long ? "21" : "11")));
+    $("#as-mode-note").textContent = ike ? "アイクで全20面を勝ち抜く、物語つきのモードです。" : road ? "【試作】自分のキャラを1人選んで、分かれ道のマップを進む遠征に出ます(第1章 赤竜の巣)。" : long ? "自分のキャラを1人選んで、21連戦を勝ち抜きます(イナのあとに第2部)。" : "自分のキャラを1人選んで、11連戦を勝ち抜きます。";
+    $("#as-rules").innerHTML = (road ? AS_RULES.road : long ? AS_RULES.normal.slice(0, 1).map(() => "21連戦を勝ち抜く。敵はランダムに生まれたキャラ").concat(AS_RULES.normal.slice(1), AS_RULES.long) : AS_RULES[asetup.mode]).map((t) => `<li>${UI.esc(t)}</li>`).join("");
     asetup.sort = pickSort("#as-sort", chars, asetup.sort || "new");
     $("#as-chars").innerHTML = chars.length ? sortedChars(chars, asetup.sort, asetup.dir).map((c) => `<li data-id="${UI.esc(c.id)}" class="${c.id === asetup.pick ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${c.id === asetup.pick}">
         ${UI.charIcon(c, "small")}${arcLiText(c)}</li>`).join("")
@@ -4099,7 +4115,7 @@
     $("#as-picked").innerHTML = c && !ike ? `選んだキャラ <b>${UI.esc(c.name)}</b>(${UI.esc(c.className)})` : "キャラを1人選んでください";
     renderArcDetail(c, ike);
     $("#as-start").disabled = !c;
-    $("#as-start-note").textContent = !c ? "" : (ike ? "Lv1から始まります。最初に、ランダムの2つのスキルから1つを選びます。" : "Lv1から始まります。最初の敵のステータスを見てから、ランダムの2つのスキルから1つを選びます。(キャラ一覧の能力値は変わりません)キャラをダブルタップしても始められます。");
+    $("#as-start-note").textContent = !c ? "" : road ? "Lv3から始まります。最初に、ランダムの2つのスキルから1つを選び、マップへ進みます。(キャラ一覧の能力値は変わりません)" : (ike ? "Lv1から始まります。最初に、ランダムの2つのスキルから1つを選びます。" : "Lv1から始まります。最初の敵のステータスを見てから、ランダムの2つのスキルから1つを選びます。(キャラ一覧の能力値は変わりません)キャラをダブルタップしても始められます。");
     pkRefresh(); // v1.8.4
   }
   // 選んだキャラの能力値(アーケードの始まりの Lv1)と武器。ラグズは化身前/化身後の切り替えつき
@@ -4204,7 +4220,8 @@
     const b = e.target.closest(".bo-btn");
     if (!b) return;
     asetup.long = b.dataset.v === "21";
-    try { global.localStorage.setItem(ARC_LEN_KEY, asetup.long ? "21" : "11"); } catch (err) { /* 覚えられなくても動く */ }
+    asetup.road = b.dataset.v === "road"; // 試作:遠征モード
+    try { global.localStorage.setItem(ARC_LEN_KEY, asetup.road ? "road" : asetup.long ? "21" : "11"); } catch (err) { /* 覚えられなくても動く */ }
     renderArcSetup();
   });
   $("#as-detail").addEventListener("change", (e) => {
@@ -4233,8 +4250,10 @@
     const ike = asetup.mode === "ike";
     const c = ike ? A_.ikeChar(null) : asetup.pick && S.find(asetup.pick);
     if (!c) return;
-    arcState = A_.create(c, { mode: asetup.mode, skillMode: "carry", rng: battleRng, long: !ike && asetup.mode === "normal" && asetup.long }); // v2.0.4:long = 21戦版
-    if (!ike) recArcStart([c.id], false); // v1.9.5:戦績(アーケードの挑戦回数)
+    const road = !ike && asetup.mode === "normal" && !!asetup.road; // 試作:遠征モード
+    arcState = A_.create(c, { mode: asetup.mode, skillMode: "carry", rng: battleRng, long: !ike && !road && asetup.mode === "normal" && asetup.long, road }); // v2.0.4:long = 21戦版
+    if (road) { A_.roadStart(arcState, c, battleRng); roadSel = null; }
+    if (!ike && !road) recArcStart([c.id], false); // v1.9.5:戦績(アーケードの挑戦回数)
     A_.ensureEnemy(arcState);
     saveArc();
     arcMsg = "";
@@ -4254,7 +4273,14 @@
       : A_.isTeam(st) ? `チーム戦(${arcTeamSaved(st).map((c) => c.name).join("・")}) ・ コンティニュー${st.continues}回 ・ 10体目を倒すと★、EXTRAに勝つと★★`
       : A_.isLong(st) ? `${saved.name} ・ 21戦 ・ コンティニュー${st.continues}回 ・ 10体目で★、イナで★★、16体目で★★★、FINALで★★★★` // v2.0.4
       : `${saved.name} ・ スキル:${arcSkillModeText(st.skillMode)} ・ コンティニュー${st.continues}回 ・ 10体目を倒すと★、EXTRAのイナを倒すと★★`;
-    renderLadder(st);
+    // 試作:遠征モードは敵の一覧のかわりにマップ
+    const road = A_.isRoad(st);
+    $("#arc-ladder-btn").hidden = road;
+    $("#arc-ladder-btn").style.display = road ? "none" : "";
+    const ttl = $("#screen-arcade .screen-title");
+    if (ttl) ttl.textContent = road ? "遠征(試作)" : "アーケード";
+    if (road) { $("#arc-ladder").hidden = true; $("#arc-rule").textContent = `【試作】遠征 第${A_.roadCh(st)}章 ${A_.ROAD_CHAPTERS[A_.roadCh(st)].name} ・ ${saved.name} ・ HPは持ち越し ・ 女神の加護 残り${st.road.lives}`; }
+    else renderLadder(st);
     renderArcMe(st);
     $("#arc-me").hidden = false;
     arcStatsSync(); // v1.8.2
@@ -4278,6 +4304,18 @@
     if (head && head.type === "itempick") { renderArcItemPick(st, head); return; } // v1.9.0
     if (head && head.type === "star5") { renderArcStar5(st, head); return; } // v1.9.0
     if (head && head.type === "shop") { renderArcShop(st, head); return; } // v2.0.0
+    // 試作:遠征モード(報酬・休憩・出来事・マップ)
+    if (head && head.type === "chapter") { renderRoadChapter(st, head); return; }
+    if (head && head.type === "reward") { renderRoadReward(st, head); return; }
+    if (head && head.type === "rest") { renderRoadRest(st, head); return; }
+    if (head && head.type === "event") { renderRoadEvent(st, head); return; }
+    if (road) {
+      if (head) { renderSkillChoice(st); return; }
+      if (st.done) { renderArcResult(st); return; }
+      if (!st.road.cur) { renderRoadMap(st); return; }
+      renderArcNext(st);
+      return;
+    }
     // v1.8.6:ふつうのアーケード(1対1)は、スキルを選ぶ前に、次の敵のステータスを確認する
     if (head && arcScoutFirst(st)) { renderArcNext(st, true); return; }
     if (head) { renderSkillChoice(st); return; }
@@ -4342,7 +4380,7 @@
     const me = arcPlayer();
     const skills = st.skillMode === "carry" ? (chips(st.skills) || '<span class="muted">まだ選んでいない</span>') : '<span class="muted">毎回ルーレット</span>';
     $("#arc-me").innerHTML = `<h3 class="sub">自分のキャラ<span class="muted">(アーケードの中だけのレベル・能力値)</span></h3>
-      <div class="arc-me-body">${UI.fighterHeader(me, {})}<div class="arc-me-skill"><span class="sp-k">スキル</span>${skills}</div>${UI.statGrid(me, {})}</div>`;
+      <div class="arc-me-body">${UI.fighterHeader(me, {})}<div class="arc-me-skill"><span class="sp-k">スキル</span>${skills}</div>${A_.isRoad(st) ? roadMeHtml(st) : ""}${UI.statGrid(me, {})}</div>`;
   }
   function arcFighter(c, skillHtml, weaponId) {
     const w = weaponId ? UI.charWeapon(c, weaponId) : null;
@@ -4407,7 +4445,7 @@
     const scout = scoutMode(st), view = scoutView(st);
     const fixedFoe = st.stage === A_.EXTRA || (A_.isLong(st) && (st.stage === A_.LONG.IKE || st.stage === A_.LONG.BOSS)) || (A_.isPlusIke(st) && st.plus && st.stage === A_.PLUS.STAGE);
     const rerolledNow = st.rerolled === st.stage || st.rerolled2 === st.stage; // v2.0.4:第2部の1回
-    const reroll = scout && !fixedFoe
+    const reroll = scout && !fixedFoe && !A_.isRoad(st) // 試作:遠征は敵を変えられない
       ? `<button type="button" class="btn" id="btn-arc-reroll"${A_.canReroll(st) ? "" : " disabled"}>${A_.canReroll(st) ? "戦う敵を変える(1回だけ)" : rerolledNow ? "敵を変えました" : "敵の変更は使用済み"}</button>` : "";
     // v1.9.0:スキルの選択も同じ画面で(相手と見比べながら選ぶ)。選んだらバトル準備へ
     const go = beforeSkill ? "" : `<button type="button" class="btn btn-main" id="btn-arc-prep">バトル準備へ</button>`;
@@ -4474,7 +4512,7 @@
         : p.why === "regal" ? "アイク専用の剣。次の試合から使えます。"
           : p.why === "laguz" ? "ラグズに特効の剣。次の試合から使えます。"
             : p.why === "prayer" ? "スキル『祈り』付き。アイクの祈りは、HPが0になる攻撃を受けるとき、幸運の確率でHPが1残ります。"
-              : p.why === "forged" ? "錬成された剣です(錬成の数値はランダム)。次の試合から使えます。" : "倒した敵が使っていた武器です。次の試合から使えます。";
+              : p.why === "forged" ? "錬成された剣です(錬成の数値はランダム)。次の試合から使えます。" : p.why === "road" ? "報酬の武器です。持ち物に入りました。次の試合から使えます。" : "倒した敵が使っていた武器です。次の試合から使えます。";
     if (A_.needsDiscard(st)) {
       // ラグネル以外の剣は4つまで:手放す剣を1つ選ぶ(新しい剣を選ぶと受け取らない)
       const ids = A_.heldSwords(st).concat([p.weapon]);
@@ -4509,6 +4547,20 @@
   // v1.6.1:能力値が上がるアイテム(天使の羽衣・エナジーの雫・女神の像・竜の盾)
   function renderArcBoost(st, p) {
     // v2.0.7:装備品(敵の持ち物・店でもらう)
+    if (p.promo) { // 試作:遠征 7階の宝箱
+      $("#arc-main").innerHTML = `<p class="tn-head">昇格の証を手に入れた!</p>
+        <p class="arc-note">宝箱の奥に、昇格の証が眠っていた。${UI.esc(arcSaved().name)}は上級職にクラスチェンジします(8階からは敵も上級職になります)。</p>
+        <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-item">次へ</button></div>`;
+      return;
+    }
+    if (p.gear && p.equip && A_.isRoad(st)) { // 試作:遠征は装備品が全部いっしょに効く
+      const g = A_.GEAR[p.gear];
+      const how = p.drop ? `${UI.esc(p.drop)}が持っていた` : p.shop ? "道具屋で" : p.road === "treasure" ? "宝箱から" : p.road === "bet" ? "賭けに勝って" : "";
+      $("#arc-main").innerHTML = `<p class="tn-head">${UI.esc(p.item)}を手に入れた!</p>
+        <p class="arc-note">${how}${UI.esc(p.item)}を手に入れました。${UI.esc(g ? g.desc : "")}。遠征では、持っている装備品は全部いっしょに効きます。</p>
+        <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-arc-item">次へ</button></div>`;
+      return;
+    }
     if (p.gear && p.equip) {
       const g = A_.GEAR[p.gear];
       $("#arc-main").innerHTML = `<p class="tn-head">${UI.esc(p.item)}を手に入れた!</p>
@@ -4724,6 +4776,238 @@
       <div class="arc-discards">${held.map(card).join("")}</div>
       <div class="card-actions tn-buttons"><button type="button" class="btn" id="btn-arc-notrade">交換しない</button><button type="button" class="btn btn-main" id="btn-arc-trade"${arcGive ? "" : " disabled"}>${arcGive ? "交換して手に入れる" : "手放す武器を選んでください"}</button></div>`;
   }
+  // ================= 試作:遠征モードの画面(マップ・報酬・休憩・出来事・結果) =================
+  // 計算は js/arcade.js(ROAD・roadEnter・roadWin など)。戦いはアーケードと同じ(敵のステータス確認 → バトル準備 → バトル)
+  let roadSel = null; // マップで選んでいるマス(列)
+  const roadIcon = (type) => A_.ROAD_TYPES[type] ? A_.ROAD_TYPES[type].label : "・";
+  // 自分のキャラの欄:HP・女神の加護・装備品
+  function roadMeHtml(st) {
+    const hp = A_.roadHp(st, arcSaved(st));
+    const pct = Math.round(100 * hp.hp / Math.max(1, hp.max));
+    const lives = "♥".repeat(st.road.lives) + "♡".repeat(Math.max(0, A_.ROAD.LIVES - st.road.lives));
+    const gear = (st.gear || []).map((id) => A_.GEAR[id] ? `<span class="road-gear" title="${UI.esc(A_.GEAR[id].desc)}">${UI.esc(A_.GEAR[id].name)}</span>` : "").join("");
+    return `<div class="road-me"><div class="road-hp"><span class="sp-k">HP</span><b>${hp.hp}</b><small>/${hp.max}</small>
+        <span class="road-hpbar"><i style="width:${pct}%" class="${pct <= 30 ? "low" : pct <= 60 ? "mid" : ""}"></i></span></div>
+      <div class="road-lives" title="女神の加護:負けても、この数だけ遠征が続く"><span class="sp-k">女神の加護</span><b>${lives}</b></div>
+      ${gear ? `<div class="road-gears"><span class="sp-k">装備品</span>${gear}</div>` : ""}</div>`;
+  }
+  // マップ(下が1階、上が13階のボス)
+  function renderRoadMap(st) {
+    const R = A_.ROAD, r = st.road;
+    const choices = A_.roadChoices(st);
+    const canCols = choices.map((x) => x.col);
+    const nextF = r.floor + 1;
+    if (roadSel != null && !canCols.includes(roadSel)) roadSel = null;
+    if (choices.length === 1) roadSel = choices[0].col;
+    const W = 340, gapY = 52, top = 30, dx = 52, x0 = 40;
+    const H = top + (R.BOSS - 1) * gapY + 34;
+    const xOf = (f, col) => (f === R.BOSS ? x0 + dx * (R.COLS - 1) / 2 : x0 + col * dx);
+    const yOf = (f) => top + (R.BOSS - f) * gapY;
+    const onPath = (f, col) => r.path.some((p) => p.floor === f && p.col === col);
+    let lines = "", nodes = "";
+    r.map.forEach((row, i) => {
+      const f = i + 1;
+      for (const x of row) {
+        for (const nc of x.next) {
+          const nf = f + 1;
+          const walked = onPath(f, x.col) && onPath(nf, nc) && r.path.findIndex((p) => p.floor === nf) === r.path.findIndex((p) => p.floor === f) + 1;
+          const live = f === r.floor && x.col === r.col && canCols.includes(nc);
+          lines += `<line x1="${xOf(f, x.col)}" y1="${yOf(f)}" x2="${xOf(nf, nc)}" y2="${yOf(nf)}" class="${walked ? "walked" : live ? "live" : f <= r.floor ? "old" : ""}"/>`;
+        }
+      }
+    });
+    r.map.forEach((row, i) => {
+      const f = i + 1;
+      for (const x of row) {
+        const can = f === nextF && canCols.includes(x.col);
+        const here = f === r.floor && x.col === r.col;
+        const cls = ["road-node", `t-${x.type}`, can ? "can" : "", here ? "here" : "", onPath(f, x.col) ? "done" : f <= r.floor ? "past" : "", can && roadSel === x.col ? "sel" : ""].filter(Boolean).join(" ");
+        const rr = x.type === "boss" ? 24 : 17;
+        nodes += `<g class="${cls}"${can ? ` data-road="${x.col}" role="button" tabindex="0"` : ""}><title>${f}階 ${A_.ROAD_TYPES[x.type].name}</title>
+          <circle cx="${xOf(f, x.col)}" cy="${yOf(f)}" r="${rr}"/><text x="${xOf(f, x.col)}" y="${yOf(f) + 6}">${x.type === "boss" ? A_.ROAD_CHAPTERS[A_.roadCh(st)].label : roadIcon(x.type)}</text></g>`;
+      }
+    });
+    const floorsLbl = Array.from({ length: R.BOSS }, (_, i) => `<text class="road-fl" x="8" y="${yOf(i + 1) + 4}">${i + 1 === R.BOSS ? "BOSS" : `${i + 1}`}</text>`).join("");
+    const sel = roadSel != null ? choices.find((x) => x.col === roadSel) : null;
+    const T = sel ? A_.ROAD_TYPES[sel.type] : null;
+    const selHtml = sel ? `<div class="road-sel"><b class="road-ic t-${sel.type}">${roadIcon(sel.type)}</b><div><b>${nextF === R.BOSS ? "ボス" : `${nextF}階`} ・ ${T.name}</b><span>${UI.esc(sel.type === "boss" ? A_.ROAD_CHAPTERS[A_.roadCh(st)].boss : T.desc)}</span></div>
+        <button type="button" class="btn btn-main" id="btn-road-go">ここへ進む</button></div>`
+      : `<p class="arc-note road-hint">光っているマスから、次に進むマスを選んでください。</p>`;
+    const legend = Object.entries(A_.ROAD_TYPES).map(([k, v]) => `<span><b class="road-ic t-${k}">${v.label}</b>${v.name}</span>`).join("");
+    $("#arc-main").innerHTML = `<p class="tn-head">遠征 第${A_.roadCh(st)}章 ― ${A_.ROAD_CHAPTERS[A_.roadCh(st)].name}<span>${r.floor === 0 ? "出発" : `${r.floor}階を通過`} ・ 次は${nextF === R.BOSS ? "ボス" : `${nextF}階`}(全${R.BOSS}階)</span></p>
+      ${arcMsg ? `<p class="tn-msg">${arcMsg}</p>` : ""}
+      <div class="road-sel-wrap">${selHtml}</div>
+      <div class="road-map"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-label="遠征のマップ">${floorsLbl}${lines}${nodes}</svg></div>
+      <div class="road-legend">${legend}</div>`;
+    // 次に進むマスが見えるようにスクロール
+    const target = $("#arc-main .road-node.can");
+    if (target && target.scrollIntoView && !roadMapScrolled) { roadMapScrolled = true; setTimeout(() => target.scrollIntoView({ block: "center", behavior: "smooth" }), 50); }
+  }
+  let roadMapScrolled = false;
+  // 次の章へ
+  function renderRoadChapter(st, p) {
+    const C1 = A_.ROAD_CHAPTERS[p.chapter];
+    $("#arc-main").innerHTML = `<p class="tn-head">第${p.chapter - 1}章 クリア!<span>次は第${p.chapter}章 ${UI.esc(C1.name)}</span></p>
+      <p class="arc-note">HPが全回復しました。第${p.chapter}章の敵は、21戦版の第2部と同じくらいの強さです(上級職・ラグズ・スキル2つ)。ボスは${UI.esc(C1.boss)}。<br>このあと、ボスを倒した報酬を1つ選べます。</p>
+      <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-road-chapter">次へ</button></div>`;
+  }
+  // 報酬(3つから1つ)
+  function renderRoadReward(st, p) {
+    const pc = arcPlayer();
+    const card = (o, i) => {
+      if (o.kind === "skill") {
+        const btns = o.skills.map((x) => `<button type="button" class="arc-skill" data-reward="${i}" data-rskill="${UI.esc(x.name)}"><span class="as-top">${UI.skillChip(x.name, false)}<small>${x.from === "enemy" ? "倒した敵のスキル" : "ランダム"}</small></span>
+          <span class="as-desc">${UI.esc(arcSkillDesc(x.name, false))}</span></button>`).join("");
+        const n = st.skills.length;
+        return `<div class="road-reward"><p class="road-rk">スキル<small>${n < A_.ROAD.SKILL_MAX ? `${n + 1}つ目として追加` : "どれかと入れ替え"}(どちらか1つ)</small></p>${btns}</div>`;
+      }
+      if (o.kind === "weapon") {
+        const w = o.mark ? DB.withMark(DB.weapons[o.weapon], o.mark) : DB.weapons[o.weapon];
+        const full = pc.weapons.length >= A_.WEAPON_LIMIT;
+        return `<div class="road-reward"><p class="road-rk">武器<small>${o.mark ? "錬成ずみ・" : ""}${full ? "持っている武器と交換" : "持ち物に追加"}</small></p>
+          <button type="button" class="arc-skill road-wpn" data-reward="${i}">${w ? UI.weaponCard(w) : ""}</button></div>`;
+      }
+      if (o.kind === "gear") {
+        const g = A_.GEAR[o.gear];
+        const kind = g.kind === "equip" ? "装備品(ずっと効く)" : g.kind === "dope" ? "ドーピング" : "道具";
+        return `<div class="road-reward"><p class="road-rk">道具<small>${kind}</small></p>
+          <button type="button" class="arc-skill" data-reward="${i}"><span class="as-top"><b class="dope-name">${UI.esc(g.name)}</b></span><span class="as-desc">${UI.esc(g.desc)}</span></button></div>`;
+      }
+      const label = DB.STAT_LABELS[o.stat] || "HP";
+      return `<div class="road-reward"><p class="road-rk">道具<small>ドーピング</small></p>
+        <button type="button" class="arc-skill" data-reward="${i}"><span class="as-top"><b class="dope-name">${UI.esc(o.item)}</b></span><span class="as-desc">${o.stat === "hp" ? "最大HP" : label}+${o.n}(すぐ使う)</span></button></div>`;
+    };
+    $("#arc-main").innerHTML = `<p class="tn-head">${p.boss ? "ボスを倒した!" : p.elite ? "強敵を倒した!" : "勝利!"}報酬を1つ選ぶ<span>${p.floor}階</span></p>
+      ${arcMsg ? `<p class="tn-msg">${arcMsg}</p>` : ""}
+      <div class="road-rewards">${p.options.map(card).join("")}</div>
+      <div class="card-actions tn-buttons"><button type="button" class="btn" id="btn-road-noreward">何も取らない</button></div>`;
+  }
+  // 休憩
+  function renderRoadRest(st) {
+    const hp = A_.roadHp(st, arcSaved());
+    const heal = Math.min(hp.max - hp.hp, Math.ceil(hp.max * A_.ROAD.REST_HEAL / 100));
+    $("#arc-main").innerHTML = `<p class="tn-head">休憩<span>たき火のそばで、ひと息つける</span></p>
+      <p class="arc-note">どちらか1つを選んでください。いまのHP ${hp.hp}/${hp.max}</p>
+      <div class="arc-skills road-choices">
+        <button type="button" class="arc-skill" data-rest="heal"><span class="as-top"><b class="dope-name">休む</b><small>HP +${heal}</small></span><span class="as-desc">最大HPの${A_.ROAD.REST_HEAL}%回復する(HP ${hp.hp} → ${hp.hp + heal})</span></button>
+        <button type="button" class="arc-skill" data-rest="train"><span class="as-top"><b class="dope-name">鍛える</b><small>Lv+${A_.ROAD.TRAIN_LV}</small></span><span class="as-desc">剣を振って、レベルを${A_.ROAD.TRAIN_LV}つ上げる(HPは回復しない)</span></button>
+      </div>`;
+  }
+  // 出来事
+  function renderRoadEvent(st, p) {
+    const ev = A_.ROAD_EVENTS[p.id];
+    $("#arc-main").innerHTML = `<p class="tn-head">? ${UI.esc(ev.title)}<span>${p.floor}階</span></p>
+      <p class="arc-note road-ev-text">${UI.esc(ev.text)}</p>
+      <div class="arc-skills road-choices">${ev.choices.map((c) => `<button type="button" class="arc-skill" data-event="${c.id}"><span class="as-top"><b class="dope-name">${UI.esc(c.label)}</b></span><span class="as-desc">${UI.esc(c.desc)}</span></button>`).join("")}</div>`;
+  }
+  // クリック(処理したら true)
+  function roadClick(t) {
+    const st = arcState, saved = arcSaved();
+    const node = t.closest && t.closest("[data-road]");
+    if (node) { roadSel = Number(node.getAttribute("data-road")); renderArcade(); return true; }
+    if (t.id === "btn-road-go") {
+      if (roadSel != null && A_.roadEnter(st, saved, roadSel, battleRng)) {
+        const type = st.road.cur ? st.road.cur.type : null;
+        roadSel = null; roadMapScrolled = false;
+        arcMsg = st.road.cur ? "" : arcMsg;
+        if (!st.road.cur) arcMsg = "";
+        saveArc(); renderArcade();
+        if (type === "boss") setTimeout(() => runTalk([{ dark: "dim", ms: 300 }, { banner: "BOSS", sub: `${A_.ROAD_CHAPTERS[A_.roadCh(st)].boss}が立ちはだかる!`, cls: "clear" }], { skippable: false }), 0);
+      }
+      return true;
+    }
+    const rw = t.closest && t.closest("[data-reward]");
+    if (rw) {
+      const i = Number(rw.dataset.reward), name = rw.dataset.rskill || null;
+      if (A_.roadTakeReward(st, saved, i, name)) {
+        arcMsg = "";
+        // スキル:追加できるときは、そのまま追加(入れ替えのときは、どれと入れ替えるかを選ぶ画面)
+        const h = st.pending[0];
+        if (name && h && h.type === "skill" && h.mode !== "swap2" && A_.chooseSkill(st, name)) arcMsg = `『${UI.esc(name)}』を${st.skills.length}つ目のスキルとして追加しました。`;
+        else if (name && h && h.type === "skill") arcSwapName = name;
+        saveArc(); renderArcade();
+      }
+      return true;
+    }
+    if (t.id === "btn-road-chapter") {
+      if (st.pending[0] && st.pending[0].type === "chapter") { st.pending.shift(); arcMsg = ""; saveArc(); renderArcade(); }
+      return true;
+    }
+    if (t.id === "btn-road-noreward") {
+      if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "本当に取らない?(もう一度押す)"; return true; }
+      if (A_.roadTakeReward(st, saved, -1)) { arcMsg = "報酬を取らずに先へ進みます。"; saveArc(); renderArcade(); }
+      return true;
+    }
+    const rs = t.closest && t.closest("[data-rest]");
+    if (rs) {
+      const r = A_.roadRest(st, saved, rs.dataset.rest, battleRng);
+      if (r) { arcMsg = r.msg; saveArc(); renderArcade(); }
+      return true;
+    }
+    const ev = t.closest && t.closest("[data-event]");
+    if (ev) {
+      const r = A_.roadEventChoose(st, saved, ev.dataset.event, battleRng);
+      if (r) { arcMsg = r.msg; saveArc(); renderArcade(); }
+      return true;
+    }
+    return false;
+  }
+  // 戦いが終わった(arcFinished から)
+  function roadFinished(st, saved, e) {
+    const text = $("#arc-result-text"), btnN = $("#btn-arc-next");
+    const cur = st.road.cur;
+    if (!cur) return null;
+    const end = battle.lastEnd || {};
+    const hpLeft = end.hp ? end.hp.left : 1;
+    const maxHp = (end.maxHp && end.maxHp.left) || (battle.L && battle.L.maxHp) || 0;
+    const T = A_.ROAD_TYPES[cur.type];
+    let seq = null;
+    btnN.textContent = "次へ";
+    if (e.winner === "left") {
+      const ch = A_.roadCh(st), C0 = A_.ROAD_CHAPTERS[ch];
+      A_.roadWin(st, saved, battleRng, hpLeft, maxHp);
+      if (st.done) {
+        text.innerHTML = `${C0.boss}を倒した!遠征 全${A_.ROAD.CHAPTERS}章 クリア`;
+        btnN.textContent = "結果を見る";
+        seq = () => runTalk(clearScript("ALL CLEAR", `第${ch}章 ${C0.name}を踏破!遠征 制覇`), { skippable: false });
+      } else if (cur.type === "boss") {
+        const C1 = A_.ROAD_CHAPTERS[A_.roadCh(st)];
+        text.innerHTML = `${C0.boss}を倒した!第${ch}章 クリア。HPが全回復し、第${A_.roadCh(st)}章 ${C1.name}へ`;
+        roadMapScrolled = false;
+        seq = () => runTalk(clearScript("CHAPTER CLEAR", `第${ch}章 ${C0.name}を踏破!`).concat([{ dark: "dim" }, { banner: `第${A_.roadCh(st)}章`, sub: C1.name, cls: "clear plus" }]), { skippable: false });
+      } else {
+        const ups = st.pending.filter((p) => p.type === "levelup").length, cc = st.pending.some((p) => p.type === "classchange");
+        text.innerHTML = `${T.name}に勝った!HPが${A_.ROAD.WIN_HEAL}%回復。${cc ? `${st.className}にクラスチェンジ。` : ups ? `レベルが${ups}つ上がります。` : ""}報酬を1つ選べます`;
+      }
+    } else {
+      A_.roadLose(st, saved);
+      if (st.done) {
+        text.textContent = "負けてしまった…女神の加護はもう残っていない。遠征はここで終わり";
+        btnN.textContent = "結果を見る";
+        seq = () => runTalk(gameOverScript(), { skippable: false });
+      } else {
+        text.textContent = cur.type === "boss" ? `負けてしまった…女神の加護を1つ使い、HP全回復でもう一度挑みます(加護 残り${st.road.lives})`
+          : `負けてしまった…女神の加護を1つ使い、HP半分で先へ進みます(報酬なし・加護 残り${st.road.lives})`;
+      }
+    }
+    saveArc();
+    return seq;
+  }
+  // 遠征の結果
+  function renderRoadResult(st) {
+    const c = arcSaved(st), r = st.road;
+    const box = $("#arc-main");
+    box.className = "tour-next panel done";
+    const clear = st.result === "clear";
+    const ch = A_.roadCh(st), C0 = A_.ROAD_CHAPTERS[ch];
+    const title = clear ? `全${A_.ROAD.CHAPTERS}章 制覇` : st.result === "giveup" ? "遠征をやめた" : `第${ch}章で力尽きた`;
+    const where = clear ? `${C0.boss}を倒し、遠征を制覇しました!` : `第${ch}章 ${r.cur && r.cur.type === "boss" ? `ボスの${C0.boss}` : `${r.floor + (r.cur ? 1 : 0)}階`}で${st.result === "giveup" ? "遠征をやめました" : "力尽きました"}。`;
+    box.innerHTML = `<p class="tn-head">遠征 終了</p>
+      <div class="tn-champ arc-champ"><div class="arc-champ-icons">${UI.charIcon(c, "large")}</div><div><small>${title}</small><b>${UI.esc(c.name)}</b><span><em class="nw">${r.wins}勝</em> ・ <em class="nw">女神の加護 残り${r.lives}</em> ・ <em class="nw">${UI.esc(st.className)} Lv${st.level}</em></span></div></div>
+      <p class="arc-note">${where}(試作のため、キャラ一覧の★や戦績には記録されません)</p>
+      <div class="card-actions"><button type="button" class="btn btn-main" id="btn-arc-new">新しい遠征</button></div>`;
+  }
+
   // v2.0.1:アーケードで★を取ったら、★の数だけ占い券(占い屋で使う)。1回のアーケードで1度だけ
   function arcTickets(st) {
     if (!st || A_.isIke(st) || !st.stars || !global.YourSkill) return "";
@@ -4732,6 +5016,7 @@
   }
   function renderArcResult(st) {
     if (A_.isTeam(st)) { renderArcTeamResult(st); return; } // v1.7.1
+    if (A_.isRoad(st)) { renderRoadResult(st); return; } // 試作:遠征
     const c = arcSaved(st);
     const ike = A_.isIke(st);
     const box = $("#arc-main");
@@ -5132,6 +5417,7 @@
 
   $("#screen-arcade").addEventListener("click", (e) => {
     const t = e.target;
+    if (arcState && A_.isRoad(arcState) && roadClick(t)) return; // 試作:遠征
     const sk = t.closest(".arc-skill");
     const dope = t.closest(".arc-dope");
     const t5 = t.closest("[data-take5]"); // v1.9.0
@@ -5303,6 +5589,7 @@
     text.textContent = "";
     if (!st || st.done || st.stage !== t.stage) return null; // もう記録済み
     const saved = arcSaved(st);
+    if (A_.isRoad(st)) return roadFinished(st, saved, e); // 試作:遠征
     const stage = t.stage;
     const ike = A_.isIke(st), I = A_.IKE;
     let seq = null;
@@ -5645,6 +5932,13 @@
   // ---- バトル準備・バトルとのつなぎ(アーケード) ----
   function arcPrepInfo() {
     const st = arcState, ex = inaLimited(st);
+    if (A_.isRoad(st)) { // 試作:遠征
+      const hp = A_.roadHp(st, arcSaved());
+      $("#tour-info").innerHTML = `<p class="ti-round">遠征 第${A_.roadCh(st)}章 ・ ${A_.stageName(st.stage, st)}(${A_.ROAD_TYPES[st.road.cur ? st.road.cur.type : "battle"].name}) / 全${A_.ROAD.BOSS}階</p>
+        <p class="ti-rule">HP ${hp.hp}/${hp.max}(持ち越し) ・ 女神の加護 残り${st.road.lives}</p>
+        <button type="button" class="link-btn" data-goto="arcade">マップへ戻る</button>`;
+      return;
+    }
     const en = arcEnemy();
     const extra = A_.isIke(st) ? (en.roundOne ? "(漆黒の騎士・ラウンド1だけ)" : st.stage === A_.IKE.BOSS ? "(漆黒の騎士・10ラウンドまで)" : st.stage === A_.IKE.ASHNARD ? "(狂王アシュナード)" : st.stage === A_.IKE.FERAL ? "(なりそこない)" : "") : ex ? "(赤竜イナ)"
       : A_.isLong(st) && st.stage === A_.LONG.IKE ? "(蒼炎の勇者アイク)" : bossLimited(st) ? `(${A_.VOLGRAN.TITLE}${A_.VOLGRAN.NAME})` : ""; // v2.0.4

@@ -3042,3 +3042,59 @@ body:has(#screen-title.active) .topbar { background: none; }
 .ap-skill .sp-desc { margin: 0; }
 /* 小さい画面では「タイトルへ戻る」が上に固定されるので、「キャラ選択へ戻る」は右上に */
 body:has(#screen-prep.active) .topbar #btn-prep-pick { left: auto; right: 8px; transform: none; }
+
+/* ===== 試作:遠征モード(マップ・報酬・HP) ===== */
+.road-map { display: flex; justify-content: center; margin: 8px 0 6px; overflow-x: auto; }
+.road-map svg { max-width: 100%; height: auto; }
+.road-map line { stroke: #3a4a80; stroke-width: 2; stroke-dasharray: 4 5; }
+.road-map line.old { stroke: #273258; }
+.road-map line.walked { stroke: var(--gold); stroke-width: 3; stroke-dasharray: none; }
+.road-map line.live { stroke: #8fa6ff; stroke-width: 2.5; }
+.road-map .road-fl { fill: var(--muted); font-size: 11px; }
+.road-node circle { fill: #18213e; stroke: #4a5a92; stroke-width: 2; }
+.road-node text { fill: var(--fg); font-size: 15px; font-weight: bold; text-anchor: middle; pointer-events: none; }
+.road-node.t-elite circle { stroke: #e5484d; } .road-node.t-elite text { fill: #ff8a8d; }
+.road-node.t-shop circle { stroke: #d8b75a; } .road-node.t-shop text { fill: #f0d68a; }
+.road-node.t-rest circle { stroke: #46c37b; } .road-node.t-rest text { fill: #7fe0a6; }
+.road-node.t-event circle { stroke: #a66ce0; } .road-node.t-event text { fill: #c9a2f2; }
+.road-node.t-treasure circle { stroke: #e0a030; fill: #2a2410; } .road-node.t-treasure text { fill: #ffd060; }
+.road-node.t-boss circle { stroke: #ff5a3c; stroke-width: 3; fill: #3a1414; } .road-node.t-boss text { fill: #ff9a7c; font-size: 18px; }
+.road-node.past { opacity: .35; }
+.road-node.done circle { fill: #3a3218; stroke: var(--gold); }
+.road-node.here circle { stroke-width: 4; }
+.road-node.can { cursor: pointer; }
+.road-node.can circle { animation: roadPulse 1.2s ease-in-out infinite; }
+.road-node.sel circle { fill: #3b4f9a; stroke: #fff; stroke-width: 3; animation: none; }
+@keyframes roadPulse { 0%, 100% { stroke-width: 2; filter: none; } 50% { stroke-width: 4; filter: drop-shadow(0 0 5px #8fa6ff); } }
+.road-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; font-size: 12px; color: var(--muted); }
+.road-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.road-ic { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #4a5a92; background: #18213e; font-size: 12px; color: var(--fg); }
+.road-ic.t-elite { border-color: #e5484d; color: #ff8a8d; } .road-ic.t-shop { border-color: #d8b75a; color: #f0d68a; }
+.road-ic.t-rest { border-color: #46c37b; color: #7fe0a6; } .road-ic.t-event { border-color: #a66ce0; color: #c9a2f2; }
+.road-ic.t-treasure { border-color: #e0a030; color: #ffd060; } .road-ic.t-boss { border-color: #ff5a3c; color: #ff9a7c; }
+.road-sel { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin: 6px 0; border: 1px solid var(--gold-soft); border-radius: 8px; background: #141b33; }
+.road-sel > div { flex: 1; display: flex; flex-direction: column; font-size: 13px; }
+.road-sel > div span { color: var(--muted); }
+.road-sel .road-ic { width: 30px; height: 30px; font-size: 15px; }
+.road-hint { text-align: center; }
+.road-me { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 6px 0; }
+.road-hp { display: flex; align-items: center; gap: 6px; }
+.road-hp b { font-size: 18px; } .road-hp small { color: var(--muted); }
+.road-hpbar { display: inline-block; width: 120px; height: 8px; border-radius: 4px; background: #2a3358; overflow: hidden; }
+.road-hpbar i { display: block; height: 100%; background: var(--green); }
+.road-hpbar i.mid { background: #e0b830; } .road-hpbar i.low { background: var(--red); }
+.road-lives b { color: #ff7a9a; letter-spacing: 2px; }
+.road-gears { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.road-gear { font-size: 12px; padding: 1px 7px; border-radius: 10px; border: 1px solid #96514d; color: #e7b3ad; }
+.road-rewards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0; }
+.road-reward { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #121933; }
+.road-rk { margin: 0; font-weight: bold; color: var(--gold); display: flex; flex-direction: column; }
+.road-rk small { color: var(--muted); font-weight: normal; }
+.road-wpn { padding: 4px; }
+.road-choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.road-ev-text { font-style: italic; }
+@media (max-width: 720px) {
+  .road-rewards, .road-choices { grid-template-columns: 1fr; }
+}
+.road-sel-wrap { position: sticky; top: 76px; z-index: 5; }
+.road-sel-wrap .road-sel { box-shadow: 0 4px 14px rgba(0,0,0,.5); background: #18203d; }

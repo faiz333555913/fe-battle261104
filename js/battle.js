@@ -64,6 +64,7 @@
     }
     // v1.9.0:3対3(勝ち抜き戦)で勝ち残ったキャラは、残りのHP・化身ゲージのまま次の相手と戦う
     if (char.koHp != null) u.hp = Math.max(1, Math.min(u.maxHp, char.koHp));
+    if (char.koDmg) u.hp = Math.max(1, u.maxHp - char.koDmg); // 試作:遠征モード(HPの持ち越し)
     if (char.koGauge && u.laguz) { u.laguz.gauge = Math.min(C.laguzGauge.max, char.koGauge.gauge); u.laguz.transformed = !!char.koGauge.transformed; }
     // v1.6.1:手加減(アイクモード11体目の漆黒の騎士)。2回攻撃しない・必殺が出ない
     if (char.holdBack) { u.holdBack = true; u.weapon = { ...u.weapon, noCrit: true }; u.equip = u.weapon; }
