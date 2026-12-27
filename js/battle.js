@@ -48,7 +48,7 @@
       laguz: null,
       holy: char.holyWater ? C.holyWater.amount : 0, // v2.0.0:聖水(魔防+7、ラウンドごとに-1)
       shackleMag: char.shackle ? C.shackle.amount : 0, // v2.0.7:魔力の枷(魔力+5。3ラウンド目から毎ラウンド-2)
-      potion: char.fightPotion ? C.fightPotion.str : 0, // v2.0.8:闘志の薬(力+6。攻撃するたびに-1、0まで)
+      potion: char.fightPotion ? C.fightPotion.def : 0, // v2.0.8:闘志の薬 → v2.0.9:守備+4。攻撃されるたびに-1、0まで(ガトー指示)
     };
     // ラグズ(v1.3.0):最初は化身前。化身ゲージの初期値は幸運(上限20)
     if (char.race === "ラグズ" && char.statsHuman) {
@@ -64,7 +64,6 @@
     }
     // v1.9.0:3対3(勝ち抜き戦)で勝ち残ったキャラは、残りのHP・化身ゲージのまま次の相手と戦う
     if (char.koHp != null) u.hp = Math.max(1, Math.min(u.maxHp, char.koHp));
-    if (char.koDmg) u.hp = Math.max(1, u.maxHp - char.koDmg); // 試作:遠征モード(HPの持ち越し)
     if (char.koGauge && u.laguz) { u.laguz.gauge = Math.min(C.laguzGauge.max, char.koGauge.gauge); u.laguz.transformed = !!char.koGauge.transformed; }
     // v1.6.1:手加減(アイクモード11体目の漆黒の騎士)。2回攻撃しない・必殺が出ない
     if (char.holdBack) { u.holdBack = true; u.weapon = { ...u.weapon, noCrit: true }; u.equip = u.weapon; }
@@ -112,11 +111,13 @@
     return c;
   }
 
+  const ROAR_STONE_ON_TRANSFORM = false; // v2.0.6 の王者の咆哮石(化身した瞬間に麻痺)。v2.0.9 で咆哮に変えたので使わない
   function isSkillOwner(u, name) {
     // v1.8.6:武器スキルが2つの武器(暗殺者のダガー)も見る
     // v2.0.7:アーケードの装備品(神官の指輪・魔道士の指輪)で付いたスキル(char.accSkills)
     return u.skill === name || u.weapon.weaponSkill === name || DB.weaponSkillsOf(u.weapon).includes(name) || !!(u.extraSkills && u.extraSkills.includes(name))
-      || !!(u.char && u.char.accSkills && u.char.accSkills.includes(name));
+      || !!(u.char && u.char.accSkills && u.char.accSkills.includes(name))
+      || (name === "咆哮" && !!(u.char && u.char.roarStone)); // v2.0.9:王者の咆哮石を使った試合は、開幕スキル『咆哮』が働く(ガトー指示)
   }
 
   // v1.6.4:『衝撃』の麻痺。麻痺している間は、スキル(武器スキルも)が働かない
@@ -139,7 +140,8 @@
     if (!owns(u, name)) return false;
     if (enemy && name === "見切り" && cancelOut(enemy, u)) return false; // v1.6.4:相殺
     // v2.0.7:『慧眼』相手の見切りの影響を受けない
-    if (enemy && name !== "見切り" && owns(enemy, "見切り") && !cancelOut(u, enemy) && !owns(u, "慧眼")) return false;
+    // v2.0.9:『女神の加護』は見切りで消えない(ガトー指示。説明文には書かない)
+    if (enemy && name !== "見切り" && name !== "女神の加護" && owns(enemy, "見切り") && !cancelOut(u, enemy) && !owns(u, "慧眼")) return false;
     if (enemy && name === "能力勝負" && cancelOut(u, enemy)) return false;
     if (name !== "能力勝負" && statsDuel(u, enemy)) return false;
     return true;
@@ -247,7 +249,7 @@
     for (const [k, v] of Object.entries(u.buff || {})) s[k] = (s[k] || 0) + v;
     // v2.0.7:アーケードの道具・装備品(魔力の枷/剛魔の腕輪:力を魔力に足す/猛牙の首飾り:化身中 力+2・速さ+1)
     if (u.shackleMag) s.mag = Math.max(0, s.mag + u.shackleMag);
-    if (u.potion > 0) s.str += u.potion; // v2.0.8:闘志の薬(アイテムなので麻痺でも消えない)
+    if (u.potion > 0) s.def += u.potion; // v2.0.8:闘志の薬(アイテムなので麻痺でも消えない) v2.0.9:力 → 守備
     if (u.char && u.char.fang && u.laguz && u.laguz.transformed) { s.str += 2; s.spd += 1; }
     if (!stableOn(u, enemy)) { // v1.4.3:安定は下がった能力を受けない(v2.0.7:聖職者も)
       for (const [k, v] of Object.entries(u.debuff || {})) s[k] = Math.max(0, s[k] + v);
@@ -696,6 +698,8 @@
 
   // v1.8.6:ちくわソードが壊れたあとに持つ武器。職業に合った武器(キャラ作成と同じ出やすさ)からランダム
   function weaponCategoriesOf(className) {
+    const promo = (C.promotedWeaponCategories || {})[className]; // v2.0.9:ワルキューレは剣と光魔法
+    if (promo) return promo;
     const cls = DB.classByName[className];
     if (cls && cls.weaponCategories && cls.weaponCategories.length) return cls.weaponCategories;
     // 上級職(ソードマスターなど):下級職から探す
@@ -773,7 +777,7 @@
       type: "skill", actor: u.side, skill: name,
       ougi: C.ougiSkills.includes(name),
       rare: name === "女神の加護",
-      fromWeapon: u.skill !== name && DB.weaponSkillsOf(u.weapon).includes(name),
+      fromWeapon: u.skill !== name && (DB.weaponSkillsOf(u.weapon).includes(name) || !!(u.char && ((u.char.accSkills && u.char.accSkills.includes(name)) || (name === "咆哮" && u.char.roarStone)) && !(u.extraSkills || []).includes(name))), // v2.0.9:持ち物のスキルも武器スキル
       text: `${u.name}の『${name}』発動!${text || ""}`,
       healFx: C.healSkills.includes(name) && !!(extra && extra.heal), // v1.4.5:回復の演出
       ...(extra || {}),
@@ -837,9 +841,9 @@
       u.laguz.transformedRound = round;
       push({ type: "transform", actor: u.side, instant, forecast: fc(), text: `${u.name}が化身した!` });
       // v2.0.6:『王者の咆哮石』(アーケードのラグズの道具)。化身した瞬間に相手を麻痺(そのラウンドの終わりまで)。1試合1回
-      //   アイテムなので、自分が麻痺していても働く。相手の『地の祝福』は麻痺を受けない(咆哮の麻痺と同じ)
+      //   v2.0.9:開幕スキル『咆哮』が働く効果に変更(ガトー指示。isSkillOwner)。化身したときの麻痺はなくした(ROAR_STONE_ON_TRANSFORM)
       const foe = other(u);
-      if (u.char && u.char.roarStone && !u.roarStoneUsed && foe.hp > 0 && !dead()) {
+      if (ROAR_STONE_ON_TRANSFORM && u.char && u.char.roarStone && !u.roarStoneUsed && foe.hp > 0 && !dead()) {
         u.roarStoneUsed = true;
         if (foe.paralysis || earthWard(foe, u)) {
           push({ type: "item", actor: u.side, item: "王者の咆哮石", text: `${u.name}の王者の咆哮石!……${foe.name}には効かなかった` });
@@ -896,12 +900,13 @@
     }
 
     // 1発の攻撃
-    // v2.0.8:闘志の薬。攻撃するたびに(当たっても外れても)力の上がり分-1。0になったら知らせる
+    // v2.0.8:闘志の薬。0になったら知らせる
+    // v2.0.9:守備+4 に変えて、攻撃されるたびに(当たっても外れても)守備の上がり分-1(ガトー指示。前は力+6で、攻撃するたびに-1)
     function strike(att, def, opts = {}) {
       strikeBody(att, def, opts);
-      if (att.potion > 0) {
-        att.potion -= C.fightPotion.step;
-        if (att.potion <= 0) { att.potion = 0; push({ type: "item", actor: att.side, item: "闘志の薬", float: "闘志の薬が切れた", forecast: fc(), text: `${att.name}の闘志の薬の効果が切れた` }); }
+      if (def.potion > 0) {
+        def.potion -= C.fightPotion.step;
+        if (def.potion <= 0) { def.potion = 0; push({ type: "item", actor: def.side, item: "闘志の薬", float: "闘志の薬が切れた", forecast: fc(), text: `${def.name}の闘志の薬の効果が切れた` }); }
       }
     }
     function strikeBody(att, def, opts = {}) {

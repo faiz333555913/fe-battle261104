@@ -45,6 +45,12 @@
     return [["攻撃", b.attack], ["命中", b.hit], ["回避", b.avoid], ["防御", b.defense]].filter(([, v]) => v).map(([k, v]) => `${k}+${v}`).join("・");
   }
 
+  // v2.0.9:補正を項目ごとの span にする(幅が狭いとき「・」のところで折り返せるように。iPad で風の補正が見切れていた)
+  function elementTextHtml(element) {
+    const parts = elementText(element).split("・").filter(Boolean);
+    return parts.map((t, i) => `<span class="eb-p">${esc(t)}${i < parts.length - 1 ? "・" : ""}</span>`).join("");
+  }
+
   function elementBadge(element) {
     return `<span class="badge element ${ELEMENT_CLASS[element] || ""}" title="属性:${esc(element)}">${esc(element)}</span>`;
   }
@@ -55,7 +61,7 @@
     const vs = [].concat(weakVs || []).filter(Boolean);
     weakVs = vs.find((x) => (global.Config.elementWeakTo[element] || []).includes(x)) || null;
     const weak = !!weakVs;
-    return `<span class="element-chip${weak ? " elem-weak" : ""}"${weak ? ` title="属性不利(${esc(weakVs)}に弱い):属性の補正が無効"` : ""}>${elementBadge(element)}<span class="element-bonus">${esc(elementText(element))}</span>${weak ? '<span class="elem-weak-tag">不利</span>' : ""}</span>`;
+    return `<span class="element-chip${weak ? " elem-weak" : ""}"${weak ? ` title="属性不利(${esc(weakVs)}に弱い):属性の補正が無効"` : ""}>${elementBadge(element)}<span class="element-bonus">${elementTextHtml(element)}</span>${weak ? '<span class="elem-weak-tag">不利</span>' : ""}</span>`;
   }
 
   const TRIBES = ["獣牙族", "鳥翼族", "竜鱗族"];

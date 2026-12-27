@@ -35,6 +35,10 @@ CAPE = {
         "CDCCcDc",
         "CCDCcc.",
         "CcCDcc.",
+        "CCDCcc.",   # v2.0.9:藍色の毛皮のマントを長く(鞍のあたりまで。ガトー指示)
+        "CDCCDc.",
+        "CCDCcc.",
+        "CcCDcc.",
         "C.cCc.c",
         "c..c...",
     ], -10, -25),
@@ -46,6 +50,8 @@ CAPE = {
         "..CCDCCCCDccc....",
         ".CCCCDCcccDc.....",
         "CCDCCcc.c..c.....",
+        "CCCDcc...........",   # v2.0.9:長く
+        "CDCCcDc..........",
         "C.CcDc...........",
         "c..c.............",
     ], -19, -25),
@@ -144,15 +150,18 @@ def jagged_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, **kw):
         w = 2 if left >= 3 else (1 if left >= 1 else 0)
         cv.put(x, y, 'O' if (w == 2 and i0 + 1 <= i <= i1 - 5) else 'A')   # 真ん中の深紅の溝
         cv.put(x + ox, y + oy, 'M' if w >= 1 else 'A')                     # 刃先(光る)
+        # v2.0.9:刃先の側にもノコギリの歯(刀身全体をぎざぎざに。ガトー指示)
+        if w >= 1 and left >= 2 and (i - i0) % 3 == 1:
+            cv.put(x + 2 * ox, y + 2 * oy, 'N')
         if w >= 2:
             cv.put(x - ox, y - oy, 'A')
             cv.put(x - 2 * ox, y - 2 * oy, 'm')                              # 峰
             # 峰のぎざぎざ:3歩ごとに外へ2ドットの三角の歯(のこぎり)
             k = (i - i0) % 3
-            if left >= 5 and k == 0:
+            if left >= 3 and k == 0:   # v2.0.9:根もとから先まで(前は先の5歩は歯なし)
                 cv.put(x - 3 * ox, y - 3 * oy, 'm')
                 cv.put(x - 4 * ox, y - 4 * oy, 'N')
-            elif left >= 5 and k == 1:
+            elif left >= 3 and k == 1:
                 cv.put(x - 3 * ox, y - 3 * oy, 'N')
     x, y = r.at(i1 + 1)
     cv.put(x, y, 'M')
@@ -170,15 +179,18 @@ def jagged_arm(cv, ch, sx, sy, hx, hy, ang, arm=True, **kw):
 fighter.WEAPONS['jagged'] = jagged_arm
 
 A = bosses.ASHNARD_V19
+# v2.0.9:王冠を外す(ガトー指示)。冠のあった3段は、いちばん下だけ赤い髪の頭頂に(頭の高さは同じ)
+HEAD_NO_CROWN = ["." * 13, "." * 13, "...KKHHHKK..."] + A['head'][3:]
 ASHNARD = {
     'name': 'ashnard', 'foot': (MFOOT[0] + 8, MFOOT[1]), 'cut': 27, 'cutx': 30,
     'weapon': 'jagged', 'blade': 28, 'arm': ('I', 'i'),
     'wing_fn': black_wing, 'poses': DRAGON, 'mount_back': draw_black_back, 'mount_front': draw_black_front,
     'saddle': SADDLE2, 'bit': (DBIT[0] + 2, DBIT[1] - 3),
     # 2回目:メダリオンの力で肌が緑に、目は金色に光る。マントは黒いごわごわ
-    'pal': dict(A['pal'], **BLACK_DRAGON, **SWORD, **{'C': '#2a2630', 'c': '#121016', 'D': '#4a4654',
+    # v2.0.9:マントは藍色の毛皮に(ガトー指示)。変身前の肌は人の肌の色(battleanim.js ASH_HUMAN_PAL で変身前だけ変える)
+    'pal': dict(A['pal'], **BLACK_DRAGON, **SWORD, **{'C': '#33437e', 'c': '#1a2350', 'D': '#6676b4',
                                                      'S': '#7cba6a', 's': '#3e7a46', 'E': '#fff060'}),
-    'head': A['head'], 'torso': TORSO,
+    'head': HEAD_NO_CROWN, 'torso': TORSO,
     'tail': CAPE,
 }
 

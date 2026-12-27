@@ -7483,7 +7483,10 @@ function applyInfo(u, p) {
   u.move = p.move || null;
   u.gauge = p.gauge ? { v: p.gauge.gauge, max: p.gauge.max, on: !!p.gauge.transformed } : null; // v1.8.3:化身ゲージ
   applyColor(u, p.color);
+  // v2.0.9:変身前のアシュナードは、ふつうの人の肌の色(変身後はメダリオンの力で緑の肌のまま。ガトー指示)
+  if (u.base === 'ashnard' && p.ashForm === 1) u.palOv.ashnard = Object.assign({}, u.palOv.ashnard || {}, ASH_HUMAN_PAL);
 }
+const ASH_HUMAN_PAL = { S: '#e0a888', s: '#a86a50', E: '#3a1a14' };
 // v1.9.10:アイク(ロード)はラグネルを持つときだけ大剣の絵と動き。ほかの剣はふつうの剣でこれまでの動き(ガトー指示)
 const lordSprite = (id, wpn) => (id === 'lord' && wpn && !/ラグネル/.test(wpn) ? 'lord_sword' : id);
 function makeGameUnit(p, home, dir) {
@@ -7528,6 +7531,8 @@ function setStats(side, st) {
 }
 // v1.8.1:パネルに出すスキル(キャラ枠に見えているスキル)
 function setSkills(side, list) { if (sideReady()) unitOf(side).skills = (list || []).slice(); }
+// v2.0.9:クラスの表示を変える(エリートのクラスチェンジ)
+function setClass(side, name) { if (sideReady() && name) unitOf(side).cls = name; }
 function popAt(side, str, color, size = 9) {
   if (!sideReady()) return;
   const u = unitOf(side);
@@ -7658,7 +7663,7 @@ function elemOff(side, on) { if (sideReady()) unitOf(side).elemOff = !!on; }
 function setAilments(side, list) { if (sideReady()) unitOf(side).ail = (list || []).filter(Boolean); }
 
 global.BattleAnim = {
-  mount, unmount, setup, setHp, setStats, setSkills, attack,
+  mount, unmount, setup, setHp, setStats, setSkills, setClass, attack,
   ougiSelf, transform, ko, hurt, heal, sleep, glow, popAt, setGauge, bonusTag, elemOff, setAilments, ailmentMarks,
   flush, spriteFor, moveFor, setTime, getTime: () => timeOfDay, setWeather, getWeather: () => weather, WEATHERS, setStage, getStage: () => stage, STAGES, INDOOR, setScene, getScene: () => ({ stage, time: timeOfDay, weather }), resolveScene, previewScene, TIMES, SCENE_LABELS,
   onKo: (f) => { onKo = f || null; }, // v1.8.1:HPが0になった瞬間に呼ぶ(side)
