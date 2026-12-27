@@ -2126,6 +2126,7 @@
       color: colorName, transformed: el.classList.contains("transformed"), move: { category: w.category },
       ike: !!c.ike, // v1.9.0:アイクだけの天空
       ashForm: c.ashnard || 0, // v2.0.9:アシュナードの変身前(1)は人の肌の色
+      skin: c.skin || "", // v2.1.0:ブライスは色黒
     };
   }
   // v1.8.4:特効(ATK の数字を光沢のある緑に)・属性(受け継いだ属性も)
@@ -2155,6 +2156,8 @@
     if (cs.some((c) => c.ashnard === 2)) return { stage: "courtyard", time: "day", weather: "storm" };
     if (cs.some((c) => c.ashnard)) return { stage: "courtyard", time: "day", weather: "cloudy" };
     if (cs.some((c) => c.blackKnight)) return { stage: "throne", time: "night", weather: "none" };
+    // v2.1.0:アシュナードの前の4戦(21〜24体目)も、城の中庭・昼・曇りに固定(ガトー指示)
+    if (cs.some((c) => c.ikeBonus)) return { stage: "courtyard", time: "day", weather: "cloudy" };
     return null;
   }
   function animSetup() {
@@ -2348,7 +2351,9 @@
       break;
     }
     // 攻撃のあとの回復(太陽・リザイア・ルーンソードなど)もまとめる
-    for (let j = last + 1; j < evs.length && between(evs[j]); j++) if (evs[j].type === "heal" && evs[j].actor === A) last = j;
+    // v2.1.0:当てたあとの能力ダウン(ライト・シャインの命中-5、手斧の速さ-1など)もまとめ、当たった瞬間にアニメの情報ウィンドウへ反映する
+    //   (前は攻撃の動きが終わってから命中などが下がっていた。ガトー指示)
+    for (let j = last + 1; j < evs.length && between(evs[j]); j++) if ((evs[j].type === "heal" && evs[j].actor === A) || (evs[j].type === "spd-down" && evs[j].actor === A && evs[j].target === T)) last = j;
     // 狙撃:当たったあとに発動するので、先に見つけて攻撃といっしょに見せる
     let ougi = e.instantKill ? "lethal" : anim.pend[A] || null;
     for (let j = last + 1; j < evs.length && j <= last + 8; j++) {
@@ -3992,7 +3997,7 @@
     if (A_.isIke(st)) {
       const I = A_.IKE;
       // v1.6.3:18体目はイナではなく、ふつうの敵
-      return { [I.KNIGHT1]: "漆黒の騎士", [I.FERAL]: "赤竜", [I.BOSS]: "漆黒の騎士", [I.ASHNARD]: "アシュナード" }[stage] || (stage >= A_.PROMOTED_FROM ? "上級職" : "");
+      return { [I.KNIGHT1]: "漆黒の騎士", [I.FERAL]: "赤竜", [I.BOSS]: "漆黒の騎士", [I.PRIEST]: "司祭", [I.SWORDMASTER]: "ソードマスター", [I.BRYCE]: "ブライス", [I.ASHNARD]: "アシュナード" }[stage] || (stage >= A_.PROMOTED_FROM ? "上級職" : "");
     }
     // v2.0.4:21戦版。16体目・FINAL は戦うまで ???
     if (A_.isLong(st) && stage > A_.EXTRA) return stage === A_.LONG.IKE || stage === A_.LONG.BOSS ? "???" : "上級職";
@@ -4003,7 +4008,7 @@
     const stage = st.stage;
     if (A_.isIke(st)) {
       const I = A_.IKE;
-      const extra = { [I.KNIGHT1]: " ― 漆黒の騎士(ラウンド1だけ)", [I.FERAL]: " ― なりそこない", [I.BOSS]: " ― 漆黒の騎士との決戦", [I.ASHNARD]: " ― 狂王アシュナード" }[stage] || "";
+      const extra = { [I.KNIGHT1]: " ― 漆黒の騎士(ラウンド1だけ)", [I.FERAL]: " ― なりそこない", [I.BOSS]: " ― 漆黒の騎士との決戦", [I.PRIEST]: " ― アシュナードの精鋭(司祭)", [I.SWORDMASTER]: " ― アシュナードの精鋭(ソードマスター)", [I.BRYCE]: " ― ブライス", [I.ASHNARD]: " ― 狂王アシュナード" }[stage] || "";
       return `${A_.stageName(stage, st)}${extra} ・ Lv${en.arcadeLv}${!extra && stage >= A_.PROMOTED_FROM ? " ・ 上級職" : ""}`;
     }
     const ex = stage === A_.EXTRA;
@@ -4073,7 +4078,7 @@
       "倒した敵の剣などを手に入れる。剣はラグネルのほかに4つまで(5つ目は1つ手放す)",
       "11体目は漆黒の騎士。ラウンド1を耐えればクリア → ロードにクラスチェンジ",
       "12〜19体目はLv+3ずつ。18体目の敵はスキル2つ",
-      "19体目はなりそこない、20体目は漆黒の騎士(10ラウンドまでに倒せないとゲームオーバー)",
+      "20体目は漆黒の騎士(10ラウンドまでに倒せないとゲームオーバー)",
       "スキル・先攻後攻はふつうと同じ。負けてもコンティニューできる(回数の制限なし)",
     ],
     // v2.0.4:1対1の21戦版(1〜11体目は11戦と同じ)
@@ -4367,7 +4372,7 @@
       const sub = done && e ? (Array.isArray(e) ? "撃破" : UI.esc(e.name)) : arcStageLabel(st, k);
       // v2.0.4:21戦版は 16体目(アイク)に★★★、FINAL に★★★★。ボスの枠は EX・16・FINAL
       const long = A_.isLong(st), L = A_.LONG;
-      const boss = ike ? [A_.IKE.KNIGHT1, A_.IKE.FERAL, A_.IKE.BOSS, A_.IKE.ASHNARD].includes(k) : long ? [A_.EXTRA, L.IKE, L.BOSS].includes(k) : k >= A_.EXTRA;
+      const boss = ike ? [A_.IKE.KNIGHT1, A_.IKE.FERAL, A_.IKE.BOSS, A_.IKE.BRYCE, A_.IKE.ASHNARD].includes(k) : long ? [A_.EXTRA, L.IKE, L.BOSS].includes(k) : k >= A_.EXTRA;
       const mark = ike ? "" : k === A_.STAR_STAGE ? '<i class="arc-mark">★</i>' : k === A_.EXTRA ? '<i class="arc-mark arc-full">★★</i>'
         : long ? (k === L.IKE ? '<i class="arc-mark arc-plus">★★★</i>' : k === L.BOSS ? '<i class="arc-mark arc-champ">★★★★</i>' : "")
         : k === A_.PLUS.STAGE ? '<i class="arc-mark arc-plus">★★★</i>' : "";
@@ -4479,7 +4484,7 @@
     }
     const head = { start: "最初のスキルを選ぶ", swap: "スキルを交換する", swap2: "スキルを交換する", add: "2つ目のスキルを追加する", add3: "3つ目のスキルを追加する" }[p.mode];
     const note = p.mode === "start" ? "どちらか1つを選んでください。このスキルを持ち越して戦います。"
-      : p.mode === "add3" ? `${p.long && p.random3 ? "アイク戦の前に、3つ目のスキルをランダムな3つから1つ選べます" : p.long ? "アイク戦の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : p.plus && A_.isLong(st) ? "第2部の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : p.plus ? "EXTRA PLUS の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : "アシュナードとの戦いの前に、3つ目のスキルを1つ選べます"}(いまの${chips(st.skills)}はそのまま)。`
+      : p.mode === "add3" ? `${p.long && p.random3 ? "アイク戦の前に、3つ目のスキルをランダムな3つから1つ選べます" : p.long ? "アイク戦の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : p.plus && A_.isLong(st) ? "第2部の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : p.plus ? "EXTRA PLUS の前に、3つ目のスキルを好きなものから1つ選べます(女神の加護は除く)" : "ブライスとの戦いの前に、3つ目のスキルを1つ選べます"}(いまの${chips(st.skills)}はそのまま)。`
       : p.mode === "add" ? `${st.cleared === A_.addSkillStage(st) ? `${A_.addSkillStage(st)}体目を倒したので、` : ""}2つ目のスキルとして追加できます(いまの${chips(st.skills)}はそのまま)。`
         : p.mode === "swap2" ? `いまのスキル${chips(st.skills)}の、${p.three ? "どれか(3つ目も)" : "どちらか"}と交換できます。交換しなくてもかまいません。`
           : `いまのスキル${chips(st.skills)}と交換できます。交換しなくてもかまいません。`;
@@ -5366,6 +5371,7 @@
             : `${A_.stageName(stage, st)}を倒した!${st.pending.filter((p) => p.type === "item" || p.type === "boost").map((p) => p.type === "boost" ? `${p.item}を手に入れた。` : p.mark ? `${DB.weapons[p.weapon].name}(錬成)を手に入れた。` : p.why === "forge" ? `${DB.weapons[p.weapon].name}が錬成された。` : `${DB.weapons[p.weapon].name}を手に入れた。`).join("")}${upText}`;
         if (stage === I.KNIGHT1) seq = () => runTalk(knightSurviveScript());
         if (stage === I.BOSS) seq = () => runTalk(bossDefeatScript(st.bonus));
+        if (stage === I.BRYCE) seq = () => runTalk(bryceDefeatScript()); // v2.1.0
         if (stage === I.ASHNARD) seq = () => runTalk(ashnardEndScript(), { skippable: false });
       } else if (A_.isLong(st) && stage >= A_.EXTRA) {
         // v2.0.4:21戦版(イナ・第2部・アイク・ヴォルグラン)
@@ -5393,7 +5399,7 @@
     } else {
       A_.lose(st);
       if (st.done) {
-        text.textContent = st.result === "bossover" ? `${A_.VOLGRAN.NAME}に${A_.LONG.BOSS_CONTINUES + 1}回負けました。アーケード終了(${"★".repeat(st.stars)}はそのまま)` : st.result === "plusover" ? `アイクに${A_.PLUS.CONTINUES + 1}回負けました。アーケード終了(★★はそのまま)` : ike ? `アシュナードに${A_.IKE.ASH_CONTINUES + 1}回負けました。アイクモード終了(20体目まではクリア)` : `${team ? "EXTRAで" : "イナに"}3回負けました。アーケード終了(10体目までの★はそのまま)`;
+        text.textContent = st.result === "bossover" ? `${A_.VOLGRAN.NAME}に${A_.LONG.BOSS_CONTINUES + 1}回負けました。アーケード終了(${"★".repeat(st.stars)}はそのまま)` : st.result === "plusover" ? `アイクに${A_.PLUS.CONTINUES + 1}回負けました。アーケード終了(★★はそのまま)` : ike ? `アシュナードに${A_.IKE.ASH_CONTINUES + 1}回負けました。アイクモード終了(${A_.IKE.ASHNARD - 1}体目まではクリア)` : `${team ? "EXTRAで" : "イナに"}3回負けました。アーケード終了(10体目までの★はそのまま)`;
         btnN.textContent = "結果を見る";
         // v1.6.4:アシュナード戦で負けたときは、アイクの散り際のセリフ
         seq = () => runTalk([...(ike && stage === I.ASHNARD ? ikeFallScript() : []), ...gameOverScript()], { skippable: false });
@@ -5625,8 +5631,59 @@
     if (en.roundOne) return knightOpeningScript();
     if (arcState.stage === I.BOSS) return bossOpeningScript();
     if (arcState.stage === I.ASHNARD) return ashnardOpeningScript();
+    // v2.1.0:21体目の前にアシュナードが現れるイベント(1回だけ)・24体目のブライスの会話(毎回)
+    if (arcState.stage === I.PRIEST && !arcState.ashEvent) { arcState.ashEvent = true; saveArc(); return ashnardEventScript(); }
+    if (arcState.stage === I.BRYCE) return bryceOpeningScript();
     return null;
   }
+  // v2.1.0:21体目の前のイベント。会話の途中でアシュナードが現れ(相手の枠をアシュナードに)、終わると21体目の敵に戻す
+  function ashnardEventScript() {
+    let keep = null;
+    const appear = () => {
+      keep = { L: battle.L, R: battle.R };
+      const c = A_.ashnard(A_.IKE.ASHNARD);
+      delete c.phase2;
+      showBattleScreen(keep.L, B.makeUnit(c, c.weapon, "right"));
+      const el = fighterEl("right");
+      if (el) flash(el, "skill");
+    };
+    const back = () => { if (keep) showBattleScreen(keep.L, keep.R); };
+    return [
+      { dark: "dim" },
+      say(IKE_, "！　なんだ…！？"),
+      { fn: appear, skippable: false },
+      { dark: false, ms: 600 },
+      say(IKE_, "こいつがデイン王か…っ！"),
+      say(ASH, "ガウェインの息子というのは、\nおまえのことか？"),
+      say(IKE_, "デイン王アシュナード！\n貴様の野望は、俺の手で止める！！"),
+      say(ASH, "くくくくく"),
+      say(ASH, "おまえの手にある剣…\nそれは、神剣だな？\n我が鎧に唯一傷を与えうる武器だ。"),
+      say(ASH, "だがしかし、どんな名剣とて、\n持ち主にそれを使う才がなくば\nただのなまくら同然だ。"),
+      say(IKE_, "なまくらかどうか…\nその身で確かめるがいい！！"),
+      say(ASH, "…期待しているぞ、\nガウェインの息子。"),
+      say(ASH, "ここにいるのは…\n我が手塩にかけて育て上げた\n精鋭ばかりだ。"),
+      say(ASH, "おまえたちが、どのように戦うか…\nしばらくは見物させてもらおう。\n我を、存分に楽しませてみせよ！"),
+      { dark: true, ms: 900 },
+      { fn: back, skippable: false },
+      { dark: false, ms: 500 },
+    ];
+  }
+  // v2.1.0:24体目 ブライス(戦いの前・倒したあと)
+  const BRY = "ブライス";
+  const bryceOpeningScript = () => [
+    say(BRY, "おまえが、敵将か。\n……想像以上に若い。"),
+    say(IKE_, "ここは、何がなんでも勝たせてもらう。"),
+    say(BRY, "こちらも、負けるわけにはいかん。\n……名を聞いておこうか。\nわしはブライスだ。"),
+    say(IKE_, "グレイル傭兵団のアイクだ。\n…行くぞっ！"),
+  ];
+  const bryceDefeatScript = () => [
+    say(IKE_, "ブライス将軍だったな。\nあんたの戦い…見事だった。"),
+    say(BRY, "……ア…イク、といったな。\nおまえの…その剣は……\n誰に教わったものだ？"),
+    say(IKE_, "グレイル。\n俺の…親父だ。"),
+    say(BRY, "！　…そ、そうか……\nガウェインの……"),
+    say(BRY, "…なる…ほど…………\n…よく……似て………"),
+    say(IKE_, "…………"),
+  ];
   // 20体目:戦いの前の会話(v1.6.2:イナと漆黒の騎士・そのあとのアイクとの会話、イナが倒されるイベントは削除。ここだけ残す)
   const bossOpeningScript = () => [
     say(KNIGHT, "奇妙な縁だな……\n貴様との勝負はこれが３度目か。\n１度目はガリアの森……\n２度目はクリミアのデルブレー……"),
@@ -5723,7 +5780,7 @@
   function arcPrepInfo() {
     const st = arcState, ex = inaLimited(st);
     const en = arcEnemy();
-    const extra = A_.isIke(st) ? (en.roundOne ? "(漆黒の騎士・ラウンド1だけ)" : st.stage === A_.IKE.BOSS ? "(漆黒の騎士・10ラウンドまで)" : st.stage === A_.IKE.ASHNARD ? "(狂王アシュナード)" : st.stage === A_.IKE.FERAL ? "(なりそこない)" : "") : ex ? "(赤竜イナ)"
+    const extra = A_.isIke(st) ? (en.roundOne ? "(漆黒の騎士・ラウンド1だけ)" : st.stage === A_.IKE.BOSS ? "(漆黒の騎士・10ラウンドまで)" : st.stage === A_.IKE.ASHNARD ? "(狂王アシュナード)" : st.stage === A_.IKE.FERAL ? "(なりそこない)" : st.stage === A_.IKE.BRYCE ? "(ブライス)" : "") : ex ? "(赤竜イナ)"
       : A_.isLong(st) && st.stage === A_.LONG.IKE ? "(蒼炎の勇者アイク)" : bossLimited(st) ? `(${A_.VOLGRAN.TITLE}${A_.VOLGRAN.NAME})` : ""; // v2.0.4
     $("#tour-info").innerHTML = `<p class="ti-round">${A_.isIke(st) ? "アイクモード ・ " : ""}${A_.stageName(st.stage, st)}${extra} / 全${A_.stagesOf(st)}戦</p>
         <p class="ti-rule">1本先取 ・ スキル:${arcSkillModeText(st.skillMode)} ・ ${bossLimited(st) ? `${A_.VOLGRAN.NAME}戦 コンティニュー残り${A_.bossLeft(st)}回` : plusLimited(st) ? `アイク戦 コンティニュー残り${A_.plusLeft(st)}回` : ex ? `イナ戦 残り${A_.inaLeft(st)}回` : ashLimited(st) ? `コンティニュー 残り${A_.ashLeft(st)}回` : `コンティニュー${st.continues}回`}</p>

@@ -35,6 +35,9 @@
 //   ・倒した敵の武器が自分でも使えるなら、持っている武器と交換して手に入れられる(1対1だけ)
 //   ・流れを「敵のステータス確認 → スキル選択 → バトル準備 → バトル」に。確認のとき、イナ以外の敵を1度だけ変えられる(1対1だけ)
 //   ・レベルアップでは、最低でも2つの能力値が上がる(3on3も)
+// v2.1.0:アイクモード。コンティニュー3回以内で20体目を倒すと、アシュナード(25体目)の前に4戦(ガトーの改善点リスト v2.1.0)
+//   21体目 司祭(レクスオーラ・祈り・影)、22体目 なりそこない(19体目から移動。回復・咆哮)、23体目 ソードマスター(勇者の剣・連続・流星・必殺+10)、
+//   24体目 ブライス(ジェネラル・地・ゼーンズフト・キャンセル・恐怖・慧眼。倒すとはやての羽=速さ+2)。3つ目のスキルは23体目のあと。背景は城の中庭・昼・曇り
 // v2.0.4:1対1の21戦版(ガトー指示「既存の11戦は残しつつ21戦のものも作ってみて」。state.long)
 //   ・1〜11体目(イナ)までは11戦版とまったく同じ。イナを倒すと、EXTRA PLUS と同じく Lv+4・3つ目のスキル・★5の武器と交換 → 第2部へ
 //   ・12〜20体目:上級職の敵(Lv8から2つずつ、Lv20まで)・ラグズも出る(上級職の Lv+3)・敵のスキルは2つ。敵の変更は第2部でも1度だけ
@@ -147,10 +150,16 @@
     DOPE_STAGE: 19, // v1.6.4:19体目を倒すと、ドーピングアイテム3つから1つを選ぶ
     ARMOR_FROM: 15, // v1.6.4:アーマー系(重装)の敵は15体目から
     ASH_CONTINUES: 5, // v1.6.3:アシュナード戦のコンティニューは5回まで
-    FERAL: 19,     // なりそこないの赤竜(ずっと化身)
+    FERAL: 22,     // なりそこないの赤竜(ずっと化身)。v2.1.0:19体目 → 22体目に移動(19体目はふつうのランダムの敵。ガトー指示)
     BOSS: 20,      // 漆黒の騎士(ラスボス)
     BOSS_ROUNDS: 10, // v1.6.2:20体目の漆黒の騎士は10ラウンドまでに倒す(倒せなければ負け)
-    ASHNARD: 21,   // v1.6.2:コンティニュー3回以内で20体目を倒すと、21体目のアシュナード
+    // v2.1.0:コンティニュー3回以内で20体目を倒すと、アシュナードの前に4戦(21〜24体目。ガトー指示)
+    PRIEST: 21,    // 司祭 Lv20・レクスオーラ・祈り・影(兵種スキル 聖職者)
+    SWORDMASTER: 23, // ソードマスター Lv20・勇者の剣・連続・流星・必殺+10
+    BRYCE: 24,     // ブライス(ジェネラル・属性 地・ゼーンズフト・キャンセル・恐怖・慧眼。倒すとはやての羽)
+    BONUS_FROM: 21, // 21〜24体目は背景を城の中庭・昼・曇りに固定
+    THIRD_STAGE: 23, // 23体目を倒すと(ブライス戦の前に)3つ目のスキルを選べる(前は20体目のあと)
+    ASHNARD: 25,   // v1.6.2:コンティニュー3回以内で20体目を倒すと、アシュナード(v2.1.0:21体目 → 25体目)
     BONUS_CONTINUES: 3,
     STRONG_FROM: 12, // v1.6.2:12体目からは、敵の武器は★★以上・ラグズも出る
     LAGUZ_PLUS: 3,   // v1.6.2:12体目からのラグズの敵のレベル = 上級職の敵のレベル + 3
@@ -343,6 +352,18 @@
   // なりそこないの赤竜(化身後の値。ずっと化身している)
   const FERAL_STATS = { hp: 75, str: 36, mag: 5, skl: 26, spd: 22, lck: 8, def: 33, res: 25 };
   const FERAL_CON = 20;
+  const FERAL_SKILLS = ["回復", "咆哮"]; // v2.1.0:22体目に移動して、回復・咆哮を持つ(ガトー指示。前はスキルなし)
+  // v2.1.0:アシュナードの前の4戦(21・23体目はランダムに生まれたキャラを指定の職業 Lv20 に。24体目はブライス)
+  const BONUS_ENEMIES = {
+    21: { base: ["神官"], weapon: "light:レクスオーラ", skills: ["祈り", "影"] }, // 聖職者は司祭の兵種スキル
+    23: { base: ["剣士(男)", "剣士(女)"], weapon: "sword:勇者の剣", skills: ["連続", "流星", "必殺+10"] },
+  };
+  const BRYCE = {
+    NAME: "ブライス", CLASS: "ジェネラル", ELEMENT: "地", COLOR: "#3a3a44", CON: 13, SKIN: "dark", // 色黒(ガトー指示)
+    STATS: { hp: 54, str: 28, mag: 13, skl: 26, spd: 18, lck: 17, def: 27, res: 24 },
+    WEAPON: "lance:ゼーンズフト", SKILLS: ["キャンセル", "恐怖", "慧眼"],
+    DROP: { item: "はやての羽", stat: "spd", n: 2 }, // 倒すと速さ+2(すぐ使う)
+  };
   // v1.6.2:アシュナード(21体目。ディン国王・Lv20・属性 炎・グルグラント。スキル 恐怖・回復・女神の加護)
   // 変身前を倒すと、その場で変身後になって戦いが続く(次のラウンドへ)
   const ASHNARD_STATS = { hp: 60, str: 35, mag: 16, skl: 27, spd: 27, lck: 0, def: 35, res: 26 };
@@ -510,6 +531,16 @@
     };
   }
   // v1.6.1:なりそこないの赤竜(19体目。v1.6.2 で名前を「なりそこない」に)。化身ゲージは20のまま(ずっと化身後)。スキルなし
+  function bryce(stage) {
+    const cm = DB.classMaxOf ? DB.classMaxOf(BRYCE.CLASS) : null;
+    const maxStats = Object.fromEntries(DB.STAT_KEYS.map((k) => [k, Math.max(BRYCE.STATS[k], (cm && cm[k]) || 0)]));
+    return {
+      id: `arcade-enemy-${stage}`, enemy: true, boss: true, bryce: true, ikeBonus: true, name: BRYCE.NAME, gender: "男", race: "ベオク",
+      level: MAX_LV, arcadeLv: MAX_LV, colorHex: BRYCE.COLOR, className: BRYCE.CLASS, baseClass: "重歩兵", moveType: "重装",
+      element: BRYCE.ELEMENT, kanjiType: "", growth: null, weapons: [BRYCE.WEAPON], marks: {}, stats: { ...BRYCE.STATS, con: BRYCE.CON }, maxStats,
+      weapon: BRYCE.WEAPON, skill: BRYCE.SKILLS[0], extraSkills: BRYCE.SKILLS.slice(1), skin: BRYCE.SKIN, noElite: true,
+    };
+  }
   function feral(stage) {
     const className = "赤竜(男)";
     const cls = DB.classByName[className];
@@ -518,7 +549,8 @@
       id: `arcade-enemy-${stage}`, enemy: true, boss: true, feral: true, name: "なりそこない", gender: "男", race: "ラグズ",
       level: MAX_LV, arcadeLv: MAX_LV, colorHex: "#8a2a22", className, moveType: cls ? cls.moveType : "歩行", element: "炎", kanjiType: "",
       growth: null, weapons: [cls ? cls.fixedWeapon : "laguz:ブレス(赤竜)"], marks: {}, stats, statsHuman: { ...stats },
-      gaugeStart: 20, alwaysTransformed: true, weapon: cls ? cls.fixedWeapon : "laguz:ブレス(赤竜)", skill: null, extraSkills: [],
+      gaugeStart: 20, alwaysTransformed: true, weapon: cls ? cls.fixedWeapon : "laguz:ブレス(赤竜)", skill: FERAL_SKILLS[0], extraSkills: FERAL_SKILLS.slice(1),
+      ikeBonus: stage >= IKE.BONUS_FROM && stage < IKE.ASHNARD,
     };
   }
   // v1.6.2:アシュナード。form 1 = 変身前(倒すと phase2 の変身後になる)、form 2 = 変身後
@@ -602,6 +634,7 @@
       if (stage === IKE.KNIGHT1 || stage === IKE.BOSS) return blackKnight(stage);
       if (stage === IKE.FERAL) return feral(stage);
       if (stage === IKE.ASHNARD) return ashnard(stage);
+      if (stage === IKE.BRYCE) return bryce(stage);
     } else if (stage === EXTRA) return ina();
     else if (mode === "long" && stage === LONG.BOSS) return volgran(stage); // v2.0.4
     const rng = global.Rng.createSeededRng(`${seed}|enemy${stage}`);
@@ -617,8 +650,10 @@
     const usableWeapons = (c) => c.weapons.filter((id) => DB.weapons[id] && !(ike && isTraining(id))
       && !(minStars && !isLaguz(c) && DB.weaponStars(DB.weapons[id]) < minStars));
     // v1.6.2:アイクモードに出さない敵(レンジャー・ロード・ワルキューレ、使える武器がない)
+    const want = ike ? BONUS_ENEMIES[stage] : null; // v2.1.0:21・23体目は職業を指定
     const ikeOk = (c) => {
       const to = promoted && DB.promotionOf(c.className) ? DB.promotionOf(c.className).name : c.className;
+      if (want) return want.base.includes(c.className) && !!DB.promotionOf(c.className);
       // v1.6.4:アーマー系(重装)は15体目から
       if (c.moveType === "重装" && stage < IKE.ARMOR_FROM) return false;
       return !IKE_NO_CLASSES.includes(c.className) && !IKE_NO_CLASSES.includes(to) && usableWeapons(c).length > 0;
@@ -633,11 +668,11 @@
       return !NORMAL_NO_CLASSES.includes(c.className) && !NORMAL_NO_CLASSES.includes(to);
     };
     let g = null;
-    for (let i = 0; i < 200 && !g; i++) {
+    for (let i = 0; i < (want ? 3000 : 200) && !g; i++) {
       // 5体目まで・8体目からはベオクだけ(ラグズは Lv1 でもベオクの Lv10 くらいの強さがあるため)
       // v1.6.2:アイクモードの12体目からはラグズも出る
       const beorcOnly = (promoted && !strong && !part2) || stage < LAGUZ_FROM;
-      const n = global.Generator.normalizeInputs(global.RandomChar.randomInputs(rand, beorcOnly ? { race: "ベオク" } : {}));
+      const n = global.Generator.normalizeInputs(global.RandomChar.randomInputs(rand, beorcOnly || want ? { race: "ベオク" } : {}));
       // v1.8.6:アーケードのランダムの敵は、ちくわソードもまれに持つ(arcadeEnemy)
       if (n.ok) g = global.Generator.generateCharacter(n.value, null, { arcadeEnemy: true });
       if (g && ike && !ikeOk(g)) g = null;
@@ -685,7 +720,7 @@
     // v1.9.0:ワルキューレはソニックソードだけ(剣で戦う戦乙女)
     if (!ike && className === VALKYRIE.to) { e.weapons = [VALKYRIE.weapon]; e.marks = {}; e.valkyrie = true; }
     // 武器:4体目までは一番★の少ない武器(はじめは手ごろな相手に)。5体目からはランダム
-    const ws = e.valkyrie ? e.weapons.slice() : usableWeapons(e);
+    const ws = want ? [want.weapon] : e.valkyrie ? e.weapons.slice() : usableWeapons(e);
     if (ike) e.weapons = e.weapons.filter((id) => !isTraining(id)); // v1.6.2:訓練用の武器は持たない
     if (stage < SKILL_FROM) {
       e.weapon = ws.slice().sort((a, b) => DB.weaponStars(DB.weapons[a]) - DB.weaponStars(DB.weapons[b]))[0];
@@ -712,6 +747,12 @@
         for (let i = 0; i < 40 && (!s3 || s3 === e.skill || s3 === e.extraSkills[0]); i++) s3 = global.Battle.drawSkill(unit, rng, noSkills);
         if (s3 && s3 !== e.skill && s3 !== e.extraSkills[0]) e.extraSkills.push(s3);
       }
+    }
+    // v2.1.0:21・23体目は武器・スキルを指定(Lv20。背景は城の中庭に固定)
+    if (want) {
+      e.weapons = [want.weapon]; e.marks = {}; e.weapon = want.weapon;
+      e.skill = want.skills[0]; e.extraSkills = want.skills.slice(1);
+      e.boss = true; e.ikeBonus = true; e.noElite = true;
     }
     // v2.0.3:アーケードの敵はマイスキル(旧マイスキル)を持たない(ガトー指示。v2.0.1〜v2.0.2は5体目から持っていた)
     return e;
@@ -1008,6 +1049,12 @@
       }
       if (stage === PRAYER_STAGE) got(PRAYER_SWORD, "prayer");
       if (stage === IKE.INA) got(RAGNELL, "ragnell", { select: true });
+      // v2.1.0:ブライスを倒すと、はやての羽(速さ+2)
+      if (stage === IKE.BRYCE) {
+        const it = BRYCE.DROP, before = state.stats[it.stat];
+        state.stats[it.stat] = Math.min(before + it.n, (capOf(state) || {})[it.stat] || 99);
+        state.pending.push({ type: "boost", item: it.item, stat: it.stat, from: before, to: state.stats[it.stat] });
+      }
       // v1.6.4:19体目のあと、ドーピングアイテム3つから1つを選ぶ(ランダムの3つ)
       if (stage === IKE.DOPE_STAGE) {
         const pool = DOPE_ITEMS.slice(), options = [];
@@ -1084,7 +1131,8 @@
         if (third.length) state.pending.push({ type: "skill", mode: "add3", plus: true, long: true, random3: true, options: third.map((name) => ({ name, from: "random" })) });
       }
       // v1.6.3:21体目(アシュナード)に進めるときは、3つ目のスキルを選べる
-      if (isIke(state) && stage === IKE.BOSS && state.bonus) {
+      // v2.1.0:アシュナードの前に4戦増えたので、23体目を倒したとき(ブライス戦の前)に
+      if (isIke(state) && stage === IKE.THIRD_STAGE && state.bonus && state.skills.length < 3) {
         const third = THIRD_SKILLS.filter((n) => DB.skills.some((x) => x.name === n)).map((name) => ({ name, from: "third" }));
         state.pending.push({ type: "skill", mode: "add3", options: third });
       }
@@ -1517,7 +1565,7 @@
     ELITE, hasElite, LATE_BLOOMER, hasLateBloomer, eliteLocked, LAGUZ_FROM, LAGUZ_LV_GAP, LAGUZ_LV_CAP, LAGUZ_INA_LV, LAGUZ_GIFT_STAGE, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
     ADD_SKILL_STAGE, MAX_LV, IKE, IKE_LV1, IKE_CON, IKE_GROWTH, KNIGHT_STATS, FERAL_STATS, RAGNELL, REGAL, REGAL_STAGE, LAGUZ_SWORD, LAGUZ_SWORD_STAGE, BANDIT_STAGES, BANDIT_WEAPONS, ROBE_HP, FORGE_STAGE, FORGED_GIFTS, STAT_ITEM_STAGE, STAT_ITEMS, PRAYER_STAGE, PRAYER_SWORD, WEAPON_LIMIT, IKE_DEF_CAP, IKE_INA_DELTA, heldSwords, needsDiscard, ikeIna, bandit, ikeCanUse, isIke, stagesOf, isFinal,
     blackKnight, feral, ikeChar, savedChar, takeItem, THIRD_SKILLS, IKE_NO_ENEMY_SKILLS, NO_ENEMY_SKILLS, IKE_DEF_CAP_EARLY, ashLeft, DOPE_ITEMS, chooseDope, capOf,
-    ashnard, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,
+    ashnard, bryce, BRYCE, BONUS_ENEMIES, FERAL_SKILLS, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,
     TEAM_SIZE, isTeam, createTeam, makeTeamEnemies, winTeam, teamSkillMode, teamCanTake, chooseTeamSkill, usable,
     ADD_SKILL_STAGE_NORMAL, addSkillStage, NO_FORGE_UNTIL, STRONG_WEAPON_FROM, EARLY_NO_CLASSES, MIN_LEVEL_GAINS, ensureMinGains,
     GEAR, MAGE_SHOP, MAGE_CLASSES, DROP, PRE_INA, USE_LAGUZ_ONLY, gearFits, gearWho, giveGear, equipGear, applyGear, rollDrop, buyGear, // v2.0.7

@@ -7485,7 +7485,10 @@ function applyInfo(u, p) {
   applyColor(u, p.color);
   // v2.0.9:変身前のアシュナードは、ふつうの人の肌の色(変身後はメダリオンの力で緑の肌のまま。ガトー指示)
   if (u.base === 'ashnard' && p.ashForm === 1) u.palOv.ashnard = Object.assign({}, u.palOv.ashnard || {}, ASH_HUMAN_PAL);
+  // v2.1.0:色黒(ブライス)。肌の色だけを濃くする
+  if (p.skin === 'dark' && SPR[u.base] && SPR[u.base].pal && SPR[u.base].pal.S) u.palOv[u.base] = Object.assign({}, u.palOv[u.base] || {}, DARK_SKIN_PAL);
 }
+const DARK_SKIN_PAL = { S: '#9a6440', s: '#5e3820' };
 const ASH_HUMAN_PAL = { S: '#e0a888', s: '#a86a50', E: '#3a1a14' };
 // v1.9.10:アイク(ロード)はラグネルを持つときだけ大剣の絵と動き。ほかの剣はふつうの剣でこれまでの動き(ガトー指示)
 const lordSprite = (id, wpn) => (id === 'lord' && wpn && !/ラグネル/.test(wpn) ? 'lord_sword' : id);

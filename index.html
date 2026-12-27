@@ -11,10 +11,10 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <title>闘技場バトル</title>
 <!-- v1.8.0:css・js に ?v=版 をつける(GitHub Pages で前の版の main.js などがキャッシュに残り、新しい機能が動かないのを防ぐ。版を上げたら一緒に変える) -->
-<link rel="stylesheet" href="css/style.css?v=2.0.9">
+<link rel="stylesheet" href="css/style.css?v=2.1.0">
 <!-- v1.6.6:スマホ縦向きのバトル準備・バトル(portrait_auto.css は tools/build_portrait_css.py が作る) -->
-<link rel="stylesheet" href="css/portrait_auto.css?v=2.0.9">
-<link rel="stylesheet" href="css/portrait.css?v=2.0.9">
+<link rel="stylesheet" href="css/portrait_auto.css?v=2.1.0">
+<link rel="stylesheet" href="css/portrait.css?v=2.1.0">
 </head>
 <body>
 
@@ -48,7 +48,7 @@
         <div class="title-logo">
           <img class="title-emblem" src="assets/title_emblem.png" alt="" width="512" height="344">
           <h1 class="title-heading">闘技場バトル</h1>
-          <p class="version">v2.0.9</p>
+          <p class="version">v2.1.0</p>
         </div>
         <button type="button" class="press-start" id="press-start">Press click</button>
         <nav class="title-menu">
@@ -302,7 +302,7 @@
             <li>スキルは最初に2つから1つを選び、勝つたびに「ランダムの2つ」か「倒した敵のスキル」と交換できます(交換しなくてもよい)。<b>9体目</b>を倒すと<b>2つ目のスキル</b>を追加でき、10体目からは1つ目・2つ目の<b>どちらと交換するか</b>を選べます。</li>
             <li>アーケードでは、先攻・後攻を<b>選ぶ権利</b>をルーレットで決めます。権利をもらったら、先攻か後攻を自分で選べます。</li>
             <li>負けてもコンティニューできます(イナ戦は3回まで)。10体目を倒すとキャラの名前に<span class="arc-mark">★</span>、イナを倒すと<span class="arc-mark arc-full">★★</span>が付きます。途中でやめても、続きから遊べます。</li>
-            <li><b>アイクモード</b>(全20面):アイク(レンジャー Lv1・てつの剣)で戦います。10体目まではふつうと同じ(Lv20まで)。11体目は<b>漆黒の騎士</b>。ラウンド1を耐えればクリアで、ロードにクラスチェンジ。12〜19体目はレベルが3つずつ上がります。18体目はスキルを2つ持つ敵、19体目はなりそこない、20体目は漆黒の騎士との決戦です(10ラウンドまでに倒せないとゲームオーバー)。12体目からは、敵の武器が★★以上になり、ラグズも出てきます。15体目からはアーマー系の敵も出ます。途中で倒した敵の剣やアイテムを手に入れます。剣はラグネルのほかに4つまで持てて、5つ目を手に入れるときは1つ手放します。</li>
+            <li><b>アイクモード</b>(全20面):アイク(レンジャー Lv1・てつの剣)で戦います。10体目まではふつうと同じ(Lv20まで)。11体目は<b>漆黒の騎士</b>。ラウンド1を耐えればクリアで、ロードにクラスチェンジ。12〜19体目はレベルが3つずつ上がります。18体目はスキルを2つ持つ敵、20体目は漆黒の騎士との決戦です(10ラウンドまでに倒せないとゲームオーバー)。12体目からは、敵の武器が★★以上になり、ラグズも出てきます。15体目からはアーマー系の敵も出ます。途中で倒した敵の剣やアイテムを手に入れます。剣はラグネルのほかに4つまで持てて、5つ目を手に入れるときは1つ手放します。</li>
           </ul>
         </article>
 
@@ -814,26 +814,26 @@
     <button type="button" class="btn btn-small talk-skip" id="talk-skip" hidden>会話をスキップ ▶▶</button>
   </div>
 
-  <script src="js/gamedata.js?v=2.0.9"></script>
-  <script src="js/config.js?v=2.0.9"></script>
-  <script src="js/rng.js?v=2.0.9"></script>
-  <script src="js/gamedb.js?v=2.0.9"></script>
-  <script src="js/generator.js?v=2.0.9"></script>
-  <script src="js/randomchar.js?v=2.0.9"></script>
-  <script src="js/battle.js?v=2.0.9"></script>
-  <script src="js/yourskill.js?v=2.0.9"></script>
-  <script src="js/tournament.js?v=2.0.9"></script>
-  <script src="js/arcade.js?v=2.0.9"></script>
-  <script src="js/teambattle.js?v=2.0.9"></script>
-  <script src="js/knockout.js?v=2.0.9"></script>
-  <script src="js/storage.js?v=2.0.9"></script>
-  <script src="js/ui.js?v=2.0.9"></script>
-  <script src="js/updates.js?v=2.0.9"></script>
+  <script src="js/gamedata.js?v=2.1.0"></script>
+  <script src="js/config.js?v=2.1.0"></script>
+  <script src="js/rng.js?v=2.1.0"></script>
+  <script src="js/gamedb.js?v=2.1.0"></script>
+  <script src="js/generator.js?v=2.1.0"></script>
+  <script src="js/randomchar.js?v=2.1.0"></script>
+  <script src="js/battle.js?v=2.1.0"></script>
+  <script src="js/yourskill.js?v=2.1.0"></script>
+  <script src="js/tournament.js?v=2.1.0"></script>
+  <script src="js/arcade.js?v=2.1.0"></script>
+  <script src="js/teambattle.js?v=2.1.0"></script>
+  <script src="js/knockout.js?v=2.1.0"></script>
+  <script src="js/storage.js?v=2.1.0"></script>
+  <script src="js/ui.js?v=2.1.0"></script>
+  <script src="js/updates.js?v=2.1.0"></script>
   <!-- v1.8.0:戦闘アニメ(ドット絵と動き) -->
-  <script src="js/battleanim_sprites.js?v=2.0.9"></script>
-  <script src="js/battleanim.js?v=2.0.9"></script>
-  <script src="js/fortune.js?v=2.0.9"></script>
-  <script src="js/shop.js?v=2.0.9"></script>
-  <script src="js/main.js?v=2.0.9"></script>
+  <script src="js/battleanim_sprites.js?v=2.1.0"></script>
+  <script src="js/battleanim.js?v=2.1.0"></script>
+  <script src="js/fortune.js?v=2.1.0"></script>
+  <script src="js/shop.js?v=2.1.0"></script>
+  <script src="js/main.js?v=2.1.0"></script>
 </body>
 </html>
