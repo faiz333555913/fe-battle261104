@@ -85,8 +85,9 @@
     // v1.8.6:『杖』(神官の兵種スキル)。ラウンドの終わりに幸運%で、6つのうち意味のあるものから1つ(同じ確率)
     staff: { healBase: 10, confusePercent: 50, confuseTurns: 1, silenceTurns: 3 },
     // v1.6.5:『盗む』相手より速さが spdGap 以上高いと、ラウンドの終わりに幸運%で発動。中身は percent の割合で決まる
+    // v2.1.1:攻撃が当たったときに (幸運+技)÷chanceDiv %(速さの差の条件はなくした。ガトー指示)
     steal: {
-      spdGap: 4,
+      chanceDiv: 2,
       items: [
         { name: "傷薬", percent: 70, heal: 10 },
         { name: "特効薬", percent: 15, fullHeal: true },
@@ -252,13 +253,13 @@
     // v2.0.7:魔力の枷(アーケードの道具)。使った試合は魔力+amount、fromRound ラウンド目からラウンドの始めごとに -step(最低 minTotal まで)
     shackle: { amount: 5, fromRound: 3, step: 2, minTotal: -5 },
     // v2.0.8:ラグズの道具屋(ガトー指示)。闘志の薬:使った試合は力+str、攻撃するたびに -step(0まで)。ラグズアーマー:化身前にダメージを受けたときの化身ゲージ+gauge
-    fightPotion: { def: 4, step: 1 }, // v2.0.9:力+6 → 守備+4、攻撃されるたびに -step(ガトー指示)
+    fightPotion: { heal: 20, str: 2 }, // v2.0.9:守備+4 → v2.1.1:HPが半分以下になったとき1度だけ HP+heal 回復・力+str(ガトー指示)
     laguzArmor: { gauge: 1 },
     rockfall: { damage: 10, defense: 1, avoid: 10, priority: 2 }, // v2.0.8:優先度+2(ガトー指示)
-    mindAttack: { lost: 5 },
+    mindAttack: { lost: 3 }, // v2.1.1:5つ → 3つ(ガトー指示)
     curseHeal: { to: "太陽" },
     keenEye: { hit: 5, avoid: 5 }, // v2.0.8:命中+10 → 命中・回避+5、アーケードの敵専用(ガトー指示)
-    deathLine: { stats: { str: 5, spd: 5, def: -5, res: -5 } },
+    deathLine: { stats: { str: 5, spd: 5, def: -5, res: -5, lck: -5 } }, // v2.1.1:幸運-5も(ガトー指示)
     // 援軍:ペガサスナイト Lv15(v1.6.4:Lv10→15)・手槍。falconPercent%(v1.6.4:5→8、v1.6.7:8→12)でファルコンナイト Lv1・ぎんの槍
     // v1.6.7:ファルコンナイトは、ペガサスナイトを falconFromLevel(20)まで上げてからクラスチェンジした強さ
     // v1.8.6:ファルコンナイト 12% → 5%(ガトー指示)

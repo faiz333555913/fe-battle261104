@@ -60,7 +60,7 @@
   // (Lv20 からのクラスチェンジだと、8体目の勝率が1割ほどになり、ほぼ勝てなかったため)
   const PROMO_BASE = 10;
 
-  const ADD_SKILL_STAGE = 9;  // v1.6.1:9体目を倒すと2つ目のスキル(v1.6.0 は10体目)。v1.8.6:アイクモードだけ
+  const ADD_SKILL_STAGE = 6;  // v1.6.1:9体目を倒すと2つ目のスキル(v1.6.0 は10体目)。v1.8.6:アイクモードだけ。v2.1.1:9体目 → 6体目(ガトー指示)
   const ADD_SKILL_STAGE_NORMAL = 7; // v1.8.6:ふつうのアーケード(1対1・3on3)は7体目を倒すと2つ目のスキル
   // v1.8.6:倒すと2つ目のスキルを追加できる敵(何体目)
   const addSkillStage = (state) => (isIke(state) ? ADD_SKILL_STAGE : ADD_SKILL_STAGE_NORMAL);
@@ -146,6 +146,7 @@
     KNIGHT1: 11,   // 漆黒の騎士(ラウンド1だけ。耐えればクリア)
     INA: 18,       // 18体目(倒すとラグネル)。v1.6.3:イナではなく、ふつうのランダムの敵(スキル2つ)
     SKY_STAGE: 19, // v1.6.3:19体目を倒したときのスキルの交換は、片方が必ず天空
+    TWO_SKILLS19: 19, // v2.1.1:19体目の敵もスキル2つ(ガトー指示)
     LUNA_STAGE: 20, // v1.6.4:20体目を倒したときのスキルの交換は、片方が必ず月光
     DOPE_STAGE: 19, // v1.6.4:19体目を倒すと、ドーピングアイテム3つから1つを選ぶ
     ARMOR_FROM: 15, // v1.6.4:アーマー系(重装)の敵は15体目から
@@ -207,7 +208,7 @@
     instinct: { name: "獣の本能", desc: "使うと、その試合はHPが半分以下になったとき、すぐに化身する。3回分", use: "instinct", uses: 3 },
     roarstone: { name: "王者の咆哮石", desc: "使うと、その試合は開幕スキル『咆哮』が働く(ラウンド開始時、技の確率で相手の力・魔力・速さを下げて麻痺させる)。2回分", use: "roarstone", uses: 2 },
     // v2.0.8:ラグズの道具屋の見直し(ガトー指示)。闘志の薬と、装備品(ベオクガード・半化身の腕輪・ラグズアーマー。GEAR)
-    potion: { name: "闘志の薬", desc: "使うと、その試合は守備+4。攻撃されるたびに1ずつ下がる(0まで)。2回分", use: "potion", uses: 2 },
+    potion: { name: "闘志の薬", desc: "使うと、その試合でHPが半分以下になったとき、1度だけHPを20回復し、力+2。2回分", use: "potion", uses: 2 },
     beorcGuard: { name: "ベオクガード", desc: "装備すると、ベオクから受ける、ラグズに特効の武器の特効が無効になる", gear: "beorcGuard" },
     bracelet: { name: "半化身の腕輪", desc: "装備すると、いつも化身した状態になる。装備中は力・技・速さ・魔防-2、守備-1", gear: "bracelet" },
     laguzArmor: { name: "ラグズアーマー", desc: "装備すると守備・魔防+2。化身する前にダメージを受けたときの化身ゲージ+1", gear: "laguzArmor" },
@@ -318,7 +319,7 @@
   }
   // ボス以外の敵の持ち物(DROP.percent%)。自分(state)が使える品物から選ぶ。敵も使える装備品なら装備している
   function rollDrop(state, e) {
-    if (!e || Array.isArray(e) || e.boss || e.dropChecked || isIke(state) || isTeam(state)) return;
+    if (!e || Array.isArray(e) || e.boss || e.dropChecked || isTeam(state)) return; // v2.1.1:アイクモードの敵も持つ(ガトー指示)
     e.dropChecked = true;
     const rng = global.Rng.createSeededRng(`${state.seed}|drop${state.stage}`);
     if (!rng.percent(DROP.percent)) return;
@@ -483,6 +484,9 @@
     return DB.skills.filter((s) => DB.skillFits(s, { race: char.race, className: className || char.className, magic }));
   }
   const usable = (char, className, name) => skillPoolFor(char, className).some((s) => s.name === name);
+  // v2.1.1:アイクモードでは、11体目(漆黒の騎士)を倒すまで天空はスキルの候補に出ない(ガトー指示)。stage = 倒した敵(始めは0)
+  const IKE_SKY_FROM = 11;
+  const ikeSkyPool = (state, pool, stage) => (isIke(state) && stage < IKE_SKY_FROM ? pool.filter((s) => s.name !== "天空") : pool);
   // 重みつきで n 個(同じものは選ばない。exclude のスキルも選ばない)
   function drawSkills(pool, n, exclude, rng) {
     const no = global.Config.noRouletteSkills || []; // v1.7.1:女神の加護は出ない
@@ -527,7 +531,7 @@
       name: "漆黒の騎士", gender: "男", race: "ベオク", level: MAX_LV, arcadeLv: MAX_LV, colorHex: "#3b3b4a",
       className: "ジェネラル", baseClass: "ジェネラル", moveType: "重装", element: "闇", kanjiType: "",
       growth: null, weapons: [ALONDITE], marks: {}, stats: { ...KNIGHT_STATS, con: KNIGHT_CON }, maxStats: max,
-      weapon: ALONDITE, skill: "回復", extraSkills: ["月光", "女神の加護"].concat(stage === IKE.BOSS ? ["慧眼"] : []), // v1.9.3:エンブラの加護 → 女神の加護(ガトー指示) v2.0.9:20体目は『慧眼』も(ガトー指示)
+      weapon: ALONDITE, skill: "回復", extraSkills: ["月光", "女神の加護"], // v1.9.3:エンブラの加護 → 女神の加護(ガトー指示) v2.0.9:20体目は『慧眼』も → v2.1.1:慧眼は外し、女神の加護が見切りの影響を受けない(ガトー指示)
     };
   }
   // v1.6.1:なりそこないの赤竜(19体目。v1.6.2 で名前を「なりそこない」に)。化身ゲージは20のまま(ずっと化身後)。スキルなし
@@ -737,7 +741,7 @@
     e.skill = stage >= SKILL_FROM ? global.Battle.drawSkill(unit, rng, noSkills) : null;
     e.extraSkills = [];
     // v1.6.3:アイクモードの18体目はスキル2つ(ランダム・同じものは選ばない)
-    if (((ike && stage === IKE.INA) || part2) && e.skill) { // v2.0.4:21戦版の第2部もスキル2つ
+    if (((ike && (stage === IKE.INA || stage === IKE.TWO_SKILLS19)) || part2) && e.skill) { // v2.0.4:21戦版の第2部もスキル2つ v2.1.1:アイクモードの19体目も
       let s2 = null;
       for (let i = 0; i < 40 && (!s2 || s2 === e.skill); i++) s2 = global.Battle.drawSkill(unit, rng, noSkills);
       if (s2 && s2 !== e.skill) e.extraSkills = [s2];
@@ -797,7 +801,7 @@
     // v1.9.3:ラグズ(ふつうのアーケード1対1)は、開幕にアイテムを1つ選ぶ(前は3体目を倒したとき)
     if (mode === "normal" && isLaguz(char) && !opts.team) state.pending.push({ type: "itempick", options: START_ITEMS.slice() }); // v2.0.8:化身の石か女神の像
     if (state.skillMode === "carry") {
-      state.pending.push({ type: "skill", mode: "start", options: drawSkills(skillPoolFor(char), 2, [], rng).map((name) => ({ name, from: "random" })) });
+      state.pending.push({ type: "skill", mode: "start", options: drawSkills(ikeSkyPool(state, skillPoolFor(char), 0), 2, [], rng).map((name) => ({ name, from: "random" })) });
     }
     return state;
   }
@@ -1061,6 +1065,8 @@
         while (options.length < 3 && pool.length) options.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
         state.pending.push({ type: "dope", options });
       }
+      // v2.1.1:アイクモードでも、敵の持ち物(ドロップ)は倒すと必ず手に入る(ガトー指示)
+      if (enemy && !Array.isArray(enemy) && enemy.drop && GEAR[enemy.drop]) { const g = giveGear(state, enemy.drop, { drop: enemy.name }); if (g) state.pending.push(g); }
     } else {
       // レベルアップの回数:ベオクは2回(Lv21 になるところはクラスチェンジ)、ラグズはベオクのレベル − 10 に追いつく分
       // v1.9.3:ラグズは1勝ごとに1回(Lv10まで)
@@ -1105,7 +1111,7 @@
       // v2.0.4:21戦版の16体目のアイクのスキル(天空・挑発)も出ない
       const noEnemy = (isIke(state) && stage === IKE.KNIGHT1) || !!(enemy && enemy.plusIke);
       if (!noEnemy && enemy && enemy.skill && !have.includes(enemy.skill) && usable(saved, state.className, enemy.skill)) opts.push({ name: enemy.skill, from: "enemy" });
-      const rnd = drawSkills(skillPoolFor(saved, state.className), 2, have.concat(opts.map((o) => o.name)), rng);
+      const rnd = drawSkills(ikeSkyPool(state, skillPoolFor(saved, state.className), stage), 2, have.concat(opts.map((o) => o.name)), rng);
       for (const name of rnd) opts.push({ name, from: "random" });
       // v1.6.3:アイクモードの19体目を倒したときは、2つのうち1つが必ず天空(もう持っていれば今までどおり)
       // v1.6.4:20体目を倒したときは、片方が必ず月光
@@ -1538,7 +1544,9 @@
   // 戦う敵を1度だけ変えられるか(イナ戦・アイクモード・3on3は変えられない)
   // v2.0.4:21戦版は第2部でも1度だけ(アイク・ヴォルグランは変えられない)
   const canReroll2 = (state) => isLong(state) && state.stage > EXTRA && state.stage !== LONG.IKE && state.stage !== LONG.BOSS && !state.rerolled2;
-  const canReroll = (state) => !!state && !state.done && !isIke(state) && !isTeam(state) && ((state.stage < EXTRA && !state.rerolled) || canReroll2(state));
+  // v2.1.1:アイクモードも、1〜10体目で1度、11体目(漆黒の騎士)のあとの12〜19体目でもう1度だけ変えられる。20体目からは変えられない(ガトー指示)
+  const canRerollIke = (state) => (state.stage < IKE.KNIGHT1 && !state.rerolled) || (state.stage > IKE.KNIGHT1 && state.stage < IKE.BOSS && !state.rerolled2);
+  const canReroll = (state) => !!state && !state.done && !isTeam(state) && (isIke(state) ? canRerollIke(state) : ((state.stage < EXTRA && !state.rerolled) || canReroll2(state)));
   function rerollEnemy(state) {
     if (!canReroll(state)) return false;
     const two = state.stage > EXTRA;
@@ -1570,6 +1578,7 @@
     ADD_SKILL_STAGE_NORMAL, addSkillStage, NO_FORGE_UNTIL, STRONG_WEAPON_FROM, EARLY_NO_CLASSES, MIN_LEVEL_GAINS, ensureMinGains,
     GEAR, MAGE_SHOP, MAGE_CLASSES, DROP, PRE_INA, USE_LAGUZ_ONLY, gearFits, gearWho, giveGear, equipGear, applyGear, rollDrop, buyGear, // v2.0.7
     SHOP, SHOP_ITEMS, LAGUZ_SHOP, START_ITEMS, laguzShopOptions, USE_ITEMS, consumeUseItems, toggleUseItem, canForgeLaguz, consumeHoly, shopOptions, canForge, buyWeapon, forgeWeapon, buyShopItem, leaveShop, // v2.0.0
+    ikeSkyPool, IKE_SKY_FROM, // v2.1.1
     PLUS, isPlusMode, plusIke, plusLeft, star5Options, chooseStar5, ITEM_STAGE, ITEMS, ITEM_IDS, chooseItem, consumeStone, VALKYRIE, heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
     LONG, isLong, isPlusIke, part2Continues, bossLeft, VOLGRAN, volgran, enemyMode, // v2.0.4:21戦版
     makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName, growthOf,

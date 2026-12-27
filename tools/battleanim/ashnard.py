@@ -106,6 +106,8 @@ def draw_black_front(cv, pose, P, B):
     # 太い首と大きな頭
     capsule(cv, B, (13, -33), (20, -43), 7, 5.2, C)
     capsule(cv, B, (20, -43), (23 + nx, -49 + ny), 5.2, 4.4, C)
+    # v2.1.1:首に金の円い飾り(首輪の帯と、のどの前の円いメダル。ガトー指示)
+    neck_ring(cv, B)
     hx, hy = 23 + nx, -52 + ny
     capsule(cv, B, (hx, hy), (hx + 12, hy + 3), 4.6, 2.6, C)          # 上あご
     capsule(cv, B, (hx + 1, hy + 4), (hx + 11, hy + 6), 2.6, 1.6, ('3', '3', '&'))   # 下あご
@@ -125,6 +127,28 @@ def draw_black_front(cv, pose, P, B):
                lambda x, y: '8' if y > -31.5 - (2 if x < -5 or x > 2 else 0) else '7')
     for x in range(-6, 4):
         X, Y = B.T(x, -39); cv.put(X, Y, '9')
+
+
+def neck_ring(cv, B):
+    import math
+    (x0, y0), (x1, y1) = (16, -37), (22, -46)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2                       # 首の上のほう(剣と重ならないところ)
+    dx, dy = x1 - x0, y1 - y0
+    L = math.hypot(dx, dy)
+    px, py = dy / L, -dx / L                                      # 首に直角(のどの前 = +x・+y の側)
+    if px < 0:
+        px, py = -px, -py
+    for t in [k * 0.5 for k in range(-11, 12)]:                   # 首輪の帯(2ドットの幅)
+        for w in (0, 1):
+            X, Y = B.T(cx + px * t + dx / L * w, cy + py * t + dy / L * w)
+            cv.put(X, Y, 'G' if w == 0 else 'g')
+    mx, my = cx + px * 4.5, cy + py * 4.5                         # のどの前の円いメダル(半径2.5)
+    for yy in range(-3, 4):
+        for xx in range(-3, 4):
+            r = math.hypot(xx, yy)
+            if r <= 2.6:
+                X, Y = B.T(mx + xx, my + yy)
+                cv.put(X, Y, 'g' if r > 1.8 else ('G' if r > 0.8 else '8'))
 
 
 def black_wing(cv, B, theta, near):
@@ -188,8 +212,10 @@ ASHNARD = {
     'saddle': SADDLE2, 'bit': (DBIT[0] + 2, DBIT[1] - 3),
     # 2回目:メダリオンの力で肌が緑に、目は金色に光る。マントは黒いごわごわ
     # v2.0.9:マントは藍色の毛皮に(ガトー指示)。変身前の肌は人の肌の色(battleanim.js ASH_HUMAN_PAL で変身前だけ変える)
+    # v2.1.1:服(鎧・袖)を赤黒 → 黒に(ガトー指示。金の飾りはそのまま)
     'pal': dict(A['pal'], **BLACK_DRAGON, **SWORD, **{'C': '#33437e', 'c': '#1a2350', 'D': '#6676b4',
-                                                     'S': '#7cba6a', 's': '#3e7a46', 'E': '#fff060'}),
+                                                     'S': '#7cba6a', 's': '#3e7a46', 'E': '#fff060',
+                                                     'I': '#2e2c36', 'i': '#121016', 'e': '#585666'}),
     'head': HEAD_NO_CROWN, 'torso': TORSO,
     'tail': CAPE,
 }

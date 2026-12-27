@@ -48,7 +48,8 @@
       laguz: null,
       holy: char.holyWater ? C.holyWater.amount : 0, // v2.0.0:聖水(魔防+7、ラウンドごとに-1)
       shackleMag: char.shackle ? C.shackle.amount : 0, // v2.0.7:魔力の枷(魔力+5。3ラウンド目から毎ラウンド-2)
-      potion: char.fightPotion ? C.fightPotion.def : 0, // v2.0.8:闘志の薬 → v2.0.9:守備+4。攻撃されるたびに-1、0まで(ガトー指示)
+      potion: char.fightPotion ? 1 : 0, // v2.0.8:闘志の薬 → v2.1.1:HPが半分以下になったとき、1度だけHP20回復・力+2(ガトー指示。1 = まだ使っていない)
+      potionStr: 0,
     };
     // ラグズ(v1.3.0):最初は化身前。化身ゲージの初期値は幸運(上限20)
     if (char.race === "ラグズ" && char.statsHuman) {
@@ -80,6 +81,7 @@
     c.skill = u.skill;
     c.extraSkills = (u.extraSkills || []).slice();
     if (u.mercyDisabled) c.mercyDisabled = true; // v1.9.6:バトル準備で手加減を OFF にした
+    if (u.oneShotDisabled) c.oneShotDisabled = true; // v2.1.1:バトル準備で一発屋を OFF にした
     c.ys = u.ys; // v2.0.1:マイスキル(OFF なら null のまま)
     if (u.transferFrom) c.transferFrom = u.transferFrom; // v2.0.7:転写する武器
     return c;
@@ -123,7 +125,8 @@
   // v1.6.4:『衝撃』の麻痺。麻痺している間は、スキル(武器スキルも)が働かない
   // v2.0.0(ガトー指示):麻痺はそのラウンドの終わりまで、兵種スキルも含めてすべてのスキルを無効にする
   // v1.9.6:バトル準備で『手加減』のスイッチを OFF にすると、その戦いでは手加減が働かない(mercyDisabled)
-  const owns = (u, name) => !u.paralysis && !(name === "手加減" && u.mercyDisabled) && isSkillOwner(u, name);
+  // v2.1.1:『一発屋』もバトル準備のスイッチで OFF にできる(oneShotDisabled。ガトー指示)
+  const owns = (u, name) => !u.paralysis && !(name === "手加減" && u.mercyDisabled) && !(name === "一発屋" && u.oneShotDisabled) && isSkillOwner(u, name);
 
   // 『能力勝負』が効いているか(v1.3.4)。どちらかが持っていて、相手に『見切り』で消されていなければ有効
   // v1.6.4:『能力勝負』と相手の『見切り』は相殺(どちらも働かない。ほかのスキルはお互いに働く)
@@ -141,7 +144,8 @@
     if (enemy && name === "見切り" && cancelOut(enemy, u)) return false; // v1.6.4:相殺
     // v2.0.7:『慧眼』相手の見切りの影響を受けない
     // v2.0.9:『女神の加護』は見切りで消えない(ガトー指示。説明文には書かない)
-    if (enemy && name !== "見切り" && name !== "女神の加護" && owns(enemy, "見切り") && !cancelOut(u, enemy) && !owns(u, "慧眼")) return false;
+    // v2.1.1:『女神の加護』を持っていれば、相手の見切りの影響を受けない(慧眼と同じ。ガトー指示。説明文には書かない)
+    if (enemy && name !== "見切り" && name !== "女神の加護" && owns(enemy, "見切り") && !cancelOut(u, enemy) && !owns(u, "慧眼") && !owns(u, "女神の加護")) return false;
     if (enemy && name === "能力勝負" && cancelOut(u, enemy)) return false;
     if (name !== "能力勝負" && statsDuel(u, enemy)) return false;
     return true;
@@ -249,7 +253,7 @@
     for (const [k, v] of Object.entries(u.buff || {})) s[k] = (s[k] || 0) + v;
     // v2.0.7:アーケードの道具・装備品(魔力の枷/剛魔の腕輪:力を魔力に足す/猛牙の首飾り:化身中 力+2・速さ+1)
     if (u.shackleMag) s.mag = Math.max(0, s.mag + u.shackleMag);
-    if (u.potion > 0) s.def += u.potion; // v2.0.8:闘志の薬(アイテムなので麻痺でも消えない) v2.0.9:力 → 守備
+    if (u.potionStr) s.str += u.potionStr; // v2.1.1:闘志の薬の力+2(アイテムなので麻痺でも消えない)
     if (u.char && u.char.fang && u.laguz && u.laguz.transformed) { s.str += 2; s.spd += 1; }
     if (!stableOn(u, enemy)) { // v1.4.3:安定は下がった能力を受けない(v2.0.7:聖職者も)
       for (const [k, v] of Object.entries(u.debuff || {})) s[k] = Math.max(0, s[k] + v);
@@ -293,7 +297,9 @@
   //   (属性の相性で無効になっていても吸収する)。お互いが持っているときは相殺(どちらも働かない)
   const absorbOn = (u, enemy) => !!u && !!enemy && hasSkill(u, enemy, "属性吸収") && !hasSkill(enemy, u, "属性吸収") && elementsOf(enemy.char).length > 0;
   // 相手に属性を吸収されている(自分の属性の補正が無効)
-  const elementDrained = (u, enemy) => absorbOn(enemy, u);
+  // v2.1.1:お互いが持っているときは、お互いの本来の属性の補正だけが無効(吸収はしない。ガトー指示。前は相殺でどちらも働かなかった)
+  const absorbBoth = (u, enemy) => !!u && !!enemy && hasSkill(u, enemy, "属性吸収") && hasSkill(enemy, u, "属性吸収");
+  const elementDrained = (u, enemy) => absorbOn(enemy, u) || absorbBoth(u, enemy);
   function elemOf(u, enemy) {
     if (statsDuel(u, enemy)) return NO_ELEM; // v1.6.4:『能力勝負』はお互いの属性も無効
     if (elementDrained(u, enemy)) return NO_ELEM; // v1.9.4:属性吸収
@@ -451,7 +457,8 @@
     // 『護り手』(v1.4.3):相手の必殺を無効にする
     if (hasSkill(def, att, "護り手")) crit = 0;
     // v1.6.3:ラグネル・エタルドを装備した相手には必殺が出ない(原作再現)
-    if (def.weapon.critGuard) crit = 0;
+    // v2.1.1:ただし『怒り』の必殺+50は無効にできない(女神の加護と同じ。漆黒の騎士に怒りの必殺が出なかったのはエタルドのこの効果のため)
+    if (def.weapon.critGuard) crit = Math.min(crit, rageCrit);
     // 『一発屋』(v1.3.4):回避を引いた後の命中率を半分に(v1.4.3:護り手を持っていれば半分にならない → v1.9.3:廃止)
     // v1.9.5:相手のライト・シャインを受けて下がった命中(att.hitDown。安定は受けない)
     const lightHit = !guarded && att.hitDown ? att.hitDown : 0;
@@ -567,11 +574,16 @@
   const TRANSFER_FX = ["brave", "drain", "status", "alwaysFirst", "critBonus", "avoidBonus", "spdDownOnHit", "foeHitDown", "hitDownOnHit", "statDown", "paralyzeOnHit", "minDamage", "effBonus", "critGuard", "skillRate"];
   function transferFx(w) {
     if (!w) return 0;
-    return TRANSFER_FX.filter((k) => !!w[k]).length + (w.effectiveTargets || []).length + DB.weaponSkillsOf(w).length;
+    return TRANSFER_FX.filter((k) => !!w[k]).length + (w.effectiveTargets || []).length + DB.weaponSkillsOf(w).length + Object.values(w.statBonus || {}).filter((v) => v > 0).length; // v2.1.1:能力値の効果も
   }
   function transferWeapon(base, src) {
     if (!base || !src || base.id === src.id || base.category === "laguz") return base;
-    const nw = { ...base, transferred: src.name };
+    // v2.1.1:写した武器の説明(画面の武器の欄に出す)と、能力値の効果(幸運+3など)も写す(ガトー指示)
+    const fxText = src.desc || src.effect || "";
+    const nw = { ...base, transferred: src.name, transferDesc: fxText };
+    const sb = { ...(base.statBonus || {}) };
+    for (const [k, v] of Object.entries(src.statBonus || {})) sb[k] = (sb[k] || 0) + v;
+    nw.statBonus = sb;
     for (const k of TRANSFER_FX) {
       const v = src[k];
       if (!v) continue;
@@ -597,6 +609,7 @@
     if (!src || !transferFx(src)) return null;
     u.transferDone = true;
     const nw = transferWeapon(u.weapon, src);
+    for (const [k, v] of Object.entries(src.statBonus || {})) u.stats[k] = (u.stats[k] || 0) + v; // v2.1.1:幸運+3 なども能力値に足す
     if (u.equip === u.weapon) u.equip = nw;
     u.weapon = nw;
     return src;
@@ -785,7 +798,9 @@
     // v1.6.4:『挑発』を持っていると、奥義(流星・太陽・月光・天空・瞬殺・陽光・衝撃・咆哮)の発動率+15
     const ougiPlus = (u, enemy, name) => (name && C.ougiSkills.includes(name) && hasSkill(u, enemy, "挑発") ? C.taunt.ougi : 0);
     // v1.8.6:兵種スキル『スキル+10』は、自分のスキルの発動率+10%(rate は技などで決まる元の確率)
-    const rateRoll = (u, rate) => rng.percent(rate + skillRateBonus(u) + (YSH() ? YSH().rate(u, other(u)) : 0));
+    // v2.1.1:『天の恵み』を持っていると、自分のスキルの発動率(元の確率)はすべて 幸運+技 になる(ガトー指示)
+    const heavenRate = (u, rate) => { const foe = other(u); if (!hasSkill(u, foe, "天の恵み")) return rate; const st = curStats(u, foe); return st.lck + st.skl; };
+    const rateRoll = (u, rate) => rng.percent(heavenRate(u, rate) + skillRateBonus(u) + (YSH() ? YSH().rate(u, other(u)) : 0));
     const sklRoll = (u, enemy, name) => rateRoll(u, curStats(u, enemy).skl + ougiPlus(u, enemy, name));
     const dead = () => left.hp <= 0 || right.hp <= 0;
     const damageTo = (u, amount) => { const dealt = Math.min(amount, u.hp); u.hp -= dealt; return dealt; };
@@ -821,6 +836,26 @@
         push({ type: "status", target: def.side, damage: d, mindLost: true, text: `精神が砕けた!${def.name}は倒れた` });
       }
     };
+    // v1.6.5:『盗む』(シーフ・アサシンの兵種スキル)。傷薬(HP10回復・70%)/特効薬(HP全回復・15%)/ドーピングアイテム(力・技・幸運・守備のどれか+2・15%)
+    // v2.1.1:相手より速さが4以上高いとラウンドの終わりに幸運% → 攻撃が当たったときに (幸運+技)÷2 %(ガトー指示)
+    const stealRoll = (u, foe) => {
+      if (dead() || u.sleep || u.paralysis || DB.classSkillOf(u.className, u) !== "盗む") return; // v2.0.0:麻痺の間は働かない
+      const st = curStats(u, foe);
+      if (!rng.percent(heavenRate(u, Math.floor((st.lck + st.skl) / C.steal.chanceDiv)))) return;
+      const items = C.steal.items;
+      let r = rng.int(0, items.reduce((a, it) => a + it.percent, 0) - 1);
+      const item = items.find((it) => (r -= it.percent) < 0) || items[0];
+      const ev = { type: "skill", actor: u.side, skill: "盗む", classSkill: true, steal: item.name };
+      if (item.stats) {
+        const k = item.stats[rng.int(0, item.stats.length - 1)];
+        u.buff = u.buff || {};
+        u.buff[k] = (u.buff[k] || 0) + item.amount;
+        push({ ...ev, buffText: `${DB.STAT_LABELS[k]}+${item.amount}`, forecast: fc(), text: `${u.name}の『盗む』発動!${item.name}を盗んだ!${DB.STAT_LABELS[k]}+${item.amount}` });
+      } else {
+        const h = heal(u, item.fullHeal ? u.maxHp : item.heal);
+        push({ ...ev, heal: h, healFx: true, forecast: fc(), text: `${u.name}の『盗む』発動!${item.name}を盗んだ!HPを${h}回復` });
+      }
+    };
     // v1.6.3:『手加減』相手を倒すダメージのとき、1度だけHPを1残す
     const mercy = (att, def, amount) => {
       if (amount < def.hp || def.hp <= 1 || att.mercyUsed || !hasSkill(att, def, "手加減")) return amount;
@@ -832,7 +867,7 @@
     const deathLine = (att, def, amount) => {
       if (amount < def.hp || def.hp <= 0 || def.deathLineUsed || !hasSkill(def, att, "死線")) return amount;
       def.deathLineUsed = true; def.deathLine = true;
-      skillUp(def, "死線", "HPが1残った!力・速さ+5、守備・魔防-5", { guardFor: att.side, buffText: "力・速さ+5", forecast: fc() });
+      skillUp(def, "死線", "HPが1残った!力・速さ+5、守備・魔防・幸運-5", { guardFor: att.side, buffText: "力・速さ+5", forecast: fc() });
       return def.hp - 1;
     };
     const fc = () => forecast(left, right);
@@ -902,12 +937,17 @@
     // 1発の攻撃
     // v2.0.8:闘志の薬。0になったら知らせる
     // v2.0.9:守備+4 に変えて、攻撃されるたびに(当たっても外れても)守備の上がり分-1(ガトー指示。前は力+6で、攻撃するたびに-1)
+    // v2.1.1:HPが半分以下になったとき、1度だけHP20回復・力+2(ガトー指示)
     function strike(att, def, opts = {}) {
       strikeBody(att, def, opts);
-      if (def.potion > 0) {
-        def.potion -= C.fightPotion.step;
-        if (def.potion <= 0) { def.potion = 0; push({ type: "item", actor: def.side, item: "闘志の薬", float: "闘志の薬が切れた", forecast: fc(), text: `${def.name}の闘志の薬の効果が切れた` }); }
-      }
+      potionCheck(def); potionCheck(att);
+    }
+    function potionCheck(u) {
+      if (!u || !(u.potion > 0) || u.hp <= 0 || u.hp * 2 > u.maxHp || dead()) return;
+      u.potion = 0;
+      u.potionStr = C.fightPotion.str;
+      const h = heal0(u, C.fightPotion.heal);
+      push({ type: "item", actor: u.side, item: "闘志の薬", potion: true, heal: h, buffText: `力+${C.fightPotion.str}`, forecast: fc(), text: `${u.name}の闘志の薬の効果!HPを${h}回復、力+${C.fightPotion.str}` });
     }
     function strikeBody(att, def, opts = {}) {
       // v1.6.4:『キャンセル』は攻撃(流星・連続・天空などの1撃ずつ)のたびに、発動するかを決める
@@ -933,7 +973,7 @@
       const charged = !!(att.charge && att.charge.round < round && hasSkill(att, def, "雌伏"));
       if (charged) { att.charge = null; skillUp(att, "雌伏", `溜めた力を解き放つ!必中・ダメージ${C.crouch.rate}倍`); }
       // v1.6.4:『影』15%の確率で、相手は見失い、攻撃が外れる(v1.7.4:25%)
-      if (hasSkill(def, att, "影") && rng.percent(C.shadow.missPercent)) {
+      if (hasSkill(def, att, "影") && rng.percent(heavenRate(def, C.shadow.missPercent))) { // v2.1.1:天の恵み
         skillUp(def, "影", `${att.name}は${def.name}を見失った`, { guardFor: att.side });
         push({ type: "miss", actor: att.side, target: def.side, lead, result: "見失った!", fx, n: opts.n, text: `${lead}……見失った!` });
         return;
@@ -967,7 +1007,7 @@
       const paralyzeRoll = (shock) => {
         // v1.6.4:『衝撃』の追加効果。当たったとき、幸運÷2の確率で相手を麻痺させる(次のラウンドの終わりまで、スキルが働かない)
         // v1.9.3:幸運÷2 → 幸運の確率(ガトー指示)
-        if (shock && def.hp > 0 && !def.paralysis && rng.percent(curStats(att, def).lck) && !earthWard(def, att)) {
+        if (shock && def.hp > 0 && !def.paralysis && rng.percent(heavenRate(att, curStats(att, def).lck)) && !earthWard(def, att)) { // v2.1.1:天の恵み
           def.paralysis = { round };
           def.rageSet = {}; def.rageOn = false;
           push({ type: "paralyze", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は麻痺した!スキルが働かない` });
@@ -1034,7 +1074,7 @@
       if (damage >= def.hp && def.hp > 0 && hasSkill(def, att, "祈り")) {
         // v1.6.1:アイクモードのアイクの祈りは「幸運%でHPが1残る」(発動しなければそのまま)
         if (def.char && def.char.ike) {
-          if (rng.percent(curStats(def, att).lck)) { damage = def.hp - 1; skillUp(def, "祈り", "HPが1残った", { guardFor: att.side }); }
+          if (rng.percent(heavenRate(def, curStats(def, att).lck))) { damage = def.hp - 1; skillUp(def, "祈り", "HPが1残った", { guardFor: att.side }); }
         } else {
           damage = Math.floor(damage / 2);
           skillUp(def, "祈り", "ダメージが半分に", { guardFor: att.side });
@@ -1060,6 +1100,7 @@
       });
       hurtGauge(def, dealt); // 化身するならダメージの後に出す
       mindRoll(att, def); // v2.0.7:精神攻撃
+      stealRoll(att, def); // v2.1.1:盗む
 
       // v1.5.0:『ぶちかまし』体格×1.5の確率で、通常の攻撃のあとに、体格の数値のダメージを別に与える
       if (def.hp > 0 && hasSkill(att, def, "ぶちかまし") && rateRoll(att, Math.floor(curStats(att, def).con * C.bodySlam.chanceRate))) {
@@ -1431,10 +1472,15 @@
         for (const u of [first, second]) {
           if (dead() || u.transferDone || !hasSkill(u, other(u), "転写")) continue;
           const src = applyTransfer(u);
-          if (src) skillUp(u, "転写", `${src.name}の効果を${u.weapon.name}に写した`, { forecast: fc() });
+          if (src) skillUp(u, "転写", `${src.name}の効果を${u.weapon.name}に写した`, { forecast: fc(), transferWeapon: u.weapon }); // v2.1.1:画面の武器の欄も書きかえる
         }
         for (const u of [first, second]) {
           const foe = other(u);
+          if (!dead() && absorbBoth(u, foe) && u === first && !u.absorbBothShown) { // v2.1.1:お互いの属性が無効
+            u.absorbBothShown = true; foe.absorbBothShown = true;
+            skillUp(u, "属性吸収", "お互いの属性吸収がぶつかり、お互いの属性が無効になった", { target: foe.side, forecast: fc() });
+            continue;
+          }
           if (dead() || !absorbOn(u, foe) || u.absorbFoe === foe.char) continue;
           u.absorbFoe = foe.char;
           skillUp(u, "属性吸収", `${foe.name}の${elementsOf(foe.char).join("・")}属性を吸収!`, { target: foe.side, forecast: fc() });
@@ -1455,7 +1501,7 @@
             debuff: {}, roarStacks: 0, rageOn: false, broken: false, cancelNext: 0, laguz: null, phase2: null,
             returnTo: owner, reinforced: true, lateBloom: false, mercyUsed: false, rumbleShown: false, goddessShown: false,
             teamFearSelf: false, // v2.0.2:援軍は恐怖の持ち主ではない(控えに回った呼んだキャラの恐怖は働く)
-            mind: 0, shackleMag: 0, potion: 0, transferDone: true, curseDone: true, // v2.0.7 v2.0.8:闘志の薬
+            mind: 0, shackleMag: 0, potion: 0, potionStr: 0, transferDone: true, curseDone: true, // v2.0.7 v2.0.8:闘志の薬
           });
           push({ type: "swap", actor: u.side, char: ally, weaponId: ally.weapon, forecast: fc(), text: `${name}の援軍:${ally.className}の${ally.name}(Lv${ally.level})が代わりに戦う!` });
         }
@@ -1497,6 +1543,21 @@
         u.elited = true;
         const p = promote(u);
         if (p) skillUp(u, "エリート", `${p.to}(Lv1)にクラスチェンジ!`, { elite: p, forecast: fc() });
+      }
+      // v2.1.1:『幽体』ラウンドの始めに幸運%で、自分と相手のHP・最大HP・スキルを入れ替える(1試合1回。ガトー指示)
+      //   相手のHPが自分より低いときは発動しない。戦闘が終わると最大HP・スキルは元に戻る(HPはそのとき残っている分。最大HPまで)
+      //   援軍・分身が戦っているときは発動しない
+      for (const u of [first, second]) {
+        const foe = other(u);
+        if (dead() || u.ghostDone || foe.ghostDone || u.returnTo || foe.returnTo || foe.hp < u.hp || !hasSkill(u, foe, "幽体")) continue;
+        if (!rateRoll(u, curStats(u, foe).lck)) continue;
+        for (const x of [u, foe]) { x.ghostDone = true; x.ghostOrig = { skill: x.skill, extraSkills: (x.extraSkills || []).slice(), maxHp: x.maxHp }; }
+        const sk = [u.skill, u.extraSkills], hp = u.hp, mx = u.maxHp;
+        u.skill = foe.skill; u.extraSkills = (foe.extraSkills || []).slice(); foe.skill = sk[0]; foe.extraSkills = (sk[1] || []).slice();
+        u.hp = foe.hp; u.maxHp = foe.maxHp; foe.hp = hp; foe.maxHp = mx;
+        u.rageSet = {}; foe.rageSet = {};
+        const set = (x) => ({ side: x.side, name: x.name, set: true, skill: x.skill, extraSkills: x.extraSkills.slice() });
+        skillUp(u, "幽体", `${foe.name}とHP・最大HP・スキルを入れ替えた!`, { target: foe.side, forecast: fc(), skillSwap: set(u), skillSwap2: set(foe) });
       }
 
       // ラウンド1開始時:化身前のラグズはゲージ+4。20なら開幕から化身
@@ -1611,7 +1672,7 @@
       act(second, first);
       // v2.0.7:『聖職者』幸運の確率で相手の追撃を受けない
       const clericBlock = (def, att) => {
-        if (!clericOn(def) || !rng.percent(curStats(def, att).lck)) return false;
+        if (!clericOn(def) || !rng.percent(heavenRate(def, curStats(def, att).lck))) return false; // v2.1.1:天の恵み
         push({ type: "skill", actor: def.side, skill: "聖職者", classSkill: true, guardFor: att.side, text: `${def.name}の『聖職者』発動!${att.name}の追撃を受けない` });
         return true;
       };
@@ -1640,30 +1701,11 @@
           if (d > 0) hurtGauge(t, d);
         }
       }
+      for (const u of [first, second]) potionCheck(u); // v2.1.1:闘志の薬(状態異常・落石でHPが半分以下になったとき)
       // 『回復』・『空の祝福』(v1.7.4:どちらも戦闘の終わりに回復)
       for (const u of [first, second]) if (!dead()) endHeal(u);
 
-      // v1.6.5:『盗む』(シーフ・アサシンの兵種スキル)。相手より速さが4以上高いと、ラウンドの終わりに幸運%で発動
-      //   傷薬(HP10回復・70%)/特効薬(HP全回復・15%)/ドーピングアイテム(力・技・幸運・守備のどれか+2・15%)
-      for (const u of [first, second]) {
-        const foe = other(u);
-        if (dead() || u.sleep || u.paralysis || DB.classSkillOf(u.className, u) !== "盗む") continue; // v2.0.0:麻痺の間は働かない
-        if (curStats(u, foe).spd - curStats(foe, u).spd < C.steal.spdGap || !rng.percent(curStats(u, foe).lck)) continue;
-        const items = C.steal.items;
-        let r = rng.int(0, items.reduce((a, it) => a + it.percent, 0) - 1);
-        const item = items.find((it) => (r -= it.percent) < 0) || items[0];
-        const ev = { type: "skill", actor: u.side, skill: "盗む", classSkill: true, steal: item.name };
-        if (item.stats) {
-          const k = item.stats[rng.int(0, item.stats.length - 1)];
-          u.buff = u.buff || {};
-          u.buff[k] = (u.buff[k] || 0) + item.amount;
-          push({ ...ev, buffText: `${DB.STAT_LABELS[k]}+${item.amount}`, forecast: fc(), text: `${u.name}の『盗む』発動!${item.name}を盗んだ!${DB.STAT_LABELS[k]}+${item.amount}` });
-        } else {
-          const h = heal(u, item.fullHeal ? u.maxHp : item.heal);
-          push({ ...ev, heal: h, healFx: true, forecast: fc(), text: `${u.name}の『盗む』発動!${item.name}を盗んだ!HPを${h}回復` });
-        }
-      }
-
+      // v1.6.5:『盗む』 → v2.1.1:攻撃が当たったときに発動(stealRoll)に変更
       // v1.8.6:ちくわソードは1ラウンドたつと壊れる。自分か相手のHPが10回復し、職業に合った別の武器(ランダム)に持ち替える
       for (const u of [first, second]) {
         if (dead() || u.hp <= 0 || !u.weapon.chikuwa) continue;
@@ -1824,6 +1866,13 @@
       type: "end", winner,
       text: winner === "draw" ? drawText : `${winName}の勝利!`,
     });
+    // v2.1.1:『幽体』で入れ替えた最大HP・スキルを元に戻す(HPは最大HPまで)
+    for (const u of [left, right]) {
+      if (!u.ghostOrig) continue;
+      u.skill = u.ghostOrig.skill; u.extraSkills = u.ghostOrig.extraSkills; u.maxHp = u.ghostOrig.maxHp;
+      u.hp = Math.min(u.hp, u.maxHp);
+      delete u.ghostOrig;
+    }
     for (const u of [left, right]) {
       if (!u.returnTo) continue;
       const owner = u.returnTo;

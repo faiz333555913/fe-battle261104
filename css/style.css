@@ -3032,6 +3032,9 @@ body:has(#screen-title.active) .topbar { background: none; }
   .topbar .nav-apick { background: #1b2546; border: 1px solid var(--gold); color: #ffe7a0; font-weight: bold; box-shadow: 0 2px 8px rgba(0, 0, 0, .7); backdrop-filter: none; opacity: 1; }
 }
 .transfer-pick select { max-width: 100%; }
+/* v2.1.1:転写の武器選び。ほかの選択と同じ暗い色にして、選んだ武器の文字が見えるように(前は白地に白っぽい文字で読めなかった) */
+.transfer-select { background: #0f1528; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.transfer-select option { background: #0f1528; color: var(--fg); }
 @media (max-width: 700px) {
   .ap-slots { gap: 6px; }
   .ap-slot { padding: 6px 8px; }

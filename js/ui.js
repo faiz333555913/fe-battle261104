@@ -246,6 +246,7 @@
     // v2.0.4:ラグズの武器の錬成の特殊効果
     const fx = w.markFx && global.Config.laguzForge && global.Config.laguzForge.fx[w.markFx];
     if (fx) parts.push("錬成:" + fx.label);
+    if (w.transferred) parts.push(`転写(${w.transferred})${w.transferDesc ? ":" + w.transferDesc : ""}`); // v2.1.1
     return parts.join("/");
   }
 

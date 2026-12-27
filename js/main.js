@@ -1209,7 +1209,7 @@
     const auto = B.transferSource({ char: u.char, weapon: u.weapon });
     const opt = (id) => { const w = UI.charWeapon(u.char, id) || DB.weapons[id]; const n = B.transferFx(w); return `<option value="${UI.esc(id)}" ${id === cur ? "selected" : ""}>${UI.esc(w.name)}${n ? `(効果${n})` : "(効果なし)"}</option>`; };
     return `<div class="skill-pick carry transfer-pick"><label><span class="sp-k">転写</span><select class="transfer-select" data-side="${side}"><option value="" ${cur ? "" : "selected"}>おまかせ${auto ? `(${UI.esc(auto.name)})` : ""}</option>${list.map(opt).join("")}</select></label>
-      <p class="sp-desc">選んだ武器の、能力値以外の効果(特効・状態異常・勇者・武器のスキルなど)を、この対戦で使う武器にコピーします</p></div>`;
+      <p class="sp-desc">選んだ武器の効果(特効・状態異常・勇者・武器のスキル・幸運+3などの能力値)を、この対戦で使う武器にコピーします</p></div>`;
   }
 
   // v1.5.0:先に決まっているスキル { left, right }(なければ null)
@@ -1317,6 +1317,8 @@
   function viewUnit(u, side) {
     const c = B.cloneUnit(u);
     if (prep[side] && prep[side].ys === false) c.ys = null; // v2.0.1:マイスキルを OFF にしたら、戦闘予測にも入れない
+    if (hasTransfer(c) && !(arcMatch && side !== "left")) B.applyTransfer(c); // v2.1.1:転写の効果(能力値も)を戦闘予測にも入れる
+    if (prep[side] && prep[side].oneShot === false) c.oneShotDisabled = true; // v2.1.1:一発屋 OFF
     if (c.laguz) c.laguz.transformed = prep[side].view === "transformed";
     // v1.9.2:エリート・手加減のスイッチが ON なら、戦闘予測も発動したあと(エリートはクラスチェンジ後・手加減はHP+5)で出す(ガトー指示)
     //   (技・速さ+5 は手加減を持っていればいつも予測に入っている)。戦闘そのものは変わらない
@@ -1384,6 +1386,15 @@
       <span class="fs-l">OFF</span><input type="checkbox" class="ys-check" data-side="${side}" ${on ? "checked" : ""} aria-label="マイスキルを使う">
       <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">ON</span></label></h4>${UI.ysLines(y)}</div>`;
   }
+  // v2.1.1:『一発屋』を持っているときは、バトル準備で ON/OFF(最初は ON。OFF のときだけ prep[side].oneShot === false。ガトー指示)
+  const hasOneShot = (u) => [u.skill, ...(u.extraSkills || []), ...DB.weaponSkillsOf(u.weapon), ...((u.char && u.char.accSkills) || [])].includes("一発屋");
+  function oneShotHtml(side, u) {
+    if (!hasOneShot(u) || (arcMatch && side !== "left")) return "";
+    const on = !(prep[side] && prep[side].oneShot === false);
+    return `<div class="ys-prep oneshot-prep${on ? "" : " off"}"><h4 class="sub ys-head">一発屋<label class="form-switch ys-switch" title="この対戦で一発屋を使うか">
+      <span class="fs-l">OFF</span><input type="checkbox" class="oneshot-check" data-side="${side}" ${on ? "checked" : ""} aria-label="一発屋を使う">
+      <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">ON</span></label></h4><p class="sp-desc">OFF にすると、この対戦では一発屋が働きません(命中も下がりません)</p></div>`;
+  }
   function renderPrepSides() {
     const chars = S.list();
     const { L, R } = prepUnits();
@@ -1395,8 +1406,10 @@
         ? `<option value="${UI.esc(c.id)}" disabled>${UI.esc(c.name)}(${UI.esc(c.className)})※出禁</option>`
         : `<option value="${UI.esc(c.id)}" ${c.id === char.id && !prep[side].gen ? "selected" : ""}>${UI.esc(c.name)}(${UI.esc(c.className)})</option>`).join(""); // v1.8.4:「🎲 ランダム」は一番上に(ガトー指示)
       // v1.6.0:アーケードの敵は武器が決まっている(その武器だけ出す)
+      const tSrc = hasTransfer(me) && !(arcMatch && side !== "left") ? B.transferSource(me) : null; // v2.1.1:転写で写す武器
       const weapons = char.weapons.filter((id) => !((arcMatch || koMatch) && side === "right" && id !== me.weapon.id)).map((id) => {
-        const w = UI.charWeapon(char, id);
+        let w = UI.charWeapon(char, id);
+        if (w && tSrc && id === me.weapon.id && B.transferFx(tSrc)) w = B.transferWeapon(w, tSrc); // v2.1.1:選んだ武器の効果の文字を、使う武器の欄に出す
         if (!w) return "";
         const tri = B.triangle(w, foe.weapon);
         const eff = DB.isEffective(w, foe.className);
@@ -1416,7 +1429,7 @@
           ${UI.statGrid(shown, { element: true, form: view, foeElement: foe.char.element, afterElement: formToggle(side, char), compare: shown !== char ? char : null })}
           <h4 class="sub weapon-head">この対戦で使う武器<span class="wtype${Array.from(UI.weaponTypeLabel(char, me.weapon.id)).length > 1 ? " w2" : ""}" title="武器の種類">${UI.esc(UI.weaponTypeLabel(char, me.weapon.id))}</span></h4>
           <div class="weapon-list">${weapons}</div>${arcItemHtml(side)}
-          ${skillPickHtml(side, me)}${carrySkillHtml(me)}${transferHtml(side, me)}${ysPrepHtml(side, me)}
+          ${skillPickHtml(side, me)}${carrySkillHtml(me)}${transferHtml(side, me)}${oneShotHtml(side, me)}${ysPrepHtml(side, me)}
         </div>`;
     }
     // 予測:ラグズは切り替えボタンの表示(化身前/化身後)で計算する
@@ -1516,6 +1529,9 @@
     if (e.target.matches(".ys-check")) { // v2.0.1:マイスキルの ON/OFF
       prep[e.target.dataset.side].ys = e.target.checked;
       renderPrepSides(); // 戦闘予測も変わる
+    } else if (e.target.matches(".oneshot-check")) { // v2.1.1:一発屋の ON/OFF
+      prep[e.target.dataset.side].oneShot = e.target.checked;
+      renderPrepSides();
     } else if (e.target.matches(".boost-check")) { // v1.8.6:エリート・手加減のあとの能力値
       prep[e.target.dataset.side].boost = e.target.checked;
       renderPrepSides();
@@ -1564,6 +1580,7 @@
     if (!list.length) return u;
     const v = { ...u, extraSkills: (u.extraSkills || []).slice() };
     for (const w of list) {
+      if (w.set) { v.skill = w.skill; v.extraSkills = w.extraSkills.slice(); continue; } // v2.1.1:幽体(まるごと入れ替え)
       if (v.skill === w.from) v.skill = w.to;
       else v.extraSkills = v.extraSkills.map((n) => (n === w.from ? w.to : n));
     }
@@ -2155,6 +2172,7 @@
     const cs = [battle.L, battle.R].map((u) => (u && u.char) || {});
     if (cs.some((c) => c.ashnard === 2)) return { stage: "courtyard", time: "day", weather: "storm" };
     if (cs.some((c) => c.ashnard)) return { stage: "courtyard", time: "day", weather: "cloudy" };
+    if (cs.some((c) => c.blackKnight && c.roundOne)) return { stage: "harbor", time: "day", weather: "none" }; // v2.1.1:11体目は港町(通称しっこくハウス。ガトー指示)
     if (cs.some((c) => c.blackKnight)) return { stage: "throne", time: "night", weather: "none" };
     // v2.1.0:アシュナードの前の4戦(21〜24体目)も、城の中庭・昼・曇りに固定(ガトー指示)
     if (cs.some((c) => c.ikeBonus)) return { stage: "courtyard", time: "day", weather: "cloudy" };
@@ -2538,6 +2556,7 @@
     for (const [u, side] of [[L, "left"], [R, "right"]]) {
       if (prep[side] && prep[side].boost === false && boostSkillsOf(u).includes("手加減")) u.mercyDisabled = true;
       if (!ysOn(side)) u.ys = null; // v2.0.1:マイスキルを OFF にした
+      if (prep[side] && prep[side].oneShot === false && hasOneShot(u)) u.oneShotDisabled = true; // v2.1.1:一発屋を OFF にした
     }
     $("#btn-start").disabled = true;
     $$(".btn-rematch").forEach((b) => (b.disabled = true));
@@ -2954,6 +2973,11 @@
   function applyState(e, withLog = true) {
     if (withLog && !e.quiet) logLine(e);
     if (e.skillSwap) skillSwapView(e.skillSwap); // v2.0.8:呪癒で太陽に変わったスキル
+    if (e.skillSwap2) skillSwapView(e.skillSwap2); // v2.1.1:幽体(2人ぶん)
+    if (e.transferWeapon) { // v2.1.1:転写で写した武器の効果を、キャラ枠の武器の欄にも出す
+      const wEl = $(".fighter-weapon", fighterEl(e.actor));
+      if (wEl) { wEl.innerHTML = UI.weaponLine(e.transferWeapon, {}); flash(wEl, "fc-up"); }
+    }
     for (const side of ["left", "right"]) {
       if (e.maxHp) setMaxHp(side, e.maxHp[side]);
       if (e.className) setClass(side, e.className[side]);
@@ -4077,8 +4101,11 @@
       "10体目まではふつうと同じ。ただしLv20まで(クラスチェンジなし)",
       "倒した敵の剣などを手に入れる。剣はラグネルのほかに4つまで(5つ目は1つ手放す)",
       "11体目は漆黒の騎士。ラウンド1を耐えればクリア → ロードにクラスチェンジ",
-      "12〜19体目はLv+3ずつ。18体目の敵はスキル2つ",
+      "12〜19体目はLv+3ずつ。18・19体目の敵はスキル2つ",
       "20体目は漆黒の騎士(10ラウンドまでに倒せないとゲームオーバー)",
+      "6体目を倒すと2つ目のスキル。天空は11体目を倒すまで候補に出ない",
+      "戦う敵は1〜10体目で1度、12〜19体目でもう1度だけ変えられる(20体目からは変えられない)",
+      "ボス以外の敵はまれ(5%)に道具や装備品を持っていて、倒すと必ず手に入る",
       "スキル・先攻後攻はふつうと同じ。負けてもコンティニューできる(回数の制限なし)",
     ],
     // v2.0.4:1対1の21戦版(1〜11体目は11戦と同じ)
@@ -4394,7 +4421,7 @@
       <div class="tn-sub">${UI.esc(c.className)} ・ Lv${c.arcadeLv}${w ? ` ・ ${UI.esc(w.name)}` : ""}</div><div class="tn-skill">${skillHtml}</div></div></div>`;
   }
   // v1.8.6:ふつうのアーケード(1対1)は「敵のステータス確認 → スキル選択 → バトル準備 → バトル」
-  const scoutMode = (st) => !A_.isIke(st) && !A_.isTeam(st);
+  const scoutMode = (st) => !A_.isTeam(st); // v2.1.1:アイクモードも敵を変えられる
   // v1.9.3:敵のステータス確認の画面(敵⇄自分・武器・スキル)はアイクモードも同じ(流れ・敵の変更はふつうのアーケードだけ)
   const scoutView = (st) => !A_.isTeam(st);
   // v1.9.4:アイクモードも、次の敵の情報とスキルの選択を同じ画面で(アーケードと同じ。ガトー指示)
@@ -4449,7 +4476,8 @@
           : en.feral ? "ずっと化身している(化身ゲージ20のまま)" : "";
     // v1.8.6:ふつうのアーケード(1対1)は、次の敵のステータスを確認する画面。イナ以外の敵を1度だけ変えられる
     const scout = scoutMode(st), view = scoutView(st);
-    const fixedFoe = st.stage === A_.EXTRA || (A_.isLong(st) && (st.stage === A_.LONG.IKE || st.stage === A_.LONG.BOSS)) || (A_.isPlusIke(st) && st.plus && st.stage === A_.PLUS.STAGE);
+    const ikeFixed = A_.isIke(st) && (st.stage === A_.IKE.KNIGHT1 || st.stage >= A_.IKE.BOSS); // v2.1.1:漆黒の騎士・20体目から
+    const fixedFoe = A_.isIke(st) ? ikeFixed : st.stage === A_.EXTRA || (A_.isLong(st) && (st.stage === A_.LONG.IKE || st.stage === A_.LONG.BOSS)) || (A_.isPlusIke(st) && st.plus && st.stage === A_.PLUS.STAGE);
     const rerolledNow = st.rerolled === st.stage || st.rerolled2 === st.stage; // v2.0.4:第2部の1回
     const reroll = scout && !fixedFoe
       ? `<button type="button" class="btn" id="btn-arc-reroll"${A_.canReroll(st) ? "" : " disabled"}>${A_.canReroll(st) ? "戦う敵を変える(1回だけ)" : rerolledNow ? "敵を変えました" : "敵の変更は使用済み"}</button>` : "";
@@ -4461,7 +4489,7 @@
       ${view ? "" : `<div class="tn-vs">${arcFighter(me, mine, null)}<b class="tn-v">VS</b>${arcFighter(en, theirs, en.weapon)}</div>`}
       ${view ? arcScoutHtml(en, me) : ""}
       ${beforeSkill ? `<div class="scout-pick">${skillChoiceHtml(st)}</div>` : ""}
-      ${scout && A_.canReroll(st) ? `<p class="tn-msg">${A_.isLong(st) && st.stage > A_.EXTRA ? "「戦う敵を変える」は第2部の間に1回だけ使えます(16体目・FINALは変えられません)。" : "「戦う敵を変える」はアーケードの間に1回だけ使えます(イナは変えられません)。"}</p>` : ""}
+      ${scout && A_.canReroll(st) ? `<p class="tn-msg">${A_.isIke(st) ? (st.stage > A_.IKE.KNIGHT1 ? "「戦う敵を変える」は12〜19体目の間に1回だけ使えます(20体目からは変えられません)。" : "「戦う敵を変える」は1〜10体目の間に1回だけ使えます(11体目を倒すと、12〜19体目でもう1回使えます)。") : A_.isLong(st) && st.stage > A_.EXTRA ? "「戦う敵を変える」は第2部の間に1回だけ使えます(16体目・FINALは変えられません)。" : "「戦う敵を変える」はアーケードの間に1回だけ使えます(イナは変えられません)。"}</p>` : ""}
       <div class="card-actions tn-buttons">${reroll}${go}</div>
       ${ex ? `<p class="tn-msg">イナ戦は3回まで(残り${A_.inaLeft(st)}回)</p>` : ""}${bossLimited(st) ? `<p class="tn-msg">${A_.VOLGRAN.NAME}戦のコンティニューは${A_.LONG.BOSS_CONTINUES}回まで(残り${A_.bossLeft(st)}回)。勝つと★★★★、第2部のコンティニュー${A_.LONG.STAR5_CONTINUES}回以内なら★★★★★(いま${A_.part2Continues(st)}回)</p>` : ""}${plusLimited(st) ? `<p class="tn-msg">アイク戦のコンティニューは${A_.PLUS.CONTINUES}回まで(残り${A_.plusLeft(st)}回)。勝つと★★★、ここまでノーコンティニューなら★★★★</p>` : ""}${ashLimited(st) ? `<p class="tn-msg">アシュナード戦のコンティニューは${A_.IKE.ASH_CONTINUES}回まで(残り${A_.ashLeft(st)}回)</p>` : ""}${note ? `<p class="tn-msg">${note}</p>` : ""}${arcMsg ? `<p class="tn-msg">${arcMsg}</p>` : ""}`;
   }
@@ -4548,7 +4576,7 @@
         <span class="as-desc">${label} ${now} → <b class="up">${Math.min(now + o.n, (A_.capOf(st) || {})[o.stat] || 99)}</b></span></button>`;
     }).join("");
     $("#arc-main").innerHTML = `<p class="tn-head">ドーピングアイテムを1つ選ぶ</p>
-      <p class="arc-note">なりそこないを倒した!3つのアイテムから、1つだけ選んで使えます。</p>
+      <p class="arc-note">${UI.esc(A_.stageName(st.cleared, st))}を倒した!3つのアイテムから、1つだけ選んで使えます。</p>
       <div class="arc-skills">${cards}</div>`;
   }
   // v1.6.1:能力値が上がるアイテム(天使の羽衣・エナジーの雫・女神の像・竜の盾)

@@ -57,7 +57,7 @@ const WXDEF = {
 };
 let FLAGCOL = null;
 let stage = 'arena';   // 戦う場所:arena(闘技場)・village(村。訪ねられる民家がある)
-const STAGES = ['arena', 'outside', 'village', 'plains', 'beach', 'canyon', 'desert', 'forest', 'mountain', 'throne', 'castle', 'courtyard', 'wallbridge', 'building', 'ruin'];   // 見本v42:wallbridge 城壁の橋   // 見本v41:courtyard 城の中庭(外、噴水)   // 見本v40:forest 森・mountain 山・castle 城内(アシュナード戦用、屋内)   // outside:闘技場（OP）=闘技場の外(タイトル画面の背景の場所)
+const STAGES = ['arena', 'outside', 'village', 'plains', 'beach', 'canyon', 'desert', 'forest', 'mountain', 'throne', 'castle', 'courtyard', 'wallbridge', 'harbor', 'building', 'ruin'];   // v2.1.1:harbor 港町(アイクモード11体目の漆黒の騎士戦。戸の開いた古い家)   // 見本v42:wallbridge 城壁の橋   // 見本v41:courtyard 城の中庭(外、噴水)   // 見本v40:forest 森・mountain 山・castle 城内(アシュナード戦用、屋内)   // outside:闘技場（OP）=闘技場の外(タイトル画面の背景の場所)
 //   // ruin:？？？(台風のあと、鉄骨むき出しで倒壊。サンプル)   // building:？？？(写真の建物のトレス。サンプル)   // desert:砂漠   // throne:城の玉座の間(屋内なので天候なし)
 const INDOOR = ['throne', 'castle'];   // 屋内の場所:天候は出さない(時間帯は窓の光の色で変わる)   // canyon:赤茶色の地層の崖が並ぶ渓谷   // beach:海沿いの砂浜   // plains:奥に山が見える草原
 // 草原の草の株(ゆれる)・ホタル
@@ -1292,6 +1292,113 @@ function drawCourtyard(b, r, glowAt, T, T0, sky, WX) {
   for (const [lx, ly] of CY_LAMP) { r(lx, ly + 3, 1, 24, Tc('#2a2a30')); r(lx - 1, ly + 26, 3, 2, Tc('#2a2a30')); r(lx - 2, ly - 2, 5, 1, Tc('#2a2a30')); r(lx - 2, ly + 3, 5, 1, Tc('#2a2a30')); r(lx - 1, ly - 1, 3, 4, (night || tm === 'evening') ? '#ffd070' : Tc('#8a9aa8')); if (night || tm === 'evening') { glowAt(lx, ly + 1, night ? 18 : 10, '#ffc060', night ? 0.3 : 0.15); glowAt(lx, 92, 16, '#ffc060', night ? 0.12 : 0.06, 0.3); } }
   if (!WX && tm === 'day') { b.globalAlpha = 0.1; r(0, 82, W, H - 82, '#fff8e0'); b.globalAlpha = 1; }   // 昼の明るい広場
 }
+// ===== v2.1.1:港町(通称しっこくハウス)。左に海と桟橋、右(相手の側)の少し遠くに木目の板張りの古い家(オレンジの屋根・戸は閉まっている)と、戸口からの短い橋・柵。形はオリジナル =====
+function drawHarbor(b, r, glowAt, T, T0, sky, WX) {
+  // v2.1.1:港町(通称しっこくハウス)。ガトーの参考画像の雰囲気(川と石のアーチ橋・岩の崖・草の高台・オレンジ屋根の木の家・木の柵・手前の木の桟橋)を横から見たオリジナルのドット絵
+  const tm = timeOfDay, night = (tm === 'night' || tm === 'midnight'), sn = weather === 'snow', rough = weather === 'storm' || weather === 'rain';
+  const fr = (v) => { v = Math.sin(v) * 43758.5453; return v - Math.floor(v); };
+  const Th = (c) => T(mixC(c, '#3a3e48', 0.12));
+  const SNOWC = '#eef2f8';
+  const haze = mixC(sky[sky.length - 1], night ? '#141a2a' : '#8a96a8', 0.3);
+  r(0, 30, W, 16, haze);
+  if (!WX && tm === 'evening') glowAt(150, 30, 22, '#ffb060', 0.3);
+  // 色
+  const R1 = '#f8b060', R2 = '#ec9840', R3 = '#cc7a2c', R4 = '#8e4c1c';     // 屋根のオレンジ
+  const W1 = '#b8885a', W2 = '#a0744a', W3 = '#80583a', W4 = '#4e3422';     // 木の板
+  const K1 = '#9a9284', K2 = '#7e776a', K3 = '#5e584e', K4 = '#3e3a34';     // 岩・石
+  const GR = sn ? ['#e6eaf0', '#d2d8e2', '#b8c0cc'] : ['#7aa046', '#62883a', '#4a6c2e'];   // 草
+  const WA = (rough ? ['#30495c', '#3a5468', '#4a6478'] : ['#2e6a86', '#3a7c98', '#4e94ac']);   // 川の水
+  // 1) 遠くの山なみ(かすむ)と、奥の海
+  for (let x = 0; x < W; x++) {
+    const h = Math.round(30 + Math.sin(x / 17) * 4 + Math.sin(x / 7 + 1) * 1.5 + (x < 60 ? (60 - x) * 0.12 : 0));
+    r(x, h, 1, 46 - h, Th(mixC(sn ? '#c0c8d4' : '#4e6a5a', haze, 0.5)));
+  }
+  r(0, 42, W, 16, T(mixC(WA[0], haze, 0.35)));
+  for (let i = 0; i < 30; i++) { const x = (fr(i * 7.1) * W) | 0, y = 44 + ((fr(i * 3.3) * 12) | 0); r(x, y, 3, 1, T(mixC(WA[2], haze, 0.2))); }
+  r(0, 42, W, 1, T(mixC(WA[2], '#ffffff', 0.3)));
+  // 2) 草の高台(右と左奥)。ふちは岩の崖で、下を川が流れる
+  const topY = (x) => x < 92 ? 47 + Math.round(Math.sin(x / 9) * 1.2) : 52 + Math.round(Math.sin(x / 11) * 1.5);
+  for (let x = 0; x < W; x++) {
+    const t0 = topY(x);
+    for (let y = t0; y < 76; y++) {
+      const n = fr(x * 1.7 + y * 3.9);
+      let c = y < t0 + 2 ? GR[0] : n < 0.25 ? GR[2] : n > 0.85 ? GR[0] : GR[1];
+      r(x, y, 1, 1, Th(c));
+    }
+  }
+  // 3) 川:奥から手前へ、岩の谷を流れる(左より)
+  const rx = (y) => 34 + Math.round((y - 44) * 0.55 + Math.sin(y / 5) * 1.5), rwd = (y) => 6 + Math.round((y - 44) * 0.45);
+  const rwv = rng(77);
+  for (let y = 44; y < 76; y++) {
+    const x0 = rx(y), w = rwd(y);
+    // 岩の岸(左右)
+    for (let k = 1; k <= 5; k++) { const n = fr(y * 2.3 + k * 7.7); r(x0 - k, y, 1, 1, Th(n < 0.3 ? K3 : n > 0.8 ? K1 : K2)); r(x0 + w + k - 1, y, 1, 1, Th(n > 0.7 ? K3 : n < 0.2 ? K1 : K2)); }
+    r(x0 - 6, y, 1, 1, Th(K4)); r(x0 + w + 5, y, 1, 1, Th(K4));
+    for (let x = x0; x < x0 + w; x++) r(x, y, 1, 1, T(WA[(x + y) % 7 === 0 ? 2 : (y >> 2) % 2]));
+    if (rwv() < 0.6) r(x0 + ((rwv() * w) | 0), y, 2, 1, T(night ? '#6a8aa0' : '#a8d4e4'));
+  }
+  // 石のアーチ橋(川の上)
+  { const bx = 18, bw = 52, by = 52;
+    for (let x = bx; x < bx + bw; x++) {
+      const u = (x - bx - bw / 2) / (bw / 2 - 6), arch = Math.abs(u) < 1 ? Math.round(by + 4 + (1 - u * u) * -0 + 6 - Math.sqrt(Math.max(0, 1 - u * u)) * 6) : by + 10;
+      for (let y = by; y < arch; y++) { const row = (y - by) >> 1, off = row % 2 ? 2 : 0; r(x, y, 1, 1, Th((y - by) % 2 === 1 || (x + off) % 5 === 0 ? K3 : fr(x * 3.1 + y) > 0.75 ? K1 : K2)); }
+      r(x, arch, 1, 1, Th(K4));
+    }
+    r(bx, by - 1, bw, 1, Th(K1)); r(bx, by, bw, 1, Th(K4));
+    for (let x = bx; x < bx + bw; x += 3) r(x, by - 3, 2, 2, Th(K2));   // らんかん
+    if (sn) r(bx, by - 4, bw, 1, T0(SNOWC));
+  }
+  // 4) 奥の家(小さく)と木
+  const roof = (cx, top, bot, half0, half1) => { for (let y = top; y < bot; y++) { const t = (y - top) / Math.max(1, bot - top - 1), half = Math.round(half0 + t * (half1 - half0)); for (let x = -half; x <= half; x++) { let c = (y - top) % 3 === 2 ? R3 : ((x + ((y - top) / 3 | 0) * 2) % 5 === 0 ? R3 : x < 0 ? R1 : R2); if (y === bot - 1) c = R4; if (sn && ((y - top) % 3 === 0 || y < top + 2)) c = SNOWC; r(cx + x, y, 1, 1, Th(c)); } } r(cx - half0 - 1, top - 1, half0 * 2 + 3, 1, Th(sn ? SNOWC : R4)); };
+  const planks = (x0, y0, w, h) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const row = Math.floor((y - y0) / 3), iy = (y - y0) % 3, tone = fr(row * 5.7 + x0); const grain = iy === 1 && Math.sin(x * 0.45 + row * 2.1 + Math.sin(x * 0.13 + row) * 2.5) > 0.82; let c = iy === 2 ? W4 : grain ? W3 : tone < 0.35 ? W2 : W1; if (fr(x * 3.3 + row * 9.1) > 0.985 && iy === 1) c = W4; r(x, y, 1, 1, Th(c)); } r(x0, y0, 1, h, Th(W4)); r(x0 + w - 1, y0, 1, h, Th(W4)); };
+  { const x0 = 110, w = 26, eave = 46; roof(x0 + w / 2, 38, eave, 4, w / 2 + 3); planks(x0, eave, w, 9); r(x0 + 10, eave + 3, 5, 6, Th(W4)); r(x0 + 3, eave + 2, 4, 3, night ? '#ffc870' : Th('#22242a')); r(x0 + 19, eave + 2, 4, 3, night ? '#ffc870' : Th('#22242a')); }
+  const tree = (cx, by, s) => { r(cx - 1, by - s, 2, s, Th('#5a3e26')); for (let k = 0; k < 3; k++) { const yy = by - s - 4 - k * 4, rr = s - k * 2; for (let dy = -rr / 2; dy < rr / 2; dy++) { const ww = Math.round(Math.sqrt(Math.max(0, rr * rr / 4 - dy * dy)) * 1.4); for (let x = -ww; x <= ww; x++) r(cx + x, yy + dy, 1, 1, Th(sn ? (x < 0 ? '#e6eaf0' : '#b8c4cc') : fr(x * 2.1 + dy * 3.3 + k) > 0.7 ? '#4e7a34' : x < 0 ? '#3e6a2c' : '#2e5222')); } } };
+  tree(160, 60, 7); tree(100, 55, 5);
+  // 5) 右(相手の側):木目の板張りの古い家(明るいオレンジの屋根・戸は閉まっている)
+  const hx = 186, hw = 56, eave = 42, floorY = 63;
+  roof(hx + hw / 2, 26, eave, 6, hw / 2 + 4);
+  r(hx + hw - 14, 29, 5, 8, Th(K2)); r(hx + hw - 15, 28, 7, 1, Th(K3));   // 石の煙突
+  planks(hx, eave, hw, floorY - eave);
+  r(hx, eave, hw, 1, Th(W4)); r(hx + 1, eave, 1, floorY - eave, Th(W3)); r(hx + hw - 2, eave, 1, floorY - eave, Th(W3));
+  const dw = 10, dx = hx + Math.round(hw / 2) - dw / 2, dy = eave + 6;
+  r(dx - 1, dy - 2, dw + 2, floorY - dy + 2, Th(W4));
+  for (let y = dy; y < floorY; y++) for (let x = dx; x < dx + dw; x++) r(x, y, 1, 1, Th((x - dx) % 3 === 2 ? '#3a2618' : (y - dy) % 6 === 5 ? '#2e2e34' : fr(x * 1.7 + y * 0.9) > 0.8 ? '#5a3c26' : '#684630'));
+  r(dx + dw - 3, dy + 7, 1, 2, Th('#9a9aa2'));   // 取っ手
+  r(dx - 2, dy - 3, dw + 4, 1, Th(W3));
+  for (const wx of [hx + 7, hx + hw - 16]) {
+    r(wx - 1, eave + 6, 11, 9, Th(W4));
+    r(wx, eave + 7, 9, 7, night ? '#ffc870' : Th('#22242a'));
+    r(wx + 4, eave + 7, 1, 7, Th(W4)); r(wx, eave + 10, 9, 1, Th(W4));
+    if (night) glowAt(wx + 4, eave + 10, 7, '#ffc060', 0.18);
+  }
+  r(hx - 2, floorY, hw + 4, 1, Th(K4));   // 家の土台
+  // 6) 高台のふち:岩の崖(手前の水路へ落ちる)と水路
+  for (let x = 0; x < W; x++) {
+    if (x >= rx(70) - 6 && x < rx(70) + rwd(70) + 6) continue;
+    for (let y = 66; y < 72; y++) { const n = fr(x * 2.9 + y * 1.3); r(x, y, 1, 1, Th(y === 66 ? K1 : n < 0.3 ? K3 : n > 0.8 ? K1 : K2)); }
+    if (fr(x * 0.7) > 0.6) r(x, 66, 1, 1, Th(GR[2]));
+  }
+  for (let x = 0; x < W; x++) r(x, 72, 1, 4, T(WA[(x >> 3) % 2]));
+  for (let i = 0; i < 40; i++) { const x = (rwv() * W) | 0; r(x, 72 + ((rwv() * 4) | 0), 3, 1, T(night ? '#6a8aa0' : '#cfe8f0')); }
+  // 戸口から手前の桟橋へ、短い木の橋(手すりつき)
+  const bx0 = dx - 2, bw = dw + 4, by0 = floorY, by1 = 77;
+  for (let y = by0; y < by1; y++) { const k = (y - by0) / (by1 - by0), ext = Math.round(k * 3); for (let x = bx0 - ext; x < bx0 + bw + ext; x++) r(x, y, 1, 1, Th(y % 2 ? W2 : W1)); r(bx0 - ext - 1, y, 1, 1, Th(W4)); r(bx0 + bw + ext, y, 1, 1, Th(W4)); }
+  for (const [px, py, h] of [[bx0 - 1, by0 - 5, 6], [bx0 + bw, by0 - 5, 6], [bx0 - 4, by1 - 7, 8], [bx0 + bw + 3, by1 - 7, 8]]) r(px, py, 1, h, Th(W4));
+  for (const sd of [0, 1]) for (let k = 0; k <= 12; k++) { const t = k / 12; const x = sd ? bx0 + bw + t * 3 : bx0 - 1 - t * 3, y = by0 - 5 + t * (by1 - by0 + 1); r(Math.round(x), Math.round(y), 1, 1, Th(W3)); r(Math.round(x), Math.round(y) + 2, 1, 1, Th(W3)); }
+  // 高台のふちの木の柵(橋のたもとの左右と、左の高台)
+  const fence = (x0, x1, fy) => { for (let x = x0; x < x1; x += 7) { r(x, fy - 7, 2, 8, Th(W4)); r(x, fy - 8, 2, 1, Th(W2)); } r(x0, fy - 6, x1 - x0, 1, Th(W2)); r(x0, fy - 3, x1 - x0, 1, Th(W3)); if (sn) r(x0, fy - 7, x1 - x0, 1, T0(SNOWC)); };
+  fence(96, bx0 - 6, 66); fence(bx0 + bw + 6, W, 66); fence(2, rx(66) - 8, 66);
+  // 7) 手前:木の桟橋(横板。ここで戦う)
+  for (let y = 76; y < H; y++) for (let x = 0; x < W; x++) {
+    const row = Math.floor((y - 76) / 4), iy = (y - 76) % 4, seg = Math.floor((x + row * 13) / 40);
+    const tone = fr(row * 3.7 + seg * 1.9), grain = iy === 1 && Math.sin(x * 0.3 + row * 1.7 + Math.sin(x * 0.09 + row) * 3) > 0.85;
+    let c = iy === 3 ? '#5a4028' : (x + row * 13) % 40 === 0 ? '#5a4028' : grain ? '#8a6640' : tone < 0.3 ? '#9a7650' : tone > 0.8 ? '#b89068' : '#a8825a';
+    if (sn) c = iy === 3 ? '#a8b0bc' : fr(x * 1.3 + y * 2.1) < 0.2 ? '#c8ced8' : '#dde2ea';
+    r(x, y, 1, 1, Th(c));
+  }
+  r(0, 76, W, 1, Th('#4a3420'));
+  if (!WX && tm === 'day') { b.globalAlpha = 0.08; r(0, 76, W, H - 76, '#fff8e0'); b.globalAlpha = 1; }
+}
 // ===== 見本 v42:城壁の橋。堀にかかる石橋の上で戦う。奥に城壁と城門(門塔2つ)。形・紋はオリジナル =====
 const WB_LAMP = [[30, 70], [226, 70]];   // 欄干の灯り(x, 灯りのy)
 function drawWallBridge(b, r, glowAt, T, T0, sky, WX) {
@@ -1446,6 +1553,9 @@ function drawBG() {
     FLAGCOL = null;
   } else if (stage === 'wallbridge') {
     drawWallBridge(b, r, glowAt, T, T0, sky, WX);
+    FLAGCOL = null;
+  } else if (stage === 'harbor') {
+    drawHarbor(b, r, glowAt, T, T0, sky, WX);
     FLAGCOL = null;
   } else if (stage === 'courtyard') {
     drawCourtyard(b, r, glowAt, T, T0, sky, WX);
@@ -2232,7 +2342,7 @@ function setScene(sc) {
 const TIMES = ['morning', 'day', 'evening', 'night', 'midnight'];
 // 設定の名前(画面に出す)
 const SCENE_LABELS = {
-  stage: { arena: '闘技場', outside: '闘技場（OP）', village: '村', plains: '草原', beach: '砂浜', canyon: '渓谷', desert: '砂漠', forest: '森', mountain: '山', throne: '玉座の間', castle: '城内', courtyard: '城の中庭', wallbridge: '城壁の橋', building: '？？？', ruin: '？？？(倒壊)' },
+  stage: { arena: '闘技場', outside: '闘技場（OP）', village: '村', plains: '草原', beach: '砂浜', canyon: '渓谷', desert: '砂漠', forest: '森', mountain: '山', throne: '玉座の間', castle: '城内', courtyard: '城の中庭', wallbridge: '城壁の橋', harbor: '港町', building: '？？？', ruin: '？？？(倒壊)' },
   time: { morning: '朝', day: '昼', evening: '夕方', night: '夜', midnight: '深夜' },
   weather: { none: 'なし', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧', sandstorm: '砂嵐', sakura: '花吹雪', leaves: '落ち葉', fire: '炎上' },
 };
