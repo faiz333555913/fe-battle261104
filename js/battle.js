@@ -363,8 +363,10 @@
     if (c.goddess) return 0;
     // v1.9.5:最低基礎保証ダメージ(c.minDamage。〇〇に特効の物理武器は3、特効なら2倍の6)。ガトー指示で特効のときだけ
     const core = c.effective ? Math.max(c.minDamage || 0, atk - defense) * 2 : atk - defense;
-    return Math.max(0, core + c.elemAtk - c.elemDef) * (crit ? 3 : 1);
+    return Math.max(effFloor(c), Math.max(0, core + c.elemAtk - c.elemDef) * (crit ? 3 : 1));
   }
+  // v2.1.2:特効の最低ダメージ(6)は、属性の補正などすべての計算をしたあとにも保証する(ガトー指示。属性の防御補正で4になることがあった)
+  const effFloor = (c) => (c && c.effective && !c.goddess && c.minDamage ? c.minDamage * 2 : 0);
 
   const clamp = (v) => Math.max(0, Math.min(100, v));
 
@@ -1071,6 +1073,7 @@
       // v2.0.7:アーケードの装備品『ラグズガード』(ベオク)。ラグズから受けるダメージを半分に
       if (def.char && def.char.laguzGuard && (att.laguz || (att.char && att.char.race === "ラグズ"))) damage = Math.floor(damage / 2);
       if (opts.half) damage = Math.floor(damage / 2);
+      damage = Math.max(damage, effFloor(c)); // v2.1.2:半分にする効果のあとも特効の最低6ダメージ(祈り・手加減・死線はこのあと)
       if (damage >= def.hp && def.hp > 0 && hasSkill(def, att, "祈り")) {
         // v1.6.1:アイクモードのアイクの祈りは「幸運%でHPが1残る」(発動しなければそのまま)
         if (def.char && def.char.ike) {

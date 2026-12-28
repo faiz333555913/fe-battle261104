@@ -193,7 +193,7 @@
       ${table("ダメージ", [
         row("攻撃力", "力 + 武器の威力 + 3すくみ", `魔法の武器は力のかわりに魔力。3すくみは有利+${C.triangleMight}・不利-${C.triangleMight}。ラグズの化身前は武器の威力0`),
         row("防御力", "守備", "魔法の武器で攻撃されたときは魔防"),
-        row("ダメージ", "(攻撃力 − 防御力) + 属性の攻撃 − 相手の属性の防御", "0より小さくならない。特効は(攻撃力 − 防御力)を2倍。〇〇に特効の物理武器(ハンマー・長柄刀など)は、特効のとき(攻撃力 − 防御力)が3より小さくても3として2倍(最低6)"),
+        row("ダメージ", "(攻撃力 − 防御力) + 属性の攻撃 − 相手の属性の防御", "0より小さくならない。特効は(攻撃力 − 防御力)を2倍。〇〇に特効の物理武器(ハンマー・長柄刀など)は、特効のとき(攻撃力 − 防御力)が3より小さくても3として2倍。属性の補正などをすべて計算したあとも最低6"),
         row("必殺のダメージ", "ダメージ × 3", ""),
       ])}
       ${table("命中・回避", [
@@ -2174,7 +2174,7 @@
     if (cs.some((c) => c.ashnard)) return { stage: "courtyard", time: "day", weather: "cloudy" };
     if (cs.some((c) => c.blackKnight && c.roundOne)) return { stage: "harbor", time: "day", weather: "none" }; // v2.1.1:11体目は港町(通称しっこくハウス。ガトー指示)
     if (cs.some((c) => c.blackKnight)) return { stage: "throne", time: "night", weather: "none" };
-    // v2.1.0:アシュナードの前の4戦(21〜24体目)も、城の中庭・昼・曇りに固定(ガトー指示)
+    // v2.1.0:アシュナードの前の4戦(21〜24体目。v2.1.2:5戦 21〜25体目)も、城の中庭・昼・曇りに固定(ガトー指示)
     if (cs.some((c) => c.ikeBonus)) return { stage: "courtyard", time: "day", weather: "cloudy" };
     return null;
   }
@@ -4021,7 +4021,7 @@
     if (A_.isIke(st)) {
       const I = A_.IKE;
       // v1.6.3:18体目はイナではなく、ふつうの敵
-      return { [I.KNIGHT1]: "漆黒の騎士", [I.FERAL]: "赤竜", [I.BOSS]: "漆黒の騎士", [I.PRIEST]: "司祭", [I.SWORDMASTER]: "ソードマスター", [I.BRYCE]: "ブライス", [I.ASHNARD]: "アシュナード" }[stage] || (stage >= A_.PROMOTED_FROM ? "上級職" : "");
+      return { [I.KNIGHT1]: "漆黒の騎士", [I.FERAL]: "赤竜", [I.BOSS]: "漆黒の騎士", [I.PRIEST]: "司祭", [I.WARRIOR]: "ウォーリア", [I.SWORDMASTER]: "ソードマスター", [I.BRYCE]: "ブライス", [I.ASHNARD]: "アシュナード" }[stage] || (stage >= A_.PROMOTED_FROM ? "上級職" : "");
     }
     // v2.0.4:21戦版。16体目・FINAL は戦うまで ???
     if (A_.isLong(st) && stage > A_.EXTRA) return stage === A_.LONG.IKE || stage === A_.LONG.BOSS ? "???" : "上級職";
@@ -4032,7 +4032,7 @@
     const stage = st.stage;
     if (A_.isIke(st)) {
       const I = A_.IKE;
-      const extra = { [I.KNIGHT1]: " ― 漆黒の騎士(ラウンド1だけ)", [I.FERAL]: " ― なりそこない", [I.BOSS]: " ― 漆黒の騎士との決戦", [I.PRIEST]: " ― アシュナードの精鋭(司祭)", [I.SWORDMASTER]: " ― アシュナードの精鋭(ソードマスター)", [I.BRYCE]: " ― ブライス", [I.ASHNARD]: " ― 狂王アシュナード" }[stage] || "";
+      const extra = { [I.KNIGHT1]: " ― 漆黒の騎士(ラウンド1だけ)", [I.FERAL]: " ― なりそこない", [I.BOSS]: " ― 漆黒の騎士との決戦", [I.PRIEST]: " ― アシュナードの精鋭(司祭)", [I.WARRIOR]: " ― アシュナードの精鋭(ウォーリア)", [I.SWORDMASTER]: " ― アシュナードの精鋭(ソードマスター)", [I.BRYCE]: " ― ブライス", [I.ASHNARD]: " ― 狂王アシュナード" }[stage] || "";
       return `${A_.stageName(stage, st)}${extra} ・ Lv${en.arcadeLv}${!extra && stage >= A_.PROMOTED_FROM ? " ・ 上級職" : ""}`;
     }
     const ex = stage === A_.EXTRA;
