@@ -364,8 +364,10 @@
       stats: { hp: 45, str: 7, mag: 28, skl: 13, spd: 25, lck: 30, def: 20, res: 29, con: 6 } },
     22: { base: ["戦士"], name: "ツヴァイ", gender: "男", weapon: "axe:トマホーク", skills: ["鳴動", "死線"], // HP+5 はウォーリアの兵種スキル
       stats: { hp: 60, str: 30, mag: 5, skl: 18, spd: 27, lck: 14, def: 18, res: 9, con: 13 } },
-    23: { base: ["剣士(男)"], name: "ドライ", gender: "男", weapon: "sword:勇者の剣", skills: ["連続", "流星"], // 必殺+5 はソードマスターの兵種スキル
-      stats: { hp: 50, str: 24, mag: 6, skl: 29, spd: 30, lck: 14, def: 14, res: 9, con: 7 } },
+    // v2.1.2(追加の指示):ドライは属性 炎・勇者の剣を錬成(威力+3・命中+15)・幸運20・守備20
+    23: { base: ["剣士(男)"], name: "ドライ", gender: "男", element: "炎", weapon: "sword:勇者の剣", skills: ["連続", "流星"], // 必殺+5 はソードマスターの兵種スキル
+      marks: { "sword:勇者の剣": { might: 3, hit: 15, crit: 0, weight: 0 } },
+      stats: { hp: 50, str: 24, mag: 6, skl: 29, spd: 30, lck: 20, def: 20, res: 9, con: 7 } },
   };
   const BRYCE = {
     NAME: "ブライス", CLASS: "ジェネラル", ELEMENT: "地", COLOR: "#3a3a44", CON: 13, SKIN: "dark", // 色黒(ガトー指示)
@@ -762,12 +764,13 @@
     }
     // v2.1.0:21・23体目は武器・スキルを指定(Lv20。背景は城の中庭に固定)
     if (want) {
-      e.weapons = [want.weapon]; e.marks = {}; e.weapon = want.weapon;
+      e.weapons = [want.weapon]; e.marks = want.marks ? JSON.parse(JSON.stringify(want.marks)) : {}; e.weapon = want.weapon;
       e.skill = want.skills[0]; e.extraSkills = want.skills.slice(1);
       e.boss = true; e.ikeBonus = true; e.noElite = true;
       // v2.1.2:名前・性別・能力値の固定
       if (want.name) e.name = want.name;
       if (want.gender) e.gender = want.gender;
+      if (want.element) { e.element = want.element; delete e.element2; }
       if (want.stats) {
         e.stats = { ...want.stats };
         e.maxStats = Object.fromEntries(DB.STAT_KEYS.map((k) => [k, Math.max(want.stats[k], ((DB.classMaxOf && DB.classMaxOf(e.className)) || {})[k] || 0)]));
