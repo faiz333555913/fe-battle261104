@@ -205,7 +205,7 @@
     const L1 = opts.lv1 ? lv1Of(char) : null; // v1.9.0
     const rows = DB.STAT_KEYS.map((k) => {
       const v = L1 ? L1.stats[k] : char.stats[k];
-      const max = cls ? (cls.transformedMax || cls.max)[k] : 40;
+      const max = char.maxStats && char.maxStats[k] ? char.maxStats[k] : cls ? (cls.transformedMax || cls.max)[k] : 40; // v2.1.3:アイクモードの記録はアイクの上限(maxStats)
       const capped = v >= max;
       const g = char.growth ? `${char.growth[k]}%` : "―";
       return `<tr class="${capped ? "capped" : ""}">

@@ -2682,7 +2682,10 @@
     if (battle.arc && battle.arc.timeLimit && winner === "draw") { winner = "right"; timeOut = true; }
     if ((battle.tour || battle.arc || battle.ko) && winner === "draw") { winner = judgeWinner(last, battleRng); judge = true; }
     battle.lastEnd = last; // v1.9.0:3対3で残りのHP・化身ゲージを引き継ぐ
-    finish({ winner, judge, timeOut }, need > 1 ? wins : null);
+    // v2.1.3:アイクモードのクリア評価のため、最後の試合のラウンド数と、左(自分)の残りHPの割合
+    const rounds = (battle.events || []).filter((x) => x.type === "round").length;
+    const hpRate = last.hp && last.maxHp ? Math.max(0, last.hp.left) / Math.max(1, last.maxHp.left) : null;
+    finish({ winner, judge, timeOut, rounds, hpRate }, need > 1 ? wins : null);
   }
 
   // 判定勝ち:最後の試合の残りHPの割合 → 同じならランダム
@@ -4176,6 +4179,7 @@
   // 選んだキャラの能力値(アーケードの始まりの Lv1)と武器。ラグズは化身前/化身後の切り替えつき
   function renderArcDetail(c, ike) {
     const box = $("#as-detail");
+    box.classList.remove("ike-char");
     if (!c) { box.innerHTML = `<p class="muted as-detail-empty">キャラを選ぶと、ここに能力値と武器が出ます</p>`; return; }
     const st = A_.create(c, { mode: ike ? "ike" : "normal", rng: global.Rng.createSeededRng("asetup") });
     const me = { ...A_.playerChar(st, ike ? A_.ikeChar(st) : c), arcadeLv: 1 };
@@ -4186,7 +4190,12 @@
       <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">化身後</span></label>` : "";
     // v1.9.3:能力値 ⇔ 成長率のスイッチ(キャラ一覧のスマホの能力値パネルと同じ設定)
     const gsw = me.growth ? UI.growthSwitch(growthView, "as-growth") : "";
-    box.innerHTML = `<div class="side-top"><p class="side-label">${ike ? "アイクモードのキャラ" : "選んだキャラ"}<small>アーケードの始まり(Lv1)</small></p><div class="side-switches">${toggle}${gsw}</div></div>
+    // v2.1.3:アイクモードは「アイク / 記録」のタブ(記録 = 終えたときの評価とアイクのデータ)
+    const nRec = ike ? S.ikeRecords().length : 0;
+    box.classList.toggle("ike-char", ike && asetup.ikeTab !== "rec"); // スマホ縦ではアイクの中身は下のパネルにあるので、タブだけ出す
+    const tabs = ike ? `<div class="bo-row ike-rec-tabs"><button type="button" class="bo-btn${asetup.ikeTab !== "rec" ? " on" : ""}" data-iketab="char">アイク</button><button type="button" class="bo-btn${asetup.ikeTab === "rec" ? " on" : ""}" data-iketab="rec">記録(${nRec}件)</button></div>` : "";
+    if (ike && asetup.ikeTab === "rec") { box.innerHTML = `${tabs}<div class="side-top"><p class="side-label">アイクモードの記録<small>点数の高い${S.IKE_REC_MAX}件</small></p></div>${ikeRecordsHtml()}`; return; }
+    box.innerHTML = `${tabs}<div class="side-top"><p class="side-label">${ike ? "アイクモードのキャラ" : "選んだキャラ"}<small>アーケードの始まり(Lv1)</small></p><div class="side-switches">${toggle}${gsw}</div></div>
       ${UI.fighterHeader(me, { element: true })}
       ${UI.statGrid(me, { element: true, form: view, growth: growthView })}
       <h4 class="sub weapon-head">武器</h4>
@@ -4278,7 +4287,39 @@
     try { global.localStorage.setItem(ARC_LEN_KEY, asetup.long ? "21" : "11"); } catch (err) { /* 覚えられなくても動く */ }
     renderArcSetup();
   });
+  // v2.1.3:アイクモードの記録(タブ・一覧・消す・書き出し)
+  $("#as-detail").addEventListener("click", (e) => {
+    const t = e.target.closest ? e.target.closest("[data-iketab], [data-ikerec], #btn-ike-rec-export, #btn-ike-rec-del") : null;
+    if (!t) return;
+    if (t.dataset.iketab) { asetup.ikeTab = t.dataset.iketab; asetup.ikeRecMsg = ""; renderArcSetup(); return; }
+    if (t.dataset.ikerec) { asetup.ikeRec = t.dataset.ikerec; asetup.ikeRecMsg = ""; renderArcSetup(); return; }
+    if (t.id === "btn-ike-rec-del") {
+      if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "本当に消す?(もう一度押す)"; return; }
+      S.removeIkeRecord(t.dataset.id); asetup.ikeRec = null; asetup.ikeRecMsg = "記録を1件消しました。"; renderArcSetup(); return;
+    }
+    if (t.id === "btn-ike-rec-export") {
+      const blob = new Blob([S.exportIkeJson()], { type: "application/json" });
+      const a = document.createElement("a"), d = new Date(), p2 = (n) => String(n).padStart(2, "0");
+      a.href = URL.createObjectURL(blob);
+      a.download = `arena-ike-records-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      asetup.ikeRecMsg = "書き出しました(ダウンロードフォルダを確認してください)。"; renderArcSetup();
+    }
+  });
   $("#as-detail").addEventListener("change", (e) => {
+    if (e.target.id === "input-ike-rec") {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        const r = S.importIkeJson(String(rd.result || ""));
+        asetup.ikeRecMsg = !r.ok ? "アイクモードの記録のファイルではありません。" : `${r.added}件を読み込みました${r.skipped ? `(${r.skipped}件は同じ記録などでとばしました)` : ""}。点数の高い${S.IKE_REC_MAX}件まで残ります。`;
+        renderArcSetup();
+      };
+      rd.readAsText(f);
+      return;
+    }
     if (e.target.classList.contains("as-growth")) { setGrowthView(e.target.checked); renderArcSetup(); return; } // v1.9.3
     if (!e.target.classList.contains("as-form")) return;
     asetup.view = e.target.checked ? "transformed" : "human";
@@ -4804,6 +4845,160 @@
     if (!st.ysTickets) { st.ysTickets = st.stars; global.YourSkill.addTickets(st.stars); saveArc(); }
     return `<p class="arc-note ys-ticket-note">占い券を${st.ysTickets}枚手に入れた!(タイトルの「占い屋」でマイスキルを占えます)</p>`;
   }
+  // v2.1.3:アイクモードのタイム(遊んだ時間)。アーケードの画面・バトル準備・バトル・店を開いているあいだだけ、1秒ずつ数える
+  //   (タブが裏にあるとき・タイトルなどほかの画面・アイクモードが終わったあとは数えない。スリープなどで間があいたら5秒までしか足さない)
+  let ikeClockAt = Date.now(), ikeClockSaved = 0;
+  function ikeClockActive() {
+    const st = arcState;
+    if (!st || st.done || !A_.isIke(st) || typeof st.playMs !== "number") return false;
+    if (global.document.visibilityState === "hidden") return false;
+    const scr = $(".screen.active");
+    const id = scr ? scr.id : "";
+    return id === "screen-arcade" || id === "screen-shop" || ((id === "screen-prep" || id === "screen-battle") && !!(arcMatch || battle.arc));
+  }
+  function ikeClockTick() {
+    const now = Date.now(), dt = Math.min(5000, Math.max(0, now - ikeClockAt));
+    ikeClockAt = now;
+    if (!ikeClockActive()) return;
+    arcState.playMs += dt;
+    if (now - ikeClockSaved > 10000) { ikeClockSaved = now; saveArc(); }
+  }
+  global.setInterval(ikeClockTick, 1000);
+  global.document.addEventListener("visibilitychange", () => { ikeClockTick(); ikeClockAt = Date.now(); });
+  const fmtTime = (ms) => {
+    const t = Math.floor((ms || 0) / 1000), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+    const p2 = (n) => String(n).padStart(2, "0");
+    return h ? `${h}時間${p2(m)}分${p2(sec)}秒` : `${m}分${p2(sec)}秒`;
+  };
+
+  // v2.1.3:アイクモードのクリア評価(結果画面)。いちばん良い評価は S.setIkeBest に残す(1回のアイクモードで1度だけ記録)
+  function ikeRatingHtml(st) {
+    const r = A_.ikeRating(st);
+    if (!r) return "";
+    if (!st.rated) {
+      const prev = S.ikeBest();
+      st.rated = { score: r.score, newBest: !prev || r.score > prev.score, prev };
+      if (st.rated.newBest) S.setIkeBest({ score: r.score, rank: r.rank, title: r.title, continues: st.continues, allClear: !!st.allClear, at: new Date().toISOString() });
+      // タイム(評価とは別)。ALL CLEAR と、漆黒の騎士まで(アシュナードに届かなかった)を分けて、いちばん速いタイムを残す
+      if (r.playMs != null && (st.allClear || st.result === "clear")) {
+        const kind = st.allClear ? "all" : "clear", bt = S.ikeBestTime();
+        st.rated.timeKind = kind; st.rated.prevTime = bt[kind] || null;
+        st.rated.newTime = !bt[kind] || r.playMs < bt[kind];
+        if (st.rated.newTime) S.setIkeBestTime({ ...bt, [kind]: r.playMs });
+      }
+      // v2.1.3:この回の記録(評価・タイム・そのときのアイクのデータ)を保存する(点数の高い順に10件まで)
+      st.rated.kept = S.addIkeRecord(ikeRecordOf(st, r));
+      saveArc();
+    }
+    const isNew = st.rated.newBest, best = isNew ? st.rated.prev : S.ikeBest();
+    const rows = r.parts.map((p) => `<tr><th>${UI.esc(p.name)}</th><td>${UI.esc(p.value)}</td><td class="ike-rate-pts">${p.pts}<small>/${p.max}</small></td><td><i class="ike-grade g-${p.grade}">${p.grade}</i></td></tr>`).join("");
+    const kindName = st.rated.timeKind === "all" ? "ALL CLEAR" : "クリア";
+    const time = r.playMs == null ? "" : `<p class="ike-rate-time">${st.rated.timeKind ? `${kindName}タイム` : "プレイ時間"} <b>${fmtTime(r.playMs)}</b>${st.rated.newTime ? '<em class="ike-rate-new">BEST TIME</em>' : st.rated.prevTime ? `<small>(最速 ${fmtTime(st.rated.prevTime)})</small>` : ""}</p>`;
+    return `<div class="ike-rating">
+      <p class="ike-rate-head">クリア評価</p>
+      <div class="ike-rate-total"><i class="ike-grade big g-${r.rank}">${r.rank}</i><div><b>${UI.esc(r.title)}</b><span>${r.score}点 / 100点</span>${isNew ? '<em class="ike-rate-new">NEW RECORD</em>' : ""}</div></div>
+      <table class="ike-rate-table">${rows}</table>
+      <p class="ike-rate-sub">勝った戦い ${r.wins}回(ノーダメージ ${r.perfect}回)${best ? ` ・ これまでの最高 ${UI.esc(best.rank)}(${best.score}点)` : ""}</p>${time}
+      <p class="ike-rate-sub ike-rate-saved">${st.rated.kept ? "この回の記録とアイクのデータを保存しました(アーケードの準備 → アイクモードの「記録」で見られます)" : `記録は点数の高い${S.IKE_REC_MAX}件まで残ります(今回は入りませんでした)`}</p>
+    </div>`;
+  }
+
+  // v2.1.3:アイクモードの記録(1件)。そのときのアイクのクラス・レベル・能力値・スキル・持っていた武器と錬成も残す(ガトー指示)
+  function ikeRecordOf(st, r) {
+    const pc = A_.playerChar(st, A_.ikeChar(st));
+    const cp = (o) => (o ? JSON.parse(JSON.stringify(o)) : null);
+    const at = new Date().toISOString();
+    return {
+      id: `ike-${st.seed}-${Date.now().toString(36)}`, at,
+      score: r.score, rank: r.rank, title: r.title, parts: cp(r.parts), wins: r.wins, perfect: r.perfect, playMs: r.playMs,
+      allClear: !!st.allClear, result: st.result, continues: st.continues || 0, cleared: st.cleared || 0,
+      className: pc.className, level: st.level, stats: cp(pc.stats), maxStats: cp(A_.capOf(st)), skills: (st.skills || []).slice(), weapons: (pc.weapons || []).slice(), marks: cp(pc.marks) || {},
+    };
+  }
+  const ikeRecWhen = (r) => { const d = r.at ? new Date(r.at) : null; return d && !isNaN(d) ? `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}` : ""; };
+  const ikeRecGoal = (r) => (r.allClear ? "ALL CLEAR" : r.result === "over" ? "アシュナードに敗北" : r.result === "giveup" ? `${r.cleared}体目まで` : "クリア");
+  // アーケードの準備(アイクモード)の「記録」:一覧と、選んだ記録の中身
+  function ikeRecordsHtml() {
+    const recs = S.ikeRecords();
+    if (!recs.some((r) => r.id === asetup.ikeRec)) asetup.ikeRec = recs.length ? recs[0].id : null;
+    const list = recs.length ? `<ol class="ike-rec-list">${recs.map((r, i) => `<li><button type="button" class="ike-rec-item${r.id === asetup.ikeRec ? " on" : ""}" data-ikerec="${UI.esc(r.id)}">
+        <span class="ike-rec-no">${i + 1}</span><i class="ike-grade g-${UI.esc(r.rank)}">${UI.esc(r.rank)}</i><b>${r.score}点</b>
+        <span class="ike-rec-goal">${UI.esc(ikeRecGoal(r))}</span><span class="ike-rec-time">${r.playMs != null ? fmtTime(r.playMs) : "―"}</span><small>${UI.esc(ikeRecWhen(r))}</small></button></li>`).join("")}</ol>`
+      : `<p class="muted ike-rec-empty">まだ記録がありません。アイクモードで20体目の漆黒の騎士を倒すと、評価とそのときのアイクのデータがここに残ります(点数の高い${S.IKE_REC_MAX}件まで)。</p>`;
+    const sel = recs.find((r) => r.id === asetup.ikeRec);
+    const io = `<div class="card-actions ike-rec-io"><button type="button" class="btn btn-small" id="btn-ike-rec-export"${recs.length ? "" : " disabled"}>記録を書き出す(JSON)</button><label class="btn btn-small">記録を読み込む<input type="file" id="input-ike-rec" accept=".json,application/json" hidden></label></div>
+      ${asetup.ikeRecMsg ? `<p class="arc-note ike-rec-msg">${UI.esc(asetup.ikeRecMsg)}</p>` : ""}`;
+    return `${list}${io}${sel ? ikeRecordDetail(sel) : ""}`;
+  }
+  function ikeRecordDetail(r) {
+    const snap = { ...A_.ikeChar(null), className: r.className, level: r.level, stats: { ...r.stats }, maxStats: r.maxStats || null, weapons: r.weapons.slice(), marks: { ...(r.marks || {}) } };
+    const rows = (r.parts || []).map((p) => `<tr><th>${UI.esc(p.name)}</th><td>${UI.esc(p.value)}</td><td class="ike-rate-pts">${p.pts}<small>/${p.max}</small></td><td><i class="ike-grade g-${UI.esc(p.grade)}">${UI.esc(p.grade)}</i></td></tr>`).join("");
+    return `<article class="panel char-card arc-record ike-rec-detail">
+      <div class="char-head big">${UI.charIcon(snap, "large")}<div>
+        <div class="char-name">アイク${UI.genderMark(snap)}</div>
+        <div class="char-class gold">${UI.esc(r.className)} Lv${r.level}</div>
+        <div class="char-meta">${UI.esc(ikeRecGoal(r))} ・ コンティニュー${r.continues}回${r.playMs != null ? ` ・ ${fmtTime(r.playMs)}` : ""}${ikeRecWhen(r) ? ` ・ ${UI.esc(ikeRecWhen(r))}` : ""}</div>
+      </div></div>
+      <div class="ike-rating"><div class="ike-rate-total"><i class="ike-grade big g-${UI.esc(r.rank)}">${UI.esc(r.rank)}</i><div><b>${UI.esc(r.title)}</b><span>${r.score}点 / 100点</span></div></div>
+        <table class="ike-rate-table">${rows}</table>
+        <p class="ike-rate-sub">勝った戦い ${r.wins}回(ノーダメージ ${r.perfect}回)</p></div>
+      ${UI.statTable(snap)}
+      <h4 class="sub">スキル</h4><div class="arc-rec-skills">${r.skills.length ? r.skills.map((n) => UI.skillChip(n, false)).join("") : '<span class="muted">なし</span>'}</div>
+      <h4 class="sub">持っていた武器</h4>${UI.weaponCards(snap)}
+      <div class="card-actions"><button type="button" class="btn btn-small btn-danger" id="btn-ike-rec-del" data-id="${UI.esc(r.id)}">この記録を消す</button></div>
+    </article>`;
+  }
+
+  // v2.1.3:評価が出るときの演出(ガトー指示「演出を強化」)。画面を暗くして、項目を1つずつ数え上げ → 合計 → ためて → ランクの字が落ちてくる → 称号。
+  //   タップで最後まで飛ばす → もう一度タップで閉じる。1回のアイクモードで1度だけ(st.rated.shown)
+  function playIkeReveal(st) {
+    const r = A_.ikeRating(st);
+    if (!r || !st.rated || st.rated.shown) return;
+    st.rated.shown = true; saveArc();
+    const ov = global.document.createElement("div");
+    ov.className = `ike-reveal r-${r.rank}`;
+    const rows = r.parts.map((p, i) => `<li class="ir-row"><span class="ir-name">${UI.esc(p.name)}</span><span class="ir-val">${UI.esc(p.value)}</span><span class="ir-pts"><b data-to="${p.pts}">0</b><small>/${p.max}</small></span><i class="ike-grade g-${p.grade}">${p.grade}</i></li>`).join("");
+    const time = r.playMs != null && st.rated.timeKind ? `<p class="ir-time">${st.rated.timeKind === "all" ? "ALL CLEAR" : "クリア"}タイム ${fmtTime(r.playMs)}${st.rated.newTime ? " <em>BEST TIME</em>" : ""}</p>` : "";
+    ov.innerHTML = `<div class="ir-rays"></div><div class="ir-flash"></div><div class="ir-box">
+      <p class="ir-head"><span>CLEAR RANK</span>クリア評価</p>
+      <ul class="ir-rows">${rows}</ul>
+      <div class="ir-total"><span>合計</span><b data-to="${r.score}">0</b><small>/ 100</small></div>
+      <div class="ir-rank"><i class="ike-grade g-${r.rank}">${r.rank}</i></div>
+      <p class="ir-title">${UI.esc(r.title)}</p>
+      ${st.rated.newBest ? '<p class="ir-new">NEW RECORD</p>' : ""}${time}
+      <p class="ir-tap">タップで閉じる</p></div>`;
+    global.document.body.appendChild(ov);
+    const timers = [];
+    const later = (ms, f) => timers.push(global.setTimeout(f, ms));
+    const count = (el, ms) => {
+      const to = +el.dataset.to, t0 = performance.now();
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / ms);
+        el.textContent = ov.classList.contains("done") ? to : Math.round(to * k);
+        if (k < 1 && !ov.classList.contains("done")) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    const rowsEl = [...ov.querySelectorAll(".ir-row")];
+    const finishAll = () => {
+      timers.forEach((t) => global.clearTimeout(t));
+      ov.classList.remove("s-drum");
+      ov.classList.add("show", "done", "s-total", "s-rank", "s-title", "skip");
+      rowsEl.forEach((x) => x.classList.add("in"));
+      ov.querySelectorAll("[data-to]").forEach((el) => (el.textContent = el.dataset.to));
+    };
+    const close = () => { ov.classList.add("out"); global.setTimeout(() => ov.remove(), 400); };
+    ov.addEventListener("click", () => { if (ov.classList.contains("done")) close(); else finishAll(); });
+    const reduce = global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) { finishAll(); return; }
+    later(30, () => ov.classList.add("show"));
+    rowsEl.forEach((row, i) => later(800 + i * 650, () => { row.classList.add("in"); count(row.querySelector("[data-to]"), 450); }));
+    const tTotal = 800 + rowsEl.length * 650 + 250;
+    later(tTotal, () => { ov.classList.add("s-total"); count(ov.querySelector(".ir-total b"), 900); });
+    later(tTotal + 1300, () => ov.classList.add("s-drum"));
+    later(tTotal + 2300, () => { ov.classList.remove("s-drum"); ov.classList.add("s-rank"); });
+    later(tTotal + 3100, () => ov.classList.add("s-title", "done"));
+  }
   function renderArcResult(st) {
     if (A_.isTeam(st)) { renderArcTeamResult(st); return; } // v1.7.1
     const c = arcSaved(st);
@@ -4837,8 +5032,9 @@
     }
     box.innerHTML = `<p class="tn-head">アーケード終了</p>
       <div class="tn-champ arc-champ"><div class="arc-champ-icons">${UI.charIcon(c, "large")}</div><div><small>${title}</small><b>${UI.esc(c.name)}</b><span>${st.stars ? `<i class="arc-mark${st.stars >= 4 && A_.isLong(st) ? " arc-champ" : st.stars >= 3 ? " arc-plus" : st.stars >= 2 ? " arc-full" : ""}">${"★".repeat(st.stars)}</i> ` : ""}<em class="nw">${st.cleared}体を倒した</em> ・ <em class="nw">コンティニュー${st.continues}回</em></span></div></div>
-      <p class="arc-note">${text}</p>${arcTickets(st)}
+      <p class="arc-note">${text}</p>${ike ? ikeRatingHtml(st) : ""}${arcTickets(st)}
       <div class="card-actions"><button type="button" class="btn btn-main" id="btn-arc-new">新しいアーケード</button>${st.ysTickets ? '<button type="button" class="btn" data-goto="fortune">占い屋へ</button>' : ""}</div>`;
+    if (ike) playIkeReveal(st); // v2.1.3:評価の演出(はじめて結果を見たときだけ)
   }
 
   // ================= v1.7.1:アーケードの3on3(画面) =================
@@ -5383,6 +5579,8 @@
     const team = A_.isTeam(st); // v1.7.1:3on3
     const who = team ? "3人" : saved.name;
     if (e.winner === "left") {
+      // v2.1.3:アイクモードのクリア評価の記録(勝った戦いのラウンド数・残りHP。11体目の漆黒の騎士は入れない)
+      if (ike && stage !== I.KNIGHT1 && e.rounds != null) (st.ikeLog = st.ikeLog || []).push({ stage, rounds: e.rounds, hp: e.hpRate == null ? null : Math.round(e.hpRate * 1000) / 1000 });
       if (team) A_.winTeam(st, arcTeamSaved(st), battleRng);
       else A_.win(st, saved, battleRng);
       if (team && st.stars) st.members.forEach((m) => S.markArcade(m.charId, st.stars));
@@ -6606,7 +6804,8 @@
     const dock = $("#pk-dock");
     if (!dock) return;
     const name = pkScreen();
-    const t = name && pkTarget(name);
+    // v2.1.3:アイクモードの「記録」を見ているときは、下のパネル(Lv1のアイク)を出さない
+    const t = name && !(name === "asetup" && asetup.mode === "ike" && asetup.ikeTab === "rec") && pkTarget(name);
     document.body.classList.toggle("pk-on", !!t);
     if (!t) { dock.innerHTML = ""; dock.hidden = true; pkPad(); return; }
     dock.hidden = false;

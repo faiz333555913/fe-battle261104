@@ -362,6 +362,10 @@
   #screen-list.pk-detail-open .pk-detail-close { display: block; margin: 0 0 8px auto; padding: 6px 16px; font-size: 13px; }
   /* アーケード(1対1・アイク)の準備:下のパネルが同じ中身なので、詳細の箱は出さない(3on3のチームの箱は残す) */
   #asetup:not(.team) .as-detail { display: none; }
+  /* v2.1.3:アイクモードは「アイク / 記録」のタブを出す(アイクの中身は下のパネル。記録はこの箱で見る) */
+  #asetup.ike .as-detail { display: block; }
+  #asetup.ike .as-detail.ike-char > :not(.ike-rec-tabs) { display: none; }
+  #asetup.ike .as-detail.ike-char .ike-rec-tabs { margin: 0; }
 }
 
 /* v1.8.4:ラグズの化身前/化身後のスイッチ。スマホ縦は属性の右(ガトー指示)、PC・横向きは今までどおり「1P」の横 */

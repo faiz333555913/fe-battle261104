@@ -3067,3 +3067,108 @@ body:has(#screen-prep.active) .topbar #btn-prep-pick { left: auto; right: 8px; t
    効果の列を武器の表と同じく折り返し、文字の自動拡大も止める */
 #screen-data { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .item-table td.eff { min-width: 200px; }
+
+/* v2.1.3:アイクモードのクリア評価(アーケード終了の画面) */
+.ike-rating { max-width: 420px; margin: 4px auto 12px; padding: 10px 14px; border: 1px solid var(--gold-soft); border-radius: 8px; background: rgba(10, 14, 28, .55); }
+.ike-rate-head { margin: 0 0 6px; text-align: center; color: var(--gold); font-weight: bold; letter-spacing: .2em; font-size: .85rem; }
+.ike-rate-total { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 8px; }
+.ike-rate-total b { display: block; font-size: 1.15rem; }
+.ike-rate-total span { color: var(--muted); font-size: .85rem; }
+.ike-rate-new { display: block; font-style: normal; font-size: .75rem; font-weight: bold; color: #ffd75a; letter-spacing: .1em; text-shadow: 0 0 6px rgba(255, 215, 90, .6); }
+.ike-grade { display: inline-block; min-width: 1.5em; font-style: normal; font-weight: bold; text-align: center; color: var(--muted); }
+.ike-grade.big { font-size: 2.6rem; line-height: 1; min-width: 1.2em; }
+.ike-grade.g-S { color: #ffd75a; text-shadow: 0 0 8px rgba(255, 200, 60, .8); }
+.ike-grade.g-A { color: #ff9a6b; }
+.ike-grade.g-B { color: #8fd3ff; }
+.ike-grade.g-C { color: var(--green); }
+.ike-rate-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.ike-rate-table th, .ike-rate-table td { padding: 3px 4px; border-top: 1px solid rgba(58, 74, 128, .6); }
+.ike-rate-table th { text-align: left; color: var(--gold-soft); font-weight: normal; white-space: nowrap; }
+.ike-rate-table .ike-rate-pts { text-align: right; white-space: nowrap; }
+.ike-rate-table small { color: var(--muted); }
+.ike-rate-sub { margin: 6px 0 0; text-align: center; color: var(--muted); font-size: .78rem; }
+.ike-rate-time { margin: 6px 0 0; text-align: center; font-size: .85rem; color: var(--fg); }
+.ike-rate-time b { color: var(--gold); margin: 0 4px; }
+.ike-rate-time small { color: var(--muted); }
+.ike-rate-time .ike-rate-new { display: inline; margin-left: 6px; }
+
+/* v2.1.3:評価が出るときの演出(画面いっぱいに重ねる。タップで飛ばす・閉じる) */
+.ike-reveal { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: rgba(3, 5, 12, 0); transition: background .6s; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ike-reveal.show { background: rgba(3, 5, 12, .9); }
+.ike-reveal.out { opacity: 0; transition: opacity .35s; }
+.ike-reveal .ir-box { position: relative; width: min(440px, 92vw); padding: 18px 20px 14px; border: 2px solid var(--gold-soft); border-radius: 10px; background: linear-gradient(#141b30, #0b1020); box-shadow: 0 0 40px rgba(216, 183, 90, .25); opacity: 0; transform: scale(.9); transition: opacity .5s .15s, transform .5s .15s; text-align: center; }
+.ike-reveal.show .ir-box { opacity: 1; transform: none; }
+.ike-reveal .ir-head { margin: 0 0 10px; color: var(--gold); font-weight: bold; letter-spacing: .3em; font-size: 1.05rem; }
+.ike-reveal .ir-head span { display: block; font-size: .68rem; letter-spacing: .5em; color: var(--gold-soft); }
+.ike-reveal .ir-rows { list-style: none; margin: 0; padding: 0; }
+.ike-reveal .ir-row { display: grid; grid-template-columns: 7.6em 1fr 4.2em 1.6em; align-items: center; gap: 6px; padding: 5px 4px; border-top: 1px solid rgba(58, 74, 128, .6); font-size: .9rem; opacity: 0; transform: translateX(-40px); }
+.ike-reveal .ir-row.in { opacity: 1; transform: none; transition: opacity .3s, transform .35s cubic-bezier(.2, 1.4, .4, 1); }
+.ike-reveal .ir-row .ir-name { text-align: left; color: var(--gold-soft); }
+.ike-reveal .ir-row .ir-pts { text-align: right; }
+.ike-reveal .ir-row .ir-pts b { font-size: 1.05rem; }
+.ike-reveal .ir-row small, .ike-reveal .ir-total small { color: var(--muted); }
+.ike-reveal .ir-row .ike-grade { transform: scale(0); }
+.ike-reveal .ir-row.in .ike-grade { animation: ir-stamp .35s .4s both; }
+.ike-reveal.skip .ir-row.in .ike-grade, .ike-reveal.skip .ir-row.in { animation: none; transform: none; transition: none; }
+.ike-reveal .ir-total { margin: 10px 0 0; padding-top: 8px; border-top: 2px solid var(--gold-soft); opacity: 0; display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.ike-reveal.s-total .ir-total { opacity: 1; transition: opacity .3s; }
+.ike-reveal .ir-total span { color: var(--gold-soft); }
+.ike-reveal .ir-total b { font-size: 2rem; color: #fff; min-width: 2.2em; }
+.ike-reveal.s-drum .ir-total b { animation: ir-drum .18s infinite alternate; }
+.ike-reveal .ir-rank { height: 7.4rem; }
+.ike-reveal .ir-rank .ike-grade { display: block; font-size: 6.5rem; line-height: 1.15; opacity: 0; transform: scale(4); }
+.ike-reveal.s-rank .ir-rank .ike-grade { animation: ir-slam .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+.ike-reveal.skip .ir-rank .ike-grade { animation: none; opacity: 1; transform: none; }
+.ike-reveal.s-rank:not(.skip) .ir-box { animation: ir-shake .4s .3s; }
+.ike-reveal .ir-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.ike-reveal.s-rank:not(.skip) .ir-flash { animation: ir-flash .6s .28s; }
+.ike-reveal .ir-title, .ike-reveal .ir-new, .ike-reveal .ir-time, .ike-reveal .ir-tap { margin: 4px 0 0; opacity: 0; transform: translateY(8px); }
+.ike-reveal.s-title .ir-title, .ike-reveal.s-title .ir-new, .ike-reveal.s-title .ir-time { opacity: 1; transform: none; transition: opacity .5s, transform .5s; }
+.ike-reveal.done .ir-tap { opacity: .7; transform: none; transition: opacity .5s 1s; }
+.ike-reveal .ir-title { font-size: 1.5rem; font-weight: bold; color: #fff; letter-spacing: .15em; text-shadow: 0 0 12px rgba(216, 183, 90, .6); }
+.ike-reveal .ir-new { color: #ffd75a; font-weight: bold; letter-spacing: .2em; text-shadow: 0 0 8px rgba(255, 200, 60, .8); }
+.ike-reveal.s-title .ir-new { animation: ir-blink 1s .5s infinite alternate; }
+.ike-reveal .ir-time { font-size: .9rem; color: var(--fg); }
+.ike-reveal .ir-time em { font-style: normal; color: #ffd75a; font-weight: bold; }
+.ike-reveal .ir-tap { font-size: .75rem; color: var(--muted); }
+/* S・A は後ろに光の筋が回る */
+.ike-reveal .ir-rays { position: absolute; left: 50%; top: 50%; width: 160vmax; height: 160vmax; margin: -80vmax 0 0 -80vmax; opacity: 0; pointer-events: none;
+  background: repeating-conic-gradient(rgba(255, 215, 90, .16) 0 6deg, transparent 6deg 18deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 60%); mask: radial-gradient(circle, #000 0, transparent 60%); }
+.ike-reveal.r-S.s-rank .ir-rays, .ike-reveal.r-A.s-rank .ir-rays { opacity: 1; transition: opacity .8s .3s; animation: ir-spin 24s linear infinite; }
+.ike-reveal.r-A .ir-rays { background: repeating-conic-gradient(rgba(255, 154, 107, .12) 0 6deg, transparent 6deg 18deg); }
+.ike-reveal.r-S .ir-box { border-color: #ffd75a; }
+.ike-reveal.r-S.s-rank .ir-box { box-shadow: 0 0 60px rgba(255, 215, 90, .55); transition: box-shadow .6s; }
+@keyframes ir-stamp { 0% { transform: scale(2.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes ir-slam { 0% { transform: scale(4); opacity: 0; } 60% { opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes ir-drum { from { transform: scale(1); } to { transform: scale(1.12); color: #ffe9a0; } }
+@keyframes ir-flash { 0% { opacity: 0; } 15% { opacity: .55; } 100% { opacity: 0; } }
+@keyframes ir-shake { 0%, 100% { transform: none; } 20% { transform: translate(-6px, 3px); } 40% { transform: translate(5px, -4px); } 60% { transform: translate(-4px, 2px); } 80% { transform: translate(3px, -1px); } }
+@keyframes ir-blink { from { opacity: 1; } to { opacity: .45; } }
+@keyframes ir-spin { to { transform: rotate(360deg); } }
+@media (max-width: 480px) {
+  .ike-reveal .ir-box { padding: 14px 12px 12px; }
+  .ike-reveal .ir-row { grid-template-columns: 7.3em 1fr 3.6em 1.3em; gap: 4px; font-size: .78rem; }
+  .ike-reveal .ir-row .ir-name { white-space: nowrap; }
+  .ike-reveal .ir-row .ir-val { white-space: nowrap; }
+}
+
+/* v2.1.3:アイクモードの記録(アーケードの準備 → アイクモード → 「記録」) */
+.ike-rec-tabs { margin: 0 0 8px; }
+.ike-rec-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.ike-rec-item { width: 100%; display: grid; grid-template-columns: 1.4em 1.6em 3.4em 1fr auto auto; align-items: center; gap: 8px; padding: 5px 8px; margin: 0 0 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--fg); font: inherit; font-size: .85rem; text-align: left; cursor: pointer; }
+.ike-rec-item.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.ike-rec-item .ike-rec-no { color: var(--muted); text-align: right; }
+.ike-rec-item .ike-grade { font-size: 1.15rem; }
+.ike-rec-item .ike-rec-goal { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ike-rec-item .ike-rec-time { color: var(--gold-soft); white-space: nowrap; }
+.ike-rec-item small { color: var(--muted); white-space: nowrap; }
+.ike-rec-io { justify-content: center; flex-wrap: wrap; }
+.ike-rec-empty { font-size: .85rem; }
+.ike-rec-detail { margin-top: 8px; }
+.ike-rec-detail .ike-rating { max-width: none; margin: 8px 0; }
+.ike-rate-saved { font-size: .72rem; }
+@media (max-width: 480px) {
+  .ike-rec-item { grid-template-columns: 1.2em 1.4em 3em 1fr auto; gap: 5px; font-size: .78rem; }
+  .ike-rec-item small { display: none; }
+}
+#as-len-row[hidden] { display: none; } /* v2.1.3:アイクモード・チーム戦で「戦数」の行が消えていなかった(.ts-row の display が hidden に勝っていた) */

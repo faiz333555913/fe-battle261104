@@ -159,5 +159,66 @@
     return { added, skipped };
   }
 
-  global.Storage_ = { list, find, save, remove, markArcade, setArcadeRecord, setYourSkill, exportJson, importJson, importPlan, hasUnexported };
+  // v2.1.3:アイクモードのいちばん良いクリア評価 { score, rank, title, continues, allClear, at }
+  const IKE_BEST_KEY = "arenaBattle.ikeBest";
+  function ikeBest() {
+    try { const b = JSON.parse(global.localStorage.getItem(IKE_BEST_KEY) || "null"); return b && typeof b.score === "number" ? b : null; } catch (e) { return null; }
+  }
+  function setIkeBest(rec) {
+    try { global.localStorage.setItem(IKE_BEST_KEY, JSON.stringify(rec)); } catch (e) { /* 保存できなくても動く */ }
+  }
+  // v2.1.3:アイクモードのいちばん速いクリアタイム(ミリ秒){ all: ALL CLEAR, clear: 漆黒の騎士まで }
+  const IKE_TIME_KEY = "arenaBattle.ikeBestTime";
+  function ikeBestTime() {
+    try { const b = JSON.parse(global.localStorage.getItem(IKE_TIME_KEY) || "null"); return b && typeof b === "object" ? b : {}; } catch (e) { return {}; }
+  }
+  function setIkeBestTime(rec) {
+    try { global.localStorage.setItem(IKE_TIME_KEY, JSON.stringify(rec)); } catch (e) { /* 保存できなくても動く */ }
+  }
+
+  // v2.1.3:アイクモードの記録(終えるたびに1件。評価・タイム・そのときのアイクのデータ)。点数の高い順に IKE_REC_MAX 件まで
+  //   rec = { id, at, score, rank, title, parts, wins, perfect, playMs, allClear, result, continues, cleared, className, level, stats, skills, weapons, marks }
+  const IKE_REC_KEY = "arenaBattle.ikeRecords", IKE_REC_MAX = 10;
+  const recOk = (r) => !!(r && typeof r.id === "string" && typeof r.score === "number" && r.stats && typeof r.stats === "object" && Array.isArray(r.weapons));
+  const recSort = (arr) => arr.sort((a, b) => b.score - a.score || String(a.at || "").localeCompare(String(b.at || "")));
+  function ikeRecords() {
+    try { const a = JSON.parse(global.localStorage.getItem(IKE_REC_KEY) || "[]"); return Array.isArray(a) ? recSort(a.filter(recOk)) : []; } catch (e) { return []; }
+  }
+  function writeIkeRecords(arr) {
+    try { global.localStorage.setItem(IKE_REC_KEY, JSON.stringify(recSort(arr).slice(0, IKE_REC_MAX))); } catch (e) { /* 保存できなくても動く */ }
+  }
+  // 戻り値:10件に残ったか(10件いっぱいで、いちばん低い記録より低いと残らない)
+  function addIkeRecord(rec) {
+    if (!recOk(rec)) return false;
+    const arr = ikeRecords().filter((r) => r.id !== rec.id);
+    arr.push(rec);
+    writeIkeRecords(arr);
+    return ikeRecords().some((r) => r.id === rec.id);
+  }
+  function removeIkeRecord(id) {
+    const arr = ikeRecords(), next = arr.filter((r) => r.id !== id);
+    if (next.length === arr.length) return false;
+    writeIkeRecords(next);
+    return true;
+  }
+  function exportIkeJson() {
+    return JSON.stringify({ app: "arena-battle", kind: "ike-records", version: 1, records: ikeRecords() }, null, 2);
+  }
+  // 読み込み:同じ記録(id)はとばす。合わせて点数の高い順に10件まで
+  function importIkeJson(text) {
+    let data;
+    try { data = JSON.parse(text); } catch (e) { return { ok: false, added: 0, skipped: 0 }; }
+    const incoming = data && Array.isArray(data.records) ? data.records : Array.isArray(data) ? data : null;
+    if (!incoming) return { ok: false, added: 0, skipped: 0 };
+    const arr = ikeRecords();
+    let added = 0, skipped = 0;
+    for (const r of incoming) {
+      if (!recOk(r) || arr.some((x) => x.id === r.id)) { skipped++; continue; }
+      arr.push(r); added++;
+    }
+    writeIkeRecords(arr);
+    return { ok: true, added, skipped };
+  }
+
+  global.Storage_ = { list, IKE_REC_MAX, ikeRecords, addIkeRecord, removeIkeRecord, exportIkeJson, importIkeJson, find, save, remove, markArcade, setArcadeRecord, ikeBest, setIkeBest, ikeBestTime, setIkeBestTime, setYourSkill, exportJson, importJson, importPlan, hasUnexported };
 })(window);

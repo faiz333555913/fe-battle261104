@@ -810,6 +810,7 @@
       enemies: {},          // 作った敵(コンティニューしても同じ)
       continues: 0,
       inaTries: 0,
+      playMs: mode === "ike" ? 0 : undefined, // v2.1.3:アイクモードの遊んだ時間(ミリ秒。画面を開いているあいだだけ数える。main.js ikeClock)
       stars: 0,
       done: false,
       result: null,         // "clear"(イナを倒した)/"over"(イナに3回負けた)/"giveup"
@@ -1582,6 +1583,49 @@
     return !!(state && state.v === 1 && state.charId && (isIke(state) || exists(state.charId)) && state.stats && state.enemies);
   }
 
+  // v2.1.3:アイクモードのクリア評価(ガトー指示「クリア時に評価するシステム」)。100点満点 → S〜D と称号
+  //   コンティニュー(30)・速さ=勝った戦いの平均ラウンド(25)・余裕=勝ったときの平均残りHP(25)・能力値=アイクの最後の能力値の合計(魔力を除く7つ)(20)
+  //   (はじめは「到達」30点だったが、ガトー指示で削除し能力値に)
+  //   state.ikeLog = [{ stage, rounds, hp(0〜1) }](勝った戦いだけ。11体目の漆黒の騎士=ラウンド1だけ は入れない)
+  const IKE_RATING = {
+    STAT_KEYS: ["hp", "str", "skl", "spd", "lck", "def", "res"],               // 魔力はアイクに関係ないので数えない
+    STATS: [[203, 20], [199, 16], [195, 12], [190, 8], [180, 4]],              // [合計がこれ以上, 点](自動プレイの中央値199・上位10%で205。ガトー指示で20点・優しめに)
+    CONTINUES: [[0, 30], [1, 26], [2, 23], [3, 20], [5, 15], [9, 10], [19, 5]], // [この回数以下, 点](ガトー指示で30点に)
+    ROUNDS: [[2.0, 25], [2.3, 20], [2.6, 15], [3.0, 10], [3.5, 5]],            // [平均ラウンドがこれ以下, 点]
+    HP: [[85, 25], [75, 20], [65, 15], [55, 10], [45, 5]],                    // [平均残りHP%がこれ以上, 点](ガトー指示で25点に)
+    RANKS: [[85, "S", "伝説の英雄"], [75, "A", "歴戦の勇者"], [60, "B", "一流の傭兵"], [40, "C", "傭兵団の団長"], [0, "D", "見習い傭兵"]],
+  };
+  const gradeOf = (pts, max) => (pts >= max ? "S" : pts >= max * 0.75 ? "A" : pts >= max * 0.5 ? "B" : pts > 0 ? "C" : "D");
+  // クリア(20体目の漆黒の騎士を倒した)していなければ null。21体目からであきらめたときも評価する
+  function ikeRating(state) {
+    if (!state || !isIke(state) || !state.done) return null;
+    const bonusGiveup = state.result === "giveup" && state.bonus;
+    if (!(state.result === "clear" || state.result === "over" || bonusGiveup)) return null;
+    const R = IKE_RATING;
+    const log = (state.ikeLog || []).filter((x) => x && x.stage !== IKE.KNIGHT1);
+    const st = state.stats || {};
+    const statSum = R.STAT_KEYS.reduce((a, k) => a + (st[k] || 0), 0);
+    const statPts = (R.STATS.find(([n]) => statSum >= n) || [0, 0])[1];
+    const cap = capOf(state) || {};
+    const capSum = R.STAT_KEYS.reduce((a, k) => a + (cap[k] || 0), 0);
+    const cont = state.continues || 0;
+    const contPts = (R.CONTINUES.find(([n]) => cont <= n) || [0, 0])[1];
+    const avg = (k) => (log.length ? log.reduce((a, x) => a + (x[k] || 0), 0) / log.length : null);
+    const rounds = avg("rounds"), hp = avg("hp") == null ? null : Math.round(avg("hp") * 100);
+    const rPts = rounds == null ? 0 : (R.ROUNDS.find(([n]) => rounds <= n + 1e-9) || [0, 0])[1];
+    const hPts = hp == null ? 0 : (R.HP.find(([n]) => hp >= n) || [0, 0])[1];
+    const parts = [
+      { key: "continues", name: "コンティニュー", value: `${cont}回`, pts: contPts, max: R.CONTINUES[0][1] },
+      { key: "rounds", name: "速さ", value: rounds == null ? "記録なし" : `平均${rounds.toFixed(1)}ラウンド`, pts: rPts, max: R.ROUNDS[0][1] },
+      { key: "hp", name: "余裕", value: hp == null ? "記録なし" : `平均残りHP ${hp}%`, pts: hPts, max: R.HP[0][1] },
+      { key: "stats", name: "能力値", value: `合計 ${statSum}${capSum ? ` / 上限 ${capSum}` : ""}`, pts: statPts, max: R.STATS[0][1] },
+    ].map((x) => ({ ...x, grade: gradeOf(x.pts, x.max) }));
+    const score = parts.reduce((a, x) => a + x.pts, 0);
+    const [, rank, title] = R.RANKS.find(([n]) => score >= n);
+    const perfect = log.filter((x) => x.hp >= 1).length;
+    return { score, rank, title, parts, wins: log.length, perfect, statSum, playMs: typeof state.playMs === "number" ? state.playMs : null };
+  }
+
   const stageName = (stage, state) => (!isIke(state) && stage === EXTRA ? "EXTRA"
     : isLong(state) ? (stage === LONG.BOSS ? "FINAL" : `${stage}体目`) // v2.0.4:21戦版
     : !isIke(state) && stage === PLUS.STAGE ? "EXTRA PLUS" : `${stage}体目`);
@@ -1599,6 +1643,7 @@
     ikeSkyPool, IKE_SKY_FROM, // v2.1.1
     PLUS, isPlusMode, plusIke, plusLeft, star5Options, chooseStar5, ITEM_STAGE, ITEMS, ITEM_IDS, chooseItem, consumeStone, VALKYRIE, heldWeapons, canWield, tradeWeaponOf, chooseTrade, canReroll, rerollEnemy,
     LONG, isLong, isPlusIke, part2Continues, bossLeft, VOLGRAN, volgran, enemyMode, // v2.0.4:21戦版
+    IKE_RATING, ikeRating, // v2.1.3
     makeEnemy, ina, create, ensureEnemy, playerChar, win, lose, giveUp, chooseSkill, valid, inaLeft, stageName, growthOf,
   };
 })(window);
