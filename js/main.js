@@ -2176,6 +2176,7 @@
     if (cs.some((c) => c.blackKnight)) return { stage: "throne", time: "night", weather: "none" };
     // v2.1.0:アシュナードの前の4戦(21〜24体目。v2.1.2:5戦 21〜25体目)も、城の中庭・昼・曇りに固定(ガトー指示)
     if (cs.some((c) => c.ikeBonus)) return { stage: "courtyard", time: "day", weather: "cloudy" };
+    if (cs.some((c) => c.glomel)) return { stage: "mountain", time: "day", weather: "none" }; // v2.1.4:16体目のグローメルは山・昼・天候なし(ガトー指示)
     return null;
   }
   function animSetup() {
@@ -4517,7 +4518,7 @@
           : en.feral ? "ずっと化身している(化身ゲージ20のまま)" : "";
     // v1.8.6:ふつうのアーケード(1対1)は、次の敵のステータスを確認する画面。イナ以外の敵を1度だけ変えられる
     const scout = scoutMode(st), view = scoutView(st);
-    const ikeFixed = A_.isIke(st) && (st.stage === A_.IKE.KNIGHT1 || st.stage >= A_.IKE.BOSS); // v2.1.1:漆黒の騎士・20体目から
+    const ikeFixed = A_.isIke(st) && (st.stage === A_.IKE.KNIGHT1 || st.stage === A_.IKE.GLOMEL || st.stage >= A_.IKE.BOSS); // v2.1.1:漆黒の騎士・20体目から v2.1.4:16体目のグローメルも
     const fixedFoe = A_.isIke(st) ? ikeFixed : st.stage === A_.EXTRA || (A_.isLong(st) && (st.stage === A_.LONG.IKE || st.stage === A_.LONG.BOSS)) || (A_.isPlusIke(st) && st.plus && st.stage === A_.PLUS.STAGE);
     const rerolledNow = st.rerolled === st.stage || st.rerolled2 === st.stage; // v2.0.4:第2部の1回
     const reroll = scout && !fixedFoe
@@ -5598,6 +5599,7 @@
         if (stage === I.KNIGHT1) seq = () => runTalk(knightSurviveScript());
         if (stage === I.BOSS) seq = () => runTalk(bossDefeatScript(st.bonus));
         if (stage === I.BRYCE) seq = () => runTalk(bryceDefeatScript()); // v2.1.0
+        if (stage === I.GLOMEL) seq = () => runTalk(glomelDefeatScript()); // v2.1.4
         if (stage === I.ASHNARD) seq = () => runTalk(ashnardEndScript(), { skippable: false });
       } else if (A_.isLong(st) && stage >= A_.EXTRA) {
         // v2.0.4:21戦版(イナ・第2部・アイク・ヴォルグラン)
@@ -5729,9 +5731,9 @@
     const vh = global.innerHeight, vw = global.innerWidth;
     if (!r || r.width < 200 || r.top < 0 || r.top + 40 > vh) return;
     const w = r.hud ? r.width - 8 : Math.min(r.width - 8, 760);
-    const cy = Math.min(r.top + r.height / 2, vh - box.offsetHeight / 2 - 8);
     box.classList.add("on-hud");
     box.style.width = Math.max(200, Math.min(w, vw - 16)) + "px";
+    const cy = Math.min(r.top + r.height / 2, vh - box.offsetHeight / 2 - 8); // v2.1.4:重ねたときの大きさで位置を決める(1行のときも位置がずれない)
     box.style.left = (r.left + r.width / 2) + "px";
     box.style.top = Math.max(box.offsetHeight / 2 + 20, cy) + "px";
   }
@@ -5748,12 +5750,12 @@
       if (st.who !== undefined) {
         if (talkSkip) continue;
         box.hidden = false;
-        placeTalkBox(box); // v2.0.9:バトルウィンドウに重ねる
         box.classList.toggle("narration", !st.who);
         $("#talk-name").textContent = st.who;
         $("#talk-name").hidden = !st.who;
         const p = $("#talk-text");
         p.textContent = st.text;
+        placeTalkBox(box); // v2.0.9:バトルウィンドウに重ねる v2.1.4:セリフを入れてから位置を決める
         p.classList.remove("in"); void p.offsetWidth; p.classList.add("in");
         await talkWait(null);
         continue;
@@ -5860,6 +5862,7 @@
     // v2.1.0:21体目の前にアシュナードが現れるイベント(1回だけ)・24体目のブライスの会話(毎回)
     if (arcState.stage === I.PRIEST && !arcState.ashEvent) { arcState.ashEvent = true; saveArc(); return ashnardEventScript(); }
     if (arcState.stage === I.BRYCE) return bryceOpeningScript();
+    if (arcState.stage === I.GLOMEL && en.glomel) return glomelOpeningScript(); // v2.1.4
     return null;
   }
   // v2.1.0:21体目の前のイベント。会話の途中でアシュナードが現れ(相手の枠をアシュナードに)、終わると21体目の敵に戻す
@@ -5909,6 +5912,19 @@
     say(BRY, "！　…そ、そうか……\nガウェインの……"),
     say(BRY, "…なる…ほど…………\n…よく……似て………"),
     say(IKE_, "…………"),
+  ];
+  // v2.1.4:16体目 グローメル(ガトー指示)。戦いの前の会話は2つのうちどちらか(50%ずつ)
+  const GLO = "グローメル";
+  const glomelOpeningScript = () => (battleRng.next() < 0.5
+    ? [say(GLO, "うぬ、ここまで登ってきたか！\nならばここから叩き落としてくれる！")]
+    : [
+      say(GLO, "我が軍の待ち伏せを知りながら、\n正面突破を図ってきたか……"),
+      say(GLO, "我らを侮ったこと後悔させてやるぞ！"),
+      say(IKE_, "悪いが…今のところ\nその手の後悔ってのはしたことがない。"),
+    ]);
+  const glomelDefeatScript = () => [
+    say(GLO, "ふふ……ははは……\n弱者がいくら寄り集まったところで、\n何ができる……"),
+    say(GLO, "この地上に生きる誰一人として、\n陛下には敵わぬというのに……"),
   ];
   // 20体目:戦いの前の会話(v1.6.2:イナと漆黒の騎士・そのあとのアイクとの会話、イナが倒されるイベントは削除。ここだけ残す)
   const bossOpeningScript = () => [

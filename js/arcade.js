@@ -160,6 +160,8 @@
     WARRIOR: 22,   // v2.1.2:ウォーリア ツヴァイ Lv20・トマホーク・鳴動・死線(兵種スキル HP+5)
     SWORDMASTER: 23, // ソードマスター ドライ Lv20・勇者の剣・連続・流星(兵種スキル 必殺+5。v2.1.2:必殺+10 → 必殺+5)
     BRYCE: 25,     // ブライス(ジェネラル・属性 地・ゼーンズフト・キャンセル・恐怖・慧眼・大盾。倒すとはやての羽) v2.1.2:24 → 25体目
+    GLOMEL: 16,    // v2.1.4:16体目はグローメル(ドラゴンマスター Lv14・ボルトアクス・勇将・落石・慧眼。能力値は固定。ガトー指示)
+    RAGNELL_STAGE: 19, // v2.1.4:ラグネルは19体目を倒したときに手に入る(前は18体目。ガトー指示)
     BONUS_FROM: 21, // 21〜25体目は背景を城の中庭・昼・曇りに固定
     THIRD_STAGE: 24, // 24体目を倒すと(ブライス戦の前に)3つ目のスキルを選べる(前は20体目のあと。v2.1.2:23 → 24)
     ASHNARD: 26,   // v1.6.2:コンティニュー3回以内で20体目を倒すと、アシュナード(v2.1.0:21体目 → 25体目 v2.1.2:26体目)
@@ -360,6 +362,9 @@
   // v2.1.2:21〜23体目は名前・性別・能力値を固定(ガトー指示)。指示のない能力値は v2.1.1 の同じ職業の Lv20 の中央値くらい。
   //   属性・色・成長率は今までどおりシードで決まる。HP+5・必殺+5 は兵種スキル(バトルでは最大HP 60+5=65)
   const BONUS_ENEMIES = {
+    // v2.1.4:16体目 グローメル(ガトー指示。属性 雷・体格12。レベルは14と表示。背景は山・昼・天候なしに固定 main.js bossScene)
+    16: { base: ["ドラゴンナイト(男)"], name: "グローメル", gender: "男", element: "雷", level: 14, weapon: "axe:ボルトアクス", skills: ["勇将", "落石", "慧眼"], glomel: true,
+      stats: { hp: 47, str: 18, mag: 18, skl: 19, spd: 17, lck: 13, def: 23, res: 15, con: 12 } },
     21: { base: ["神官"], name: "アインス", gender: "男", weapon: "light:レクスオーラ", skills: ["祈り", "影"], // 聖職者は司祭の兵種スキル
       stats: { hp: 45, str: 7, mag: 28, skl: 13, spd: 25, lck: 30, def: 20, res: 29, con: 6 } },
     22: { base: ["戦士"], name: "ツヴァイ", gender: "男", weapon: "axe:トマホーク", skills: ["鳴動", "死線"], // HP+5 はウォーリアの兵種スキル
@@ -766,7 +771,9 @@
     if (want) {
       e.weapons = [want.weapon]; e.marks = want.marks ? JSON.parse(JSON.stringify(want.marks)) : {}; e.weapon = want.weapon;
       e.skill = want.skills[0]; e.extraSkills = want.skills.slice(1);
-      e.boss = true; e.ikeBonus = true; e.noElite = true;
+      e.boss = true; e.ikeBonus = stage >= IKE.BONUS_FROM; e.noElite = true; // v2.1.4:16体目のグローメルは中庭にしない(山。bossScene)
+      if (want.level) { e.level = e.arcadeLv = want.level; }
+      if (want.glomel) e.glomel = true;
       // v2.1.2:名前・性別・能力値の固定
       if (want.name) e.name = want.name;
       if (want.gender) e.gender = want.gender;
@@ -1071,7 +1078,7 @@
         state.pending.push({ type: "boost", item: it.item, stat: it.stat, from: before, to: state.stats[it.stat] });
       }
       if (stage === PRAYER_STAGE) got(PRAYER_SWORD, "prayer");
-      if (stage === IKE.INA) got(RAGNELL, "ragnell", { select: true });
+      if (stage === IKE.RAGNELL_STAGE) got(RAGNELL, "ragnell", { select: true }); // v2.1.4:18体目 → 19体目(ガトー指示)
       // v2.1.0:ブライスを倒すと、はやての羽(速さ+2)
       if (stage === IKE.BRYCE) {
         const it = BRYCE.DROP, before = state.stats[it.stat];
@@ -1564,7 +1571,7 @@
   // v2.0.4:21戦版は第2部でも1度だけ(アイク・ヴォルグランは変えられない)
   const canReroll2 = (state) => isLong(state) && state.stage > EXTRA && state.stage !== LONG.IKE && state.stage !== LONG.BOSS && !state.rerolled2;
   // v2.1.1:アイクモードも、1〜10体目で1度、11体目(漆黒の騎士)のあとの12〜19体目でもう1度だけ変えられる。20体目からは変えられない(ガトー指示)
-  const canRerollIke = (state) => (state.stage < IKE.KNIGHT1 && !state.rerolled) || (state.stage > IKE.KNIGHT1 && state.stage < IKE.BOSS && !state.rerolled2);
+  const canRerollIke = (state) => (state.stage < IKE.KNIGHT1 && !state.rerolled) || (state.stage > IKE.KNIGHT1 && state.stage < IKE.BOSS && !state.rerolled2 && !BONUS_ENEMIES[state.stage]); // v2.1.4:16体目(グローメル)は変えられない
   const canReroll = (state) => !!state && !state.done && !isTeam(state) && (isIke(state) ? canRerollIke(state) : ((state.stage < EXTRA && !state.rerolled) || canReroll2(state)));
   function rerollEnemy(state) {
     if (!canReroll(state)) return false;
