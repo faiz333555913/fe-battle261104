@@ -239,7 +239,8 @@
     if (hasSkill(u, enemy, "手加減") && !u.mercyOff) {
       for (const k of C.mercy.stats) if (k !== "hp") s[k] += C.mercy.amount;
     }
-    if (hasSkill(u, enemy, "勇将") && u.hp * 2 <= u.maxHp) {
+    // v2.1.6:braveView = バトル準備で「勇将後」のスイッチを ON にした戦闘予測(戦闘そのものでは付かない)
+    if (hasSkill(u, enemy, "勇将") && (u.hp * 2 <= u.maxHp || u.braveView)) {
       const m = braveRate(u);
       for (const k of ["str", "skl", "spd"]) s[k] = Math.floor(s[k] * m);
     }
@@ -1278,13 +1279,19 @@
     // v1.6.3:援軍が倒れた → 自分(援軍を呼んだキャラ)に戻る
     // v1.6.7:倒れたその場で交代し、そのラウンドの残りの攻撃(自分の側の攻撃・追撃)を自分が行う。
     //   ラウンドの制限は延ばさない(11体目の漆黒の騎士はラウンド1で終わる)。ラウンドの終わりの化身ゲージなどもふつうに進む
+    // v2.1.6:分身・援軍(代わりに戦うキャラ)が麻痺したら、裏にいる本体のスキル(回復・守護方陣など)も、そのラウンドの終わりまで働かない(ガトー指示)
+    const ownerPara = () => {
+      for (const u of [left, right]) if (u.returnTo && u.paralysis && !u.returnTo.paralysis) u.returnTo.paralysis = { round: u.paralysis.round };
+    };
     const swapBack = () => {
       const r = [left, right].find((x) => x.hp <= 0 && x.returnTo);
       if (!r || other(r).hp <= 0) return false;
       const allyName = r.name;
       const owner = r.returnTo;
+      const pz = r.paralysis; // v2.1.6:麻痺したまま倒れた分身・援軍のかわりに出た本体は、そのラウンドの終わりまで麻痺(スキルが働かない)
       for (const k of Object.keys(r)) delete r[k];
       Object.assign(r, owner);
+      if (pz && !r.paralysis && r.hp > 0) r.paralysis = { round: pz.round };
       r.swappedRound = round; // v1.9.6:このラウンドは攻撃しない
       quietRounds = 0;
       push({ type: "swap", actor: r.side, back: true, forecast: fc(), text: `${allyName}は倒れた!${r.name}が戦う!(このラウンドは攻撃できない)` });
@@ -1533,6 +1540,7 @@
       const hpBefore = left.hp + right.hp;
 
       // v1.4.5:『エリート』開幕に上級職へクラスチェンジ(Lv1)。v1.6.4:援軍が戦っている間は、控えのキャラが見えないところでクラスチェンジ
+      ownerPara(); // v2.1.6
       for (const u of [first, second]) if (u.returnTo) benchStart(u.returnTo, other(u));
       for (const u of [first, second]) if (u.clone && u.returnTo && !dead()) behindStart(u.returnTo, other(u)); // v2.0.6:分身の本体
       // v1.7.0:3on3の控えのキャラも、見えないところで進む(援軍の控えと同じ)
@@ -1706,6 +1714,7 @@
       }
       for (const u of [first, second]) potionCheck(u); // v2.1.1:闘志の薬(状態異常・落石でHPが半分以下になったとき)
       // 『回復』・『空の祝福』(v1.7.4:どちらも戦闘の終わりに回復)
+      ownerPara(); // v2.1.6
       for (const u of [first, second]) if (!dead()) endHeal(u);
 
       // v1.6.5:『盗む』 → v2.1.1:攻撃が当たったときに発動(stealRoll)に変更
@@ -1795,10 +1804,14 @@
         }
       }
       // v2.0.2:3on3で、麻痺のまま控えに下がったキャラも、治るラウンドの終わりに治す(前は控えの間は治らず、次に出たラウンドも麻痺だった)
-      for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.paralysis && (o.paralysis.round || 0) <= round) o.paralysis = null;
+      //   v2.1.6:治すのは控えの回復のあと(下)
       // v1.6.4:援軍が戦っている間の、控えのキャラ(回復・化身ゲージ)
+      ownerPara(); // v2.1.6
       for (const u of [first, second]) if (!dead() && u.returnTo) { if (u.clone) behindEnd(u.returnTo); else benchEnd(u.returnTo, other(u)); } // v2.0.6:分身の本体
       for (const side of ["left", "right"]) for (const o of bench[side] || []) if (!dead() && o.hp > 0) benchEnd(o, units[side === "left" ? "right" : "left"]);
+      // v2.1.6:控え・裏の本体の麻痺は、回復などが働かなかったのを見てから治す(前は先に治していて、麻痺のラウンドも控えが回復していた。ガトー指示)
+      for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.paralysis && (o.paralysis.round || 0) <= round) o.paralysis = null;
+      for (const u of [first, second]) if (u.returnTo && u.returnTo.paralysis && (u.returnTo.paralysis.round || 0) <= round) u.returnTo.paralysis = null;
 
       // 化身ゲージ(ラウンド終了時):化身中は-5(0で化身が解ける)、化身前は+4(20で化身)
       for (const u of [first, second]) {
@@ -1836,7 +1849,6 @@
     //   (前は倒れた時点で止まり、残ったキャラ・控えの化身ゲージがそのままだった)
     if (opts.oneRound && dead()) {
       // v2.0.2:だれかが倒れたラウンドも、生き残ったキャラ・控えの麻痺はラウンドの終わりに治す(前は次のラウンドも麻痺のままだった)
-      for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.paralysis && (o.paralysis.round || 0) <= round) o.paralysis = null;
       for (const u of [left, right]) {
         if (u.hp <= 0 || !u.paralysis || (u.paralysis.round || 0) > round) continue;
         crouchLost(u); // v2.0.3
@@ -1844,6 +1856,7 @@
         push({ type: "wake", actor: u.side, paralysis: true, forecast: fc(), text: `${u.name}の麻痺が治った` });
       }
       for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.hp > 0) benchEnd(o, units[side === "left" ? "right" : "left"]);
+      for (const side of ["left", "right"]) for (const o of bench[side] || []) if (o.paralysis && (o.paralysis.round || 0) <= round) o.paralysis = null; // v2.1.6:回復のあとで治す
       // v1.7.5:相手が倒れて戦闘が終わったときも、生き残ったキャラはラウンドの終わりの状態異常のダメージを受ける
       for (const u of [left, right]) if (u.hp > 0) slipDamage(u);
       // v1.7.4:相手が倒れて戦闘が終わったときも、生き残ったキャラの『回復』『空の祝福』が働く(戦闘の終わりに回復)

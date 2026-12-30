@@ -2461,7 +2461,7 @@ function drawSprite(u, x, y, alpha, opt = {}) {
       const lx = i - fx, ly = r - fy;
       const ov = u.palOv && u.palOv[u.kind];
       let col = white ? '#ffffff' : (c === 'o' && glow) ? glow : (ov && ov[c]) || sp.pal[c];
-      if (tint) col = c === 'o' ? '#0c1030' : tint;
+      if (tint) col = c === 'o' ? (opt.sil ? tint : '#0c1030') : tint; // v2.1.6:瞬殺のシルエットはふちも黒
       const px = (opt.dir || u.dir) > 0 ? x + lx * sc : x - lx * sc - (sc - 1);   // v1.9.7:opt.dir=分身の向き
       R(px, y + ly * sc + (bob && ly < -12 ? sc : 0), sc, sc, col);
     }
@@ -2478,7 +2478,7 @@ function drawUnit(u, x, alpha, ghost) {
     R(x - 9, FLOOR - 1, 18, 2, '#1a1208'); R(x - 6, FLOOR - 2, 12, 1, '#1a1208'); R(x - 6, FLOOR + 1, 12, 1, '#1a1208');
     ctx.globalAlpha = 1;
   }
-  drawSprite(u, x, FLOOR + u.dy + (u.land || 0) + hover, alpha, { ghost, tint: ghost ? u.tint : null });
+  drawSprite(u, x, FLOOR + u.dy + (u.land || 0) + hover, alpha, lethalFx ? { ghost, tint: SIL, sil: true } : { ghost, tint: ghost ? u.tint : null });
 }
 
 
@@ -2556,6 +2556,7 @@ function bodyBox(u) {
   return _boxCache[key];
 }
 function koBubbles(d, i) {
+  if (d.koHold) return; // v2.1.6:撃破後の会話があるキャラは、会話が終わるまで消えない(vanish で消す)
   const b = bodyBox(d), n = i < 30 ? 3 : 1;
   for (let k = 0; k < n; k++) {
     const ox = b.l + Math.random() * (b.r - b.l), x = d.x + (d.dir < 0 ? -ox : ox);
@@ -2646,6 +2647,7 @@ function update() {
   }
   for (let i = fx.length - 1; i >= 0; i--) if (fx[i].life <= 0) fx.splice(i, 1);
   for (const t of texts) { t.t++; t.life--; }
+  if (lethalFx) { lethalFx.t++; if (lethalFx.word) lethalFx.word++; }
   for (let i = texts.length - 1; i >= 0; i--) if (texts[i].life <= 0) texts.splice(i, 1);
   for (const m of marks) m.life--;
   for (let i = marks.length - 1; i >= 0; i--) if (marks[i].life <= 0) marks.splice(i, 1);
@@ -2666,19 +2668,20 @@ function draw() {
   if (!ougiBg) { drawBGFx(); drawWeatherFx(); }
   if (darkA > 0.01) { ctx.fillStyle = `rgba(10,6,30,${darkA})`; ctx.fillRect(0, 0, cv.width, VH() * S); }
   if (ougiBg) drawOugiBg();
+  if (lethalFx) drawLethalBg(); // v2.1.6:瞬殺の赤い背景
   if (darkA > 0.3 && !ougiBg) for (let i = 0; i < 14; i++) R(((i * 53 + T * 11) % W), (i * 37 + T * 5) % 116, 10 + (i % 3) * 6, 1, 'rgba(255,230,150,0.35)');
   // 地割れ・斬撃の跡
   for (const m of marks) {
     ctx.globalAlpha = Math.min(1, m.life / 20);
     if (m.k === 'crack') for (const [x, y, c] of m.px) R(x, y, 1, 1, c);
-    if (m.k === 'x') for (const [x, y, c] of m.px) R(x, y, 1, 1, c);
+    if (m.k === 'x' || m.k === 'blood') for (const [x, y, c] of m.px) R(x, y, 1, 1, c);
     ctx.globalAlpha = 1;
   }
-  for (const u of Object.values(units)) for (const g of u.ghosts) drawSprite(u, g.x, FLOOR + g.dy, g.a * u.alpha, { ghost: true, pose: g.pose, tint: u.tint, dir: g.dir });
-  for (const c of clones) drawSprite(c.u, c.x, FLOOR + c.dy, c.a, { ghost: true, pose: c.pose, dir: c.dir, tint: c.tint || null });
+  for (const u of Object.values(units)) for (const g of u.ghosts) drawSprite(u, g.x, FLOOR + g.dy, g.a * u.alpha, { ghost: true, pose: g.pose, tint: lethalFx ? SIL : u.tint, sil: !!lethalFx, dir: g.dir });
+  for (const c of clones) drawSprite(c.u, c.x, FLOOR + c.dy, c.a, { ghost: true, pose: c.pose, dir: c.dir, tint: lethalFx ? SIL : c.tint || null, sil: !!lethalFx });
   const order = Object.values(units).sort((a, b) => (a.front ? 1 : 0) - (b.front ? 1 : 0));
   for (const u of order) if (u.mcircle && u.alpha > 0) { u.mcircle.t++; drawMageCircle(u); } // v31見本
-  for (const u of order) drawUnit(u, u.x, u.alpha);
+  for (const u of order) drawUnit(u, u.x, u.koHold && u.hp <= 0 ? 1 : u.alpha); // v2.1.6:koHold は倒れても残す
   for (const u of order) if (u.fbook && u.alpha > 0) drawFloatBook(u);
   if (!ougiBg) { drawStageFront(); drawWeatherFront(); }
   for (const f of projs) f();
@@ -2707,6 +2710,7 @@ function draw() {
     ctx.strokeText(t.str, x, y); ctx.fillStyle = t.color; ctx.fillText(t.str, x, y);
     ctx.globalAlpha = 1;
   }
+  if (lethalFx && lethalFx.word) drawLethalWord(); // v2.1.6:瞬殺の文字
   if (flashA > 0) { ctx.fillStyle = `rgba(255,255,255,${flashA})`; ctx.fillRect(0, 0, cv.width, cv.height); }
 }
 
@@ -6515,6 +6519,52 @@ function healUp(u, n, cols = LEAF) {
   popText('+' + n, u.x, FLOOR + u.dy - 44, '#70f090', 13);
 }
 
+// v2.1.6:瞬殺の演出(赤い背景・黒いシルエット・「瞬殺」の文字・黒い血しぶき)。null でなければ演出中
+let lethalFx = null;
+const SIL = '#000000';
+const BLOOD = ['#000000', '#08000a', '#140006', '#000000'];
+function drawLethalBg() {
+  const h = VH() * S, k = Math.min(1, lethalFx.t / 6);
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, `rgba(90,0,8,${k})`); g.addColorStop(0.55, `rgba(214,16,30,${k})`); g.addColorStop(1, `rgba(120,0,10,${k})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, h);
+  // 横に走る細い光
+  for (let i = 0; i < 8; i++) R(((i * 67 + lethalFx.t * 9) % (W + 60)) - 30, 8 + i * 13, 26 + (i % 3) * 14, 1, `rgba(255,190,190,${0.35 * k})`);
+}
+function drawLethalWord() {
+  const t = lethalFx.word, sc = t < 6 ? 2.2 - t * 0.2 : 1;   // 大きく出て、すっと縮んで止まる
+  const a = Math.min(1, t / 3) * (t > 44 ? Math.max(0, (56 - t) / 12) : 1);
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.font = `bold ${Math.round(40 * sc) * S}px "Hiragino Mincho ProN","Yu Mincho","MS Mincho",serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const x = W / 2 * S, y = 28 * S; // ダメージの数字(相手の頭の上)と重ならない高さ
+  ctx.lineWidth = S * 4; ctx.strokeStyle = '#000000'; ctx.strokeText('瞬殺', x, y);
+  ctx.fillStyle = '#ffffff'; ctx.fillText('瞬殺', x, y);
+  ctx.restore();
+}
+// 黒い血しぶき:当たったところから、攻撃した向きへ扇のように飛び散り、落ちて地面に黒いしみ
+function blackBlood(a, d, ix, iy) {
+  const dir = a.x < d.x ? 1 : -1;
+  for (let i = 0; i < 150; i++) {
+    const ang = -1.1 + Math.random() * 1.6, sp = 1.5 + Math.random() * 4.5;   // 上向き〜少し下向きの扇
+    const vx = dir * Math.cos(ang) * sp, vy = Math.sin(ang) * sp - 0.8;
+    const r = Math.random();
+    addPx(ix + (Math.random() * 6 - 3), iy + (Math.random() * 10 - 5), 40 + (Math.random() * 30 | 0), BLOOD, vx, vy, r < 0.25 ? 4 : r < 0.6 ? 3 : 2, 0.13);
+  }
+  // 細い筋(はね)
+  for (let k = 0; k < 7; k++) {
+    const ang = -0.8 + Math.random() * 1.2, len = 10 + Math.random() * 16;
+    for (let q = 0; q < len; q++) addPx(ix + dir * Math.cos(ang) * q, iy + Math.sin(ang) * q, 12 + (q / 2 | 0), BLOOD, dir * 0.3, 0.1, 1, 0.05);
+  }
+  // 地面のしみ
+  const px = [];
+  for (let i = 0; i < 70; i++) {
+    const x = Math.round(d.x + dir * (Math.random() * 40 - 6)), y = FLOOR + (Math.random() * 4 | 0) - 1;
+    px.push([x, y, '#000000']); if (Math.random() < 0.5) px.push([x + 1, y, '#0a0004']);
+  }
+  marks.push({ k: 'blood', px, life: 150 });
+}
+
 // 当たる瞬間の演出（奥義ごと）。o.dmg が1撃のダメージ
 const OUGI_HIT = {
   // 流星：半分のダメージで5回。たたたん → 4撃目 → 5撃目は大きく
@@ -6558,11 +6608,19 @@ const OUGI_HIT = {
     await wait(10);
   },
   // 瞬殺：時が止まったように静まり → 一本の赤い線 → 一撃で倒れる
+  // v2.1.6:背景が赤くなり、キャラは黒いシルエットに。「瞬殺」の文字が出た瞬間に黒い血しぶき(ガトー指示)
   async lethal(a, d, o, ix, iy) {
     darkTarget = 0.85; await wait(12);
-    for (let x = -40; x <= 40; x++) addPx(d.x + x, iy - x * 0.25, 18 + Math.abs(x) % 4, ['#ffffff', '#ffd0d4', '#ff3040', '#800010']);
-    flashA = 1; await wait(10);
-    await hit1(a, d, o, ix, iy, { dmg: d.hp, numCol: '#ff4050', kb: 8, shake: 20, amp: 3, label: '瞬殺' });
+    lethalFx = { t: 0, word: 0 };
+    flashA = 0.9; await wait(14);
+    for (let x = -40; x <= 40; x++) addPx(d.x + x, iy - x * 0.25, 18 + Math.abs(x) % 4, ['#ffffff', '#ffe0e0', '#200006', '#000000']);
+    await wait(8);
+    await hit1(a, d, o, ix, iy, { dmg: d.hp, numCol: '#ffffff', kb: 8, shake: 20, amp: 3 });
+    lethalFx.word = 1;
+    blackBlood(a, d, ix, iy);
+    await wait(56);
+    lethalFx = null;
+    flashA = 0.5;
     darkTarget = 0.55;
   },
   // 陽光：空から光の柱が相手に落ち、半分を回復
@@ -7563,7 +7621,7 @@ function loop(t) {
 }
 // 待っているコルーチンを、絵を出さずに最後まで進める
 function flush() {
-  fast = true; slowKo = 0; koWatch = null;
+  fast = true; slowKo = 0; koWatch = null; lethalFx = null;
   for (let i = 0; i < 50 && waiters.length; i++) { const w = waiters; waiters = []; w.forEach((r) => r()); }
 }
 function mount(container) {
@@ -7595,10 +7653,13 @@ function applyInfo(u, p) {
   applyColor(u, p.color);
   // v2.0.9:変身前のアシュナードは、ふつうの人の肌の色(変身後はメダリオンの力で緑の肌のまま。ガトー指示)
   if (u.base === 'ashnard' && p.ashForm === 1) u.palOv.ashnard = Object.assign({}, u.palOv.ashnard || {}, ASH_HUMAN_PAL);
+  // v2.1.6:レンジャーのアイク(クラスチェンジ前)の髪は、ロードのアイクと同じ紺色の青にそろえる(ガトー指示。前はレンジャーのこげ茶のまま)
+  if (p.ike && u.base === 'ranger') u.palOv.ranger = Object.assign({}, u.palOv.ranger || {}, IKE_HAIR_PAL);
   // v2.1.0:色黒(ブライス)。肌の色だけを濃くする
   if (p.skin === 'dark' && SPR[u.base] && SPR[u.base].pal && SPR[u.base].pal.S) u.palOv[u.base] = Object.assign({}, u.palOv[u.base] || {}, DARK_SKIN_PAL);
 }
 const DARK_SKIN_PAL = { S: '#9a6440', s: '#5e3820' };
+const IKE_HAIR_PAL = { K: '#141a36', H: '#2a3a78', h: '#4a64b0' }; // tools/battleanim/ike.py の PAL と同じ
 const ASH_HUMAN_PAL = { S: '#e0a888', s: '#a86a50', E: '#3a1a14' };
 // v1.9.10:アイク(ロード)はラグネルを持つときだけ大剣の絵と動き。ほかの剣はふつうの剣でこれまでの動き(ガトー指示)
 const lordSprite = (id, wpn) => (id === 'lord' && wpn && !/ラグネル/.test(wpn) ? 'lord_sword' : id);
@@ -7722,6 +7783,26 @@ async function transform(side, on, st) {
   await shift(u, on);
   if (st) setStats(side, st);
 }
+// v2.1.6:撃破後の会話があるキャラ(アイクモードのグローメル・ブライス・漆黒の騎士)は、倒れても会話が終わるまで残す(ガトー指示)
+function holdKo(side, on) {
+  if (!sideReady()) return;
+  unitOf(side).koHold = !!on;
+}
+// 残していたキャラを消す(いつもの倒れたときと同じ、点滅しながらアワになって消える)
+async function vanish(side) {
+  if (!sideReady()) return;
+  const d = unitOf(side);
+  if (!d.koHold) return;
+  d.koHold = false;
+  if (d.hp > 0) return;
+  d.alpha = 1;
+  for (let i = 0; i < 40; i++) {
+    d.flash = (i % 6 < 3) ? 2 : 0; d.alpha = 1 - i / 40;
+    koBubbles(d, i);
+    await frame();
+  }
+  d.alpha = 0;
+}
 // 倒れた(ポイズン・暴発など、攻撃以外で)
 async function ko(side) {
   if (!sideReady()) return;
@@ -7777,7 +7858,7 @@ function setAilments(side, list) { if (sideReady()) unitOf(side).ail = (list || 
 
 global.BattleAnim = {
   mount, unmount, setup, setHp, setStats, setSkills, setClass, attack,
-  ougiSelf, transform, ko, hurt, heal, sleep, glow, popAt, setGauge, bonusTag, elemOff, setAilments, ailmentMarks,
+  ougiSelf, transform, ko, holdKo, vanish, hurt, heal, sleep, glow, popAt, setGauge, bonusTag, elemOff, setAilments, ailmentMarks,
   flush, spriteFor, moveFor, setTime, getTime: () => timeOfDay, setWeather, getWeather: () => weather, WEATHERS, setStage, getStage: () => stage, STAGES, INDOOR, setScene, getScene: () => ({ stage, time: timeOfDay, weather }), resolveScene, previewScene, TIMES, SCENE_LABELS,
   onKo: (f) => { onKo = f || null; }, // v1.8.1:HPが0になった瞬間に呼ぶ(side)
   onGuard: (f) => { onGuard = f || null; }, // v1.8.5:大盾・翼の守護・影・キャンセルで防いだ瞬間に呼ぶ(rec)

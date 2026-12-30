@@ -205,6 +205,22 @@ fighter.WEAPONS['jagged'] = jagged_arm
 A = bosses.ASHNARD_V19
 # v2.0.9:王冠を外す(ガトー指示)。冠のあった3段は、いちばん下だけ赤い髪の頭頂に(頭の高さは同じ)
 HEAD_NO_CROWN = ["." * 13, "." * 13, "...KKHHHKK..."] + A['head'][3:]
+# v2.1.6:髪を黒に、顔はゴツい短髪に(ガトー指示)。角ばったあご・太いまゆ・短いあごひげ(頭の高さ・首の位置は同じ)
+HEAD_SHORT = [
+    ".............",
+    ".............",
+    "...KKKKKKK...",
+    "..KHHHHHHHhK.",
+    ".KHHHHHHHHHK.",
+    ".KHHHHSSSSSK.",
+    ".KHHSssSSssS.",
+    ".KHHSSSSSESS.",
+    "..KHsSSSSSSSS",
+    "..KsSSSSsssS.",
+    "..KsSHHSSSHH.",
+    "...KHHHHHHK..",
+]
+HAIR_BLACK = {'K': '#060608', 'H': '#1c1b22', 'h': '#3a3944'}
 ASHNARD = {
     'name': 'ashnard', 'foot': (MFOOT[0] + 8, MFOOT[1]), 'cut': 27, 'cutx': 30,
     'weapon': 'jagged', 'blade': 28, 'arm': ('I', 'i'),
@@ -215,8 +231,8 @@ ASHNARD = {
     # v2.1.1:服(鎧・袖)を赤黒 → 黒に(ガトー指示。金の飾りはそのまま)
     'pal': dict(A['pal'], **BLACK_DRAGON, **SWORD, **{'C': '#33437e', 'c': '#1a2350', 'D': '#6676b4',
                                                      'S': '#7cba6a', 's': '#3e7a46', 'E': '#fff060',
-                                                     'I': '#2e2c36', 'i': '#121016', 'e': '#585666'}),
-    'head': HEAD_NO_CROWN, 'torso': TORSO,
+                                                     'I': '#2e2c36', 'i': '#121016', 'e': '#585666'}, **HAIR_BLACK),
+    'head': HEAD_SHORT, 'torso': TORSO,
     'tail': CAPE,
 }
 

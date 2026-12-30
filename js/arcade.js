@@ -364,10 +364,12 @@
   const BONUS_ENEMIES = {
     // v2.1.4:16体目 グローメル(ガトー指示。属性 雷・体格12。レベルは14と表示。背景は山・昼・天候なしに固定 main.js bossScene)
     16: { base: ["ドラゴンナイト(男)"], name: "グローメル", gender: "男", element: "雷", level: 14, weapon: "axe:ボルトアクス", skills: ["勇将", "落石", "慧眼"], glomel: true,
+      marks: { "axe:ボルトアクス": { might: 2, hit: 15, crit: 5, weight: 0 } }, // v2.1.6:ボルトアクスを錬成(威力+2・命中+15・必殺+5。ガトー指示)
       stats: { hp: 47, str: 18, mag: 18, skl: 19, spd: 17, lck: 13, def: 23, res: 15, con: 12 } },
     21: { base: ["神官"], name: "アインス", gender: "男", weapon: "light:レクスオーラ", skills: ["祈り", "影"], // 聖職者は司祭の兵種スキル
       stats: { hp: 45, str: 7, mag: 28, skl: 13, spd: 25, lck: 30, def: 20, res: 29, con: 6 } },
     22: { base: ["戦士"], name: "ツヴァイ", gender: "男", weapon: "axe:トマホーク", skills: ["鳴動", "死線"], // HP+5 はウォーリアの兵種スキル
+      marks: { "axe:トマホーク": { might: 2, hit: 10, crit: 0, weight: 0 } }, // v2.1.6:トマホークを錬成(威力+2・命中+10。ガトー指示)
       stats: { hp: 60, str: 30, mag: 5, skl: 18, spd: 27, lck: 14, def: 18, res: 9, con: 13 } },
     // v2.1.2(追加の指示):ドライは属性 炎・勇者の剣を錬成(威力+3・命中+15)・幸運20・守備20
     23: { base: ["剣士(男)"], name: "ドライ", gender: "男", element: "炎", weapon: "sword:勇者の剣", skills: ["連続", "流星"], // 必殺+5 はソードマスターの兵種スキル
@@ -953,9 +955,10 @@
   const hasLateBloomer = (st) => !!(st && st.skills && st.skills.includes("大器晩成"));
   const growthOf = (state, saved) => {
     let g = saved.growth;
-    if (hasElite(state) && !isIke(state) && g) g = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v + ELITE.growth]));
-    // v2.0.3:『大器晩成』もアーケードでは成長率がすべて+10%(エリートと重なる。アイクモードは対象外。ガトー指示)
-    if (hasLateBloomer(state) && !isIke(state) && g) g = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v + LATE_BLOOMER.growth]));
+    // v2.1.5:アイクモードでも『エリート』『大器晩成』で成長率がすべて+10%(重なる。ガトー指示。前はアイクモードは対象外)
+    if (hasElite(state) && g) g = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v + ELITE.growth]));
+    // v2.0.3:『大器晩成』もアーケードでは成長率がすべて+10%(エリートと重なる。ガトー指示)
+    if (hasLateBloomer(state) && g) g = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v + LATE_BLOOMER.growth]));
     // v2.0.1:マイスキル「アーケードでレベルが上がるとき、〇〇の成長率+10%」
     const y = global.YourSkill && g ? global.YourSkill.ofChar(saved) : null;
     if (y && y.eff === "grow" && y.param && g[y.param] != null) g = { ...g, [y.param]: g[y.param] + y.val };
@@ -1030,7 +1033,8 @@
     if (ike) {
       // アイクモード:10体目まではLv+2(Lv20まで・クラスチェンジなし)。漆黒の騎士のあとロードへ。12〜19体目はLv+3(Lv20まで)
       if (stage === IKE.KNIGHT1) classChange(state);
-      else levelUps(state, saved, Math.max(0, Math.min(stage < IKE.KNIGHT1 ? 2 : IKE.LV_STEP, MAX_LV - state.level)), rng);
+      // v2.1.6:アイクモードのレベルアップも、1回につき最低2つ能力値が上がる(ガトー指示。アーケードと同じ ensureMinGains)
+      else levelUps(state, saved, Math.max(0, Math.min(stage < IKE.KNIGHT1 ? 2 : IKE.LV_STEP, MAX_LV - state.level)), rng, true);
       // v1.6.1:手に入れた武器は「次へ」を押したときに持ち物に入る(ラグネル以外が4つを超えるときは1つ手放す)
       const forge = () => {
         const M = global.Config.weaponMark;
@@ -1596,7 +1600,7 @@
   //   state.ikeLog = [{ stage, rounds, hp(0〜1) }](勝った戦いだけ。11体目の漆黒の騎士=ラウンド1だけ は入れない)
   const IKE_RATING = {
     STAT_KEYS: ["hp", "str", "skl", "spd", "lck", "def", "res"],               // 魔力はアイクに関係ないので数えない
-    STATS: [[203, 20], [199, 16], [195, 12], [190, 8], [180, 4]],              // [合計がこれ以上, 点](自動プレイの中央値199・上位10%で205。ガトー指示で20点・優しめに)
+    STATS: [[196, 20], [191, 16], [186, 12], [180, 8], [170, 4]],              // [合計がこれ以上, 点](v2.1.6:ガトー指示でさらに緩く。前は 203/199/195/190/180)
     CONTINUES: [[0, 30], [1, 26], [2, 23], [3, 20], [5, 15], [9, 10], [19, 5]], // [この回数以下, 点](ガトー指示で30点に)
     ROUNDS: [[2.0, 25], [2.3, 20], [2.6, 15], [3.0, 10], [3.5, 5]],            // [平均ラウンドがこれ以下, 点]
     HP: [[85, 25], [75, 20], [65, 15], [55, 10], [45, 5]],                    // [平均残りHP%がこれ以上, 点](ガトー指示で25点に)

@@ -1322,9 +1322,11 @@
     if (c.laguz) c.laguz.transformed = prep[side].view === "transformed";
     // v1.9.2:エリート・手加減のスイッチが ON なら、戦闘予測も発動したあと(エリートはクラスチェンジ後・手加減はHP+5)で出す(ガトー指示)
     //   (技・速さ+5 は手加減を持っていればいつも予測に入っている)。戦闘そのものは変わらない
+    // v2.1.6:エリート・勇将は「発動後」のスイッチ(最初は OFF = 発動前)で、手加減は今までのスイッチ(最初は ON)
+    const names = prep[side] ? activeBoosts(side, boostSkillsOf(u)) : [];
+    if (names.includes("エリート") && !c.elited) B.promote(c);
+    if (names.includes("勇将")) c.braveView = true; // v2.1.6:HPが半分以下になって勇将が発動したときの戦闘予測
     if (prep[side] && boostOn(side)) {
-      const names = boostSkillsOf(u);
-      if (names.includes("エリート") && !c.elited) B.promote(c);
       if (names.includes("手加減") && !c.mercyHp && C.mercy.stats.includes("hp")) { c.maxHp += C.mercy.amount; c.hp += C.mercy.amount; }
     } else if (prep[side] && boostSkillsOf(u).includes("手加減")) {
       // v1.9.4:スイッチが OFF(いま)なら、戦闘予測も手加減の技・速さ+5 を入れない(前は OFF でも入っていて、ON にしても HP しか変わらなかった)
@@ -1351,8 +1353,12 @@
     const out = [];
     if (own.includes("エリート") && u.char.race !== "ラグズ" && !u.char.noElite && DB.promotionOf(u.className)) out.push("エリート");
     if (own.includes("手加減")) out.push("手加減");
+    if (own.includes("勇将")) out.push("勇将"); // v2.1.6
     return out;
   }
+  // v2.1.6:いま表示に入れるもの。手加減はスイッチ ON(最初から ON)、エリート・勇将は「発動後」スイッチ ON(最初は OFF)のとき
+  const VIEW_BOOSTS = ["エリート", "勇将"];
+  const activeBoosts = (side, names) => names.filter((n) => (VIEW_BOOSTS.includes(n) ? boostViewOn(side) : boostOn(side)));
   function boostedChar(char, names) {
     const c = { ...char, stats: { ...char.stats }, statsHuman: char.statsHuman ? { ...char.statsHuman } : char.statsHuman };
     const p = names.includes("エリート") ? DB.promotionOf(char.className) : null;
@@ -1363,17 +1369,34 @@
     if (names.includes("手加減")) {
       for (const k of C.mercy.stats) { c.stats[k] += C.mercy.amount; if (c.statsHuman) c.statsHuman[k] += C.mercy.amount; }
     }
+    // v2.1.6:勇将(HPが半分以下で力・技・速さ×1.3。アイクモードは×1.5)。戦闘と同じく、ほかの上がり分のあとにかける
+    if (names.includes("勇将")) {
+      const m = char.ike || char.ikeMode ? C.brave.ikeRate : C.brave.rate;
+      for (const k of ["str", "skl", "spd"]) { c.stats[k] = Math.floor(c.stats[k] * m); if (c.statsHuman) c.statsHuman[k] = Math.floor(c.statsHuman[k] * m); }
+    }
     return c;
   }
   // v1.9.6:スイッチは最初から ON(ガトー指示)。OFF にしたときだけ prep[side].boost === false
   const boostOn = (side) => !!prep[side] && prep[side].boost !== false;
+  // v2.1.6:エリート・勇将の「発動後」を見るスイッチ(最初は OFF。ON にしたときだけ prep[side].boostView === true。ガトー指示)
+  const boostViewOn = (side) => !!prep[side] && prep[side].boostView === true;
   function boostToggle(side, names) {
     if (!names.length) return "";
-    const on = boostOn(side);
-    const label = names.length > 1 ? "発動後" : names[0] === "エリート" ? "エリート後" : "手加減後";
-    return `<label class="form-switch boost-switch" title="『${names.join("』『")}』で上がったあとの能力値と戦闘予測を見る">
-      <span class="fs-l">いま</span><input type="checkbox" class="boost-check" data-side="${side}" ${on ? "checked" : ""} aria-label="${label}の能力値を表示">
+    let html = "";
+    if (names.includes("手加減")) {
+      const on = boostOn(side);
+      html += `<label class="form-switch boost-switch" title="『手加減』で上がったあとの能力値と戦闘予測を見る(OFF にすると、この戦いでは手加減が働きません)">
+      <span class="fs-l">いま</span><input type="checkbox" class="boost-check" data-side="${side}" ${on ? "checked" : ""} aria-label="手加減後の能力値を表示">
+      <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">手加減後</span></label>`;
+    }
+    const vn = names.filter((n) => VIEW_BOOSTS.includes(n));
+    if (vn.length) {
+      const on = boostViewOn(side), label = vn.length > 1 ? "発動後" : `${vn[0]}後`;
+      html += `<label class="form-switch boost-switch" title="『${vn.join("』『")}』が発動したあとの能力値と戦闘予測を見る(表示だけ。戦闘は変わりません)">
+      <span class="fs-l">発動前</span><input type="checkbox" class="boostview-check" data-side="${side}" ${on ? "checked" : ""} aria-label="${label}の能力値を表示">
       <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">${label}</span></label>`;
+    }
+    return html;
   }
 
   // v2.0.1:マイスキル(占い屋で決めたキャラだけ)。バトル準備でキャラごとに ON/OFF(最初は ON。OFF のときだけ prep[side].ys === false)
@@ -1419,7 +1442,8 @@
       }).join("");
       const view = char.race === "ラグズ" ? prep[side].view : "transformed";
       const boosts = boostSkillsOf(me);
-      const shown = boosts.length && boostOn(side) ? boostedChar(char, boosts) : char;
+      const act = activeBoosts(side, boosts);
+      const shown = act.length ? boostedChar(char, act) : char;
       $(`#pt-name-${side}`).textContent = char.name; // v1.6.6:縦向きのタブに名前
       $(`.prep-side[data-side="${side}"]`).innerHTML = `
         <div class="panel">
@@ -1483,7 +1507,8 @@
     const me0 = side === "left" ? prepUnits().L : prepUnits().R;
     const char = me0.char;
     const boosts = boostSkillsOf(me0);
-    const shownC = boosts.length && boostOn(side) ? boostedChar(char, boosts) : char;
+    const act = activeBoosts(side, boosts);
+    const shownC = act.length ? boostedChar(char, act) : char;
     const { stats, max } = UI.formStats(shownC, view);
     const base = shownC !== char ? UI.formStats(char, view).stats : null;
     for (const k of DB.STAT_KEYS) {
@@ -1534,6 +1559,9 @@
       renderPrepSides();
     } else if (e.target.matches(".boost-check")) { // v1.8.6:エリート・手加減のあとの能力値
       prep[e.target.dataset.side].boost = e.target.checked;
+      renderPrepSides();
+    } else if (e.target.matches(".boostview-check")) { // v2.1.6:エリート・勇将の発動後の能力値(表示だけ)
+      prep[e.target.dataset.side].boostView = e.target.checked;
       renderPrepSides();
     } else if (e.target.matches(".form-check")) {
       switchView(e.target.dataset.side, e.target.checked ? "transformed" : "human");
@@ -1677,7 +1705,7 @@
   }
   function fcWeaponName(el, side, u) {
     if (el.id !== "forecast" || !fcCanChange(side)) return UI.esc(u.weapon.name);
-    return `<button type="button" class="fc-wbtn" data-side="${side}" aria-haspopup="listbox" title="押すと武器を変えられます">${UI.esc(u.weapon.name)}<i aria-hidden="true">▾</i></button>`;
+    return `<button type="button" class="fc-wbtn" data-side="${side}" title="押すと次の武器に変わります">${UI.esc(u.weapon.name)}<i aria-hidden="true">⇄</i></button>`;
   }
   function fcCloseMenu() { $$("#forecast .fc-wmenu").forEach((m) => m.parentNode.removeChild(m)); }
   function fcOpenMenu(btn) {
@@ -1704,6 +1732,15 @@
     const fr = fc.getBoundingClientRect(), br = btn.getBoundingClientRect();
     menu.style.top = `${br.bottom - fr.top + 2}px`;
   }
+  // v2.1.6:武器の名前を押すたびに、持っている武器を順番に装備する(ガトー指示。前は一覧から選んだ)
+  function fcNextWeapon(side) {
+    if (!fcCanChange(side)) return;
+    const { L, R } = prepUnits();
+    const me = side === "left" ? L : R, c = me.char;
+    const ids = [...new Set(c.weapons.filter((id) => UI.charWeapon(c, id)))];
+    const i = ids.indexOf(me.weapon.id);
+    fcChooseWeapon(side, ids[(i + 1) % ids.length]);
+  }
   function fcChooseWeapon(side, id) {
     fcCloseMenu();
     if (!fcCanChange(side) || prep[side].weaponId === id) return;
@@ -1716,7 +1753,7 @@
     const item = e.target.closest(".fc-witem");
     if (item) { e.preventDefault(); fcChooseWeapon(item.dataset.side, item.dataset.id); return; }
     const b = e.target.closest(".fc-wbtn");
-    if (b) { e.preventDefault(); fcOpenMenu(b); return; }
+    if (b) { e.preventDefault(); fcNextWeapon(b.dataset.side); return; }
     // v1.8.4:ラグズの名前の横の「化身」ボタンで、化身後/化身前の戦闘予測を切りかえる(能力値のスイッチと同じ)
     const t = e.target.closest(".fc-form");
     if (t) { e.preventDefault(); switchView(t.dataset.side, prep[t.dataset.side].view === "transformed" ? "human" : "transformed"); }
@@ -2179,6 +2216,18 @@
     if (cs.some((c) => c.glomel)) return { stage: "mountain", time: "day", weather: "none" }; // v2.1.4:16体目のグローメルは山・昼・天候なし(ガトー指示)
     return null;
   }
+  // v2.1.6:撃破後の会話がある敵(アイクモードの16体目グローメル・20体目漆黒の騎士・25体目ブライス)
+  function defeatTalkFoe() {
+    if (!battle.arc || !arcState || !A_.isIke(arcState)) return false;
+    const I = A_.IKE;
+    return [I.GLOMEL, I.BOSS, I.BRYCE].includes(battle.arc.stage);
+  }
+  // 会話が終わったら消す(アニメなし=カードの表示のときは、カードをふっと消す)
+  async function animVanish(side) {
+    if (BA && anim.shown && BA.vanish) { await BA.vanish(side); return; }
+    const el = fighterEl(side);
+    if (el && el.classList.contains("loser")) { flash(el, "vanish-fx"); await new Promise((r) => setTimeout(r, 2600)); el.classList.add("vanished"); }
+  }
   function animSetup() {
     const arena = $("#arena");
     if (!BA || !animPref || !battle.L || !battle.R) {
@@ -2193,6 +2242,7 @@
     if (bs && BA.setScene) BA.setScene(bs);
     BA.setSpeed(battle.speed);
     BA.setup(animDesc("left"), animDesc("right"));
+    if (BA.holdKo) BA.holdKo("right", defeatTalkFoe()); // v2.1.6:撃破後の会話がある敵は、会話が終わるまで消えない
     BA.mount(arena);
     hudTab(arena); // v1.9.9
     anim.bonusPending = !battle.idx; // v1.8.3:戦う前(最初のラウンド)に補正を出す
@@ -4877,18 +4927,15 @@
     const r = A_.ikeRating(st);
     if (!r) return "";
     if (!st.rated) {
+      // v2.1.6:評価が出たら、記録に書き込むか書き込まないかを聞く(ガトー指示)。ここでは比べるだけで、まだ書き込まない
       const prev = S.ikeBest();
-      st.rated = { score: r.score, newBest: !prev || r.score > prev.score, prev };
-      if (st.rated.newBest) S.setIkeBest({ score: r.score, rank: r.rank, title: r.title, continues: st.continues, allClear: !!st.allClear, at: new Date().toISOString() });
+      st.rated = { score: r.score, newBest: !prev || r.score > prev.score, prev, ask: true, choice: null };
       // タイム(評価とは別)。ALL CLEAR と、漆黒の騎士まで(アシュナードに届かなかった)を分けて、いちばん速いタイムを残す
       if (r.playMs != null && (st.allClear || st.result === "clear")) {
         const kind = st.allClear ? "all" : "clear", bt = S.ikeBestTime();
         st.rated.timeKind = kind; st.rated.prevTime = bt[kind] || null;
         st.rated.newTime = !bt[kind] || r.playMs < bt[kind];
-        if (st.rated.newTime) S.setIkeBestTime({ ...bt, [kind]: r.playMs });
       }
-      // v2.1.3:この回の記録(評価・タイム・そのときのアイクのデータ)を保存する(点数の高い順に10件まで)
-      st.rated.kept = S.addIkeRecord(ikeRecordOf(st, r));
       saveArc();
     }
     const isNew = st.rated.newBest, best = isNew ? st.rated.prev : S.ikeBest();
@@ -4900,10 +4947,41 @@
       <div class="ike-rate-total"><i class="ike-grade big g-${r.rank}">${r.rank}</i><div><b>${UI.esc(r.title)}</b><span>${r.score}点 / 100点</span>${isNew ? '<em class="ike-rate-new">NEW RECORD</em>' : ""}</div></div>
       <table class="ike-rate-table">${rows}</table>
       <p class="ike-rate-sub">勝った戦い ${r.wins}回(ノーダメージ ${r.perfect}回)${best ? ` ・ これまでの最高 ${UI.esc(best.rank)}(${best.score}点)` : ""}</p>${time}
-      <p class="ike-rate-sub ike-rate-saved">${st.rated.kept ? "この回の記録とアイクのデータを保存しました(アーケードの準備 → アイクモードの「記録」で見られます)" : `記録は点数の高い${S.IKE_REC_MAX}件まで残ります(今回は入りませんでした)`}</p>
+      ${ikeWriteHtml(st)}
     </div>`;
   }
 
+  // v2.1.6:記録に書き込むか書き込まないか(ask が無いのは v2.1.5 までに出た評価=もう書き込んである)
+  const ikeAsking = (st) => !!(st && st.rated && st.rated.ask && !st.rated.choice);
+  function ikeWriteHtml(st) {
+    const rt = st.rated;
+    if (ikeAsking(st)) {
+      return `<div class="ike-rate-ask"><p>この結果を記録に書き込みますか?<small>(最高記録・ベストタイム・記録${S.IKE_REC_MAX}件)</small></p>
+        <div class="card-actions"><button type="button" class="btn btn-main" data-ikewrite="1">書き込む</button><button type="button" class="btn" data-ikewrite="0">書き込まない</button></div></div>`;
+    }
+    if (rt.choice === "skip") return '<p class="ike-rate-sub ike-rate-saved">この結果は記録に書き込みませんでした</p>';
+    return `<p class="ike-rate-sub ike-rate-saved">${rt.kept ? "この回の記録とアイクのデータを保存しました(アーケードの準備 → アイクモードの「記録」で見られます)" : `記録は点数の高い${S.IKE_REC_MAX}件まで残ります(今回は入りませんでした)`}</p>`;
+  }
+  function ikeWrite(st, yes) {
+    if (!ikeAsking(st)) return;
+    const r = A_.ikeRating(st), rt = st.rated;
+    rt.choice = yes ? "write" : "skip";
+    if (yes && r) {
+      if (rt.newBest) S.setIkeBest({ score: r.score, rank: r.rank, title: r.title, continues: st.continues, allClear: !!st.allClear, at: new Date().toISOString() });
+      if (rt.newTime && rt.timeKind) S.setIkeBestTime({ ...S.ikeBestTime(), [rt.timeKind]: r.playMs });
+      rt.kept = S.addIkeRecord(ikeRecordOf(st, r));
+    } else { rt.newBest = false; rt.newTime = false; }
+    saveArc();
+  }
+  global.document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-ikewrite]");
+    if (!b || !arcState) return;
+    e.stopPropagation();
+    ikeWrite(arcState, b.dataset.ikewrite === "1");
+    const ov = b.closest(".ike-reveal");
+    if (ov) { ov.classList.add("out"); global.setTimeout(() => ov.remove(), 400); }
+    renderArcade();
+  }, true);
   // v2.1.3:アイクモードの記録(1件)。そのときのアイクのクラス・レベル・能力値・スキル・持っていた武器と錬成も残す(ガトー指示)
   function ikeRecordOf(st, r) {
     const pc = A_.playerChar(st, A_.ikeChar(st));
@@ -4967,6 +5045,7 @@
       <div class="ir-rank"><i class="ike-grade g-${r.rank}">${r.rank}</i></div>
       <p class="ir-title">${UI.esc(r.title)}</p>
       ${st.rated.newBest ? '<p class="ir-new">NEW RECORD</p>' : ""}${time}
+      ${ikeAsking(st) ? `<div class="ir-ask"><p>この結果を記録に書き込みますか?</p><div><button type="button" class="btn btn-main" data-ikewrite="1">書き込む</button><button type="button" class="btn" data-ikewrite="0">書き込まない</button></div></div>` : ""}
       <p class="ir-tap">タップで閉じる</p></div>`;
     global.document.body.appendChild(ov);
     const timers = [];
@@ -5912,6 +5991,7 @@
     say(BRY, "！　…そ、そうか……\nガウェインの……"),
     say(BRY, "…なる…ほど…………\n…よく……似て………"),
     say(IKE_, "…………"),
+    { fn: () => animVanish("right"), hide: true, skippable: false }, // v2.1.6:会話が終わってから消える
   ];
   // v2.1.4:16体目 グローメル(ガトー指示)。戦いの前の会話は2つのうちどちらか(50%ずつ)
   const GLO = "グローメル";
@@ -5925,6 +6005,7 @@
   const glomelDefeatScript = () => [
     say(GLO, "ふふ……ははは……\n弱者がいくら寄り集まったところで、\n何ができる……"),
     say(GLO, "この地上に生きる誰一人として、\n陛下には敵わぬというのに……"),
+    { fn: () => animVanish("right"), hide: true, skippable: false }, // v2.1.6:会話が終わってから消える
   ];
   // 20体目:戦いの前の会話(v1.6.2:イナと漆黒の騎士・そのあとのアイクとの会話、イナが倒されるイベントは削除。ここだけ残す)
   const bossOpeningScript = () => [
@@ -6015,6 +6096,7 @@
   const bossDefeatScript = (bonus) => [
     say(KNIGHT, "…強くなったな……\n褒めてやろう……"),
     say(IKE_, "………親父………\n……俺は……やった……\nあいつを倒した……\n親父…………"),
+    { fn: () => animVanish("right"), hide: true, skippable: false }, // v2.1.6:会話が終わってから消える
     { dark: true, ms: 1200 },
     bonus ? { banner: "STAGE CLEAR", sub: "漆黒の騎士を撃破 ― 21体目へ", cls: "clear" } : { banner: "CLEAR", sub: "アイクモード クリア", cls: "clear" },
   ];
@@ -6822,6 +6904,7 @@
     const name = pkScreen();
     // v2.1.3:アイクモードの「記録」を見ているときは、下のパネル(Lv1のアイク)を出さない
     const t = name && !(name === "asetup" && asetup.mode === "ike" && asetup.ikeTab === "rec") && pkTarget(name);
+    apPeekRender(name === "apick" ? t : null);
     document.body.classList.toggle("pk-on", !!t);
     if (!t) { dock.innerHTML = ""; dock.hidden = true; pkPad(); return; }
     dock.hidden = false;
@@ -6833,6 +6916,35 @@
     pkPad();
     global.requestAnimationFrame(pkPad);
   }
+  // v2.1.6:闘技場のキャラ選択の右のパネル(iPad・PC。スマホ縦は CSS で隠して、下のパネルを使う)。ガトー指示
+  let apHover = null;
+  function apPeekRender(t) {
+    const box = $("#ap-peek");
+    if (!box) return;
+    if (apHover) {
+      const c = eligibleChars().find((x) => x.id === apHover);
+      if (c) {
+        const sides = ["left", "right"].filter((sd) => prep[sd] && !prep[sd].gen && prep[sd].charId === c.id);
+        t = { char: c, note: sides.length ? `<b>${sides.map((sd) => (sd === "left" ? "1P" : "2P")).join("・")}</b>に選択中` : "選んでいない" };
+      }
+    }
+    box.innerHTML = t ? UI.peekCard(t.char, { form: pkView, note: t.note, growth: growthView })
+      : '<p class="muted ap-peek-empty">キャラを押すと、ここに能力値と武器が出ます</p>';
+  }
+  $("#ap-peek").addEventListener("change", (e) => {
+    if (e.target.classList.contains("pk-growth-check")) { setGrowthView(e.target.checked); pkRefresh(); return; }
+    if (!e.target.classList.contains("pk-form")) return;
+    pkView = e.target.checked ? "transformed" : "human";
+    pkRefresh();
+  });
+  // マウスでは、乗せたキャラを右に出す(押すと選ぶ。はなれると選んでいるキャラに戻る)
+  $("#ap-chars").addEventListener("mouseover", (e) => {
+    if (!global.matchMedia || !global.matchMedia("(hover: hover)").matches) return;
+    const li = e.target.closest("li[data-id]");
+    const id = li ? li.dataset.id : null;
+    if (id && id !== apHover) { apHover = id; apPeekRender(pkTarget("apick")); }
+  });
+  $("#ap-chars").addEventListener("mouseleave", () => { if (apHover) { apHover = null; apPeekRender(pkTarget("apick")); } });
   // パネルの高さだけ、画面の下に余白をあける(一番下のキャラ・開始ボタンがパネルに隠れないように)
   function pkPad() {
     const dock = $("#pk-dock");

@@ -1252,7 +1252,9 @@ body:has(#screen-title.active) .title-bg { opacity: 1; }
 .press-start::before, .press-start::after { content: ""; width: 90px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-soft)); }
 .press-start::after { background: linear-gradient(90deg, var(--gold-soft), transparent); }
 @keyframes pressblink { 0%, 100% { opacity: 1; } 50% { opacity: .15; } }
-.press-start.pressed { animation: pressblink .2s steps(2) infinite; }
+.press-start.pressed { animation: pressflash .2s steps(2) infinite; } /* v2.1.6:スマホ(iPhone/iPad の Safari)では同じ名前のアニメの速さだけ変えても点滅が始まらなかったので、別の名前に */
+@keyframes pressflash { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .1; } }
+.press-start { -webkit-tap-highlight-color: transparent; }
 #screen-title[data-stage="press"] .press-start { display: inline-flex; }
 #screen-title[data-stage="press"] .title-menu { display: none; }
 
@@ -3044,6 +3046,50 @@ body:has(#screen-title.active) .topbar { background: none; }
 .ap-set .bo-row .bo-btn { flex: 0 1 120px; }
 .ap-skill select { padding: 4px 6px; font: inherit; color: var(--text, #e8e8f0); background: #141b33; border: 1px solid var(--line); border-radius: 6px; }
 .ap-skill .sp-desc { margin: 0; }
+/* v2.1.6:闘技場のキャラ選択で、iPad・PC でも能力値を見ながら選べるように(ガトー指示)。リストの右にパネル(中身はスマホ縦の下のパネルと同じ) */
+.ap-peek { display: none; }
+@media (min-width: 601px), (orientation: landscape) {
+  .apick { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); align-items: start; }
+  .apick > .ap-slots, .apick > .ap-set, .apick > .ts-start { grid-column: 1 / -1; }
+  .apick > .tsetup-pick { grid-column: 1; }
+  .ap-peek { display: block; grid-column: 2; grid-row: 2; position: sticky; top: 8px; padding: 10px 12px; }
+  .ap-peek-empty { margin: 8px 0; font-size: .85rem; }
+  .ap-peek .pk-card { font-size: 12px; line-height: 1.3; }
+  .ap-peek .pk-head { display: flex; align-items: center; gap: 8px; }
+  .ap-peek .pk-head .char-icon.small { flex: none; }
+  .ap-peek .pk-title { min-width: 0; flex: 1; }
+  .ap-peek .pk-name { font-size: 15px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ap-peek .pk-class { font-size: 11px; font-weight: normal; color: var(--gold); margin-left: 6px; }
+  .ap-peek .pk-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; margin-top: 2px; }
+  .ap-peek .pk-badges .badge, .ap-peek .pk-badges .race-chip { font-size: 10px; }
+  .ap-peek .pk-badges .element-chip { font-size: 10px; }
+  .ap-peek .pk-badges .form-switch { margin-left: 2px; font-size: 10px; gap: 3px; }
+  .ap-peek .pk-note { flex: none; align-self: flex-start; font-size: 10px; color: var(--muted); text-align: right; }
+  .ap-peek .pk-note b { color: var(--gold); }
+  .ap-peek .pk-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 10px; margin: 6px 0 4px; }
+  .ap-peek .pk-stat { display: grid; grid-template-columns: 2.6em 1.9em minmax(0, 1fr); align-items: center; gap: 4px; }
+  .ap-peek .pk-k { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .ap-peek .pk-v { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .ap-peek .pk-stat.capped .pk-v { color: #b8f05a; text-shadow: 0 0 6px rgba(184, 240, 90, .45); }
+  .ap-peek .pk-bar { height: 5px; background: rgba(255, 255, 255, .08); border-radius: 3px; overflow: hidden; }
+  .ap-peek .pk-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3d5bd8, #7c9cff); }
+  .ap-peek .pk-stat.capped .pk-bar i { background: linear-gradient(90deg, #8bd43a, #c8f27a); }
+  .ap-peek .pk-bar.pk-nobar { background: none; }
+  .ap-peek .pk-weapons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ap-peek .pk-w { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 2px 6px; background: rgba(255, 255, 255, .04); border-radius: 5px; }
+  .ap-peek .pk-wn { font-weight: bold; white-space: nowrap; }
+  .ap-peek .pk-wn .stars { font-size: 9px; margin-left: 2px; }
+  .ap-peek .pk-ws { color: var(--fg); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ap-peek .pk-we { flex-basis: 100%; font-size: 10px; color: #f0c86a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ap-peek .pk-card { font-size: 13px; }
+  .ap-peek .pk-name { font-size: 16px; }
+  .ap-peek .pk-v { font-size: 15px; }
+  .ap-peek .pk-ws { font-size: 12px; }
+  .ap-peek .pk-we { font-size: 11px; white-space: normal; }
+}
+@media (max-width: 760px) and (orientation: landscape) {
+  .apick { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); }
+}
 /* 小さい画面では「タイトルへ戻る」が上に固定されるので、「キャラ選択へ戻る」は右上に */
 body:has(#screen-prep.active) .topbar #btn-prep-pick { left: auto; right: 8px; transform: none; }
 
@@ -3131,6 +3177,15 @@ body:has(#screen-prep.active) .topbar #btn-prep-pick { left: auto; right: 8px; t
 .ike-reveal .ir-time { font-size: .9rem; color: var(--fg); }
 .ike-reveal .ir-time em { font-style: normal; color: #ffd75a; font-weight: bold; }
 .ike-reveal .ir-tap { font-size: .75rem; color: var(--muted); }
+/* v2.1.6:記録に書き込むか書き込まないか */
+.ike-reveal .ir-ask { margin: 12px 0 0; opacity: 0; pointer-events: none; }
+.ike-reveal.s-title .ir-ask { opacity: 1; pointer-events: auto; transition: opacity .5s .6s; }
+.ike-reveal .ir-ask p { margin: 0 0 6px; font-size: .85rem; color: #fff; }
+.ike-reveal .ir-ask div { display: flex; gap: 10px; justify-content: center; }
+.ike-rate-ask { margin: 10px 0 0; text-align: center; }
+.ike-rate-ask p { margin: 0; font-size: .85rem; }
+.ike-rate-ask p small { display: block; color: var(--muted); font-size: .72rem; }
+.ike-rate-ask .card-actions { justify-content: center; margin-top: 6px; }
 /* S・A は後ろに光の筋が回る */
 .ike-reveal .ir-rays { position: absolute; left: 50%; top: 50%; width: 160vmax; height: 160vmax; margin: -80vmax 0 0 -80vmax; opacity: 0; pointer-events: none;
   background: repeating-conic-gradient(rgba(255, 215, 90, .16) 0 6deg, transparent 6deg 18deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 60%); mask: radial-gradient(circle, #000 0, transparent 60%); }
