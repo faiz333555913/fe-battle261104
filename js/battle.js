@@ -752,7 +752,18 @@
     const other = (u) => (u === left ? right : u === right ? left : u && u.side === "left" ? right : left); // v2.0.6:分身の本体(裏)は side で見る
 
     const gaugeOf = (u) => (u.laguz ? { gauge: u.laguz.gauge, transformed: u.laguz.transformed } : null);
+    // v2.1.7:スキル(迅雷・大器晩成・勇将・速さの低下など)で追撃できる/できなくなったら、そのイベントに予測を付けて
+    //   バトルウィンドウの「×2」を出し入れする(前は予測を付けるイベントでしか変わらなかった)。攻撃のイベントには付けない
+    let fcLive = null, timesSent = null;
+    const timesKey = (f) => `${f.left.times}/${f.right.times}`;
     const push = (e) => {
+      if (fcLive) {
+        if (!e.forecast && e.type !== "hit" && e.type !== "miss" && timesSent !== null) {
+          const f = fcLive();
+          if (timesKey(f) !== timesSent) e.forecast = f;
+        }
+        if (e.forecast) timesSent = timesKey(e.forecast);
+      }
       e.hp = { left: left.hp, right: right.hp };
       const st = (u) => [u.status && u.status.name, u.sleep && "睡眠", u.paralysis && "麻痺", u.confusion && "混乱", u.silence && "沈黙", u.mind > 0 && `精神${u.mind}`].filter(Boolean).join("・") || null; // v2.0.7:精神攻撃のカウンター
       e.status = { left: st(left), right: st(right) };
@@ -876,6 +887,7 @@
       return def.hp - 1;
     };
     const fc = () => forecast(left, right);
+    fcLive = fc; timesSent = timesKey(fc());
     // 化身(v1.3.3:化身したラウンドを記録。v1.4.5:記録はそのまま、-5の免除は廃止)
     const pushTransform = (u, instant = false) => {
       u.laguz.transformedRound = round;
@@ -962,9 +974,9 @@
       // v1.9.2:連続で発動しても、無効にできるのは相手の次の攻撃1回だけ(重ならない。C.cancelMax = 1)。判定と発動の表示は1撃ごと
       // v1.9.3:攻撃が当たってダメージを与えたときだけ判定する(外れても発動していた。ガトー指示)。下の cancelRoll
       const cancelRoll = () => {
-        if (hasSkill(att, def, "キャンセル") && sklRoll(att, def, "キャンセル")) {
-          def.cancelNext = Math.min(C.cancelMax, (def.cancelNext || 0) + 1);
-          skillUp(att, "キャンセル", "相手の次の攻撃を無効にする", { guardFor: att.side, cancelSelf: true });
+        if (cancelRound[def.side] !== round && hasSkill(att, def, "キャンセル") && sklRoll(att, def, "キャンセル")) { // v2.1.7:発動したラウンドはもう判定しない
+          cancelRound[def.side] = round; // v2.1.7:発動したラウンドは、相手はもう攻撃できない(ガトー指示。前は相手の次の攻撃1回だけ)
+          skillUp(att, "キャンセル", "このラウンドの相手の攻撃を無効にする", { guardFor: att.side, cancelSelf: true });
         }
       };
       let c = calc(att, def);
@@ -1243,9 +1255,10 @@
         return;
       }
       // v2.0.2:キャンセルの持ち主(相手)が麻痺していたら、残っていた無効は消える(麻痺の前に発動した分も働かない)
-      if (att.cancelNext > 0 && other(att).paralysis) att.cancelNext = 0;
-      if (att.cancelNext > 0) {
-        att.cancelNext--; // v1.9.1:発動した回数だけ無効にする
+      // v2.1.7:キャンセルが発動したラウンドは、そのラウンドの攻撃(追撃・再行動も)をすべて無効にする。次のラウンドには持ちこさない。
+      //   援軍・分身と入れかわっても、その側は攻撃できない(cancelRound は側ごと)
+      if (cancelRound[att.side] === round && other(att).paralysis) cancelRound[att.side] = 0;
+      if (cancelRound[att.side] === round) {
         push({ type: "cancel", actor: att.side, text: `${att.name}の攻撃は無効にされた!` });
         return;
       }
@@ -1268,6 +1281,7 @@
     let first = null;
     let firstR1 = null;
     let round = 0;
+    const cancelRound = { left: 0, right: 0 }; // v2.1.7:『キャンセル』が発動したラウンド(側ごと)
     // v1.6.1:opts.maxRounds(アイクモードの漆黒の騎士はラウンド1だけ)
     let maxRounds = opts.maxRounds || C.maxRounds;
     // v1.7.0:3on3。1ラウンドずつ進める。opts.round0:これまでのラウンド数 / opts.oneRound:1ラウンドだけ /
@@ -1479,6 +1493,7 @@
         first = round % 2 === 1 ? firstR1 : other(firstR1);
       }
       const second = other(first); if (YSH()) YSH().roundStart(round, first, second);
+      first.roundNo = round; second.roundNo = round; // v2.1.7:ラウンドの始めの予測(迅雷の×2)もそのラウンドで
       push({ type: "round", round, first: first.side, text: `── ラウンド${round} ── ${first.name}の先攻${reason}` });
       // v2.0.2:ラウンドの始めのマイスキル(特殊)の文は、その場で出す(前は次の攻撃まで残り、麻痺したあとに出ることがあった)
       if (YSH() && YSH().take) for (const u of [first, second]) for (const t of YSH().take(u)) push({ type: "ys", actor: u.side, text: t });
@@ -1704,9 +1719,11 @@
       act(first, second);
       act(second, first);
       // v2.0.7:『聖職者』幸運の確率で相手の追撃を受けない
+      // v2.1.7:発動の帯は、追撃を止めたその場で出す(前は「防ぐスキル」として相手の次の攻撃まで預けていたので、
+      //   止めた追撃は出ないまま、次のラウンドの相手の攻撃で帯が出て、効いていないように見えた)
       const clericBlock = (def, att) => {
         if (!clericOn(def) || !rng.percent(heavenRate(def, curStats(def, att).lck))) return false; // v2.1.1:天の恵み
-        push({ type: "skill", actor: def.side, skill: "聖職者", classSkill: true, guardFor: att.side, text: `${def.name}の『聖職者』発動!${att.name}の追撃を受けない` });
+        push({ type: "skill", actor: def.side, skill: "聖職者", classSkill: true, noFollow: att.side, text: `${def.name}の『聖職者』発動!${att.name}の追撃を受けない` });
         return true;
       };
       if (!dead() && calc(first, second).doubles && !clericBlock(second, first)) act(first, second);

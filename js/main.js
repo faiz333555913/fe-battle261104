@@ -2256,6 +2256,7 @@
     BA.setSpeed(battle.speed);
     BA.setup(animDesc("left"), animDesc("right"));
     if (BA.holdKo) BA.holdKo("right", defeatTalkFoe()); // v2.1.6:撃破後の会話がある敵は、会話が終わるまで消えない
+    if (BA.holdKo) BA.holdKo("left", !!(battle.L && battle.L.char && battle.L.char.ashAlly)); // v2.1.7:援軍は散り際のセリフが終わるまで消えない
     BA.mount(arena);
     hudTab(arena); // v1.9.9
     anim.bonusPending = !battle.idx; // v1.8.3:戦う前(最初のラウンド)に補正を出す
@@ -3506,6 +3507,9 @@
     const side = e.actor, key = side === "left" ? "L" : "R";
     // v2.1.7:アシュナード戦の援軍が来た:来たときのセリフ → 入れかわる → (はじめてなら)アシュナードとの会話
     if (e.ashAlly && !battle.skip) { await runTalk(ashAllyArriveScript(e.char.ashAlly)); if (token !== battle.token) return false; }
+    // v2.1.7:援軍が倒れた:散り際のセリフ → アイクに交代
+    const fallen = e.back && battle[key] && battle[key].char && battle[key].char.ashAlly;
+    if (fallen && !battle.skip) { await runTalk(ashAllyFallScript(fallen)); if (token !== battle.token) return false; }
     battle.owner = battle.owner || {};
     if (e.back) {
       if (battle.owner[side]) battle[key] = battle.owner[side];
@@ -6330,6 +6334,21 @@
     ],
   };
   const ashAllyArriveScript = (k) => (ASH_ALLY_ARRIVE[k] ? ASH_ALLY_ARRIVE[k]() : []);
+  // v2.1.7:援軍が倒れたときの散り際のセリフ(ガトー指示。▼で区切り)
+  const ASH_ALLY_FALL = {
+    tibarn: () => [
+      say(TIBARN, "くそっ……！\n退くしかねえのか！？\n…………すまん！"),
+    ],
+    naesala: () => [
+      say(NAESALA, "…っ！\n詰めが甘いな、俺も。"),
+      say(NAESALA, "無償の善行ってのには\n向いてないのかね。\nさーて、退散するかな……"),
+    ],
+    giffca: () => [
+      say(GIFFCA, "負の気に満たされし\nデイン王の力…\nこれほどまでか………"),
+      say(GIFFCA, "……すまぬが退かせてもらう…\n…………王に…伝えねば……"),
+    ],
+  };
+  const ashAllyFallScript = (k) => (ASH_ALLY_FALL[k] ? [...ASH_ALLY_FALL[k](), { fn: () => animVanish("left"), hide: true, skippable: false }] : []);
   const ASH_ALLY_VS = {
     tibarn: () => [
       say(ASH, "タカ王か！\nここで貴様に会えるとはな……"),
