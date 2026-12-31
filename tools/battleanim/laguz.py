@@ -276,6 +276,19 @@ def draw_beast(sp, pose):
         Hd = Chain(B, Body(h['tilt'], S(Hc)))
         hx, hy = S(Hc)
         m = h['mouth']
+        # v2.1.7:獅子のたてがみ(頭のまわりから首・胸まで、毛先がぎざぎざ)
+        if sp.get('mane'):
+            def mane_pat(x, y, v, base):
+                k = int((x / s * 0.7 + y / s * 1.3 + 100) % 4)
+                return 'c' if v < 0.18 else ('a' if (k == 0 and v > 0.5) else base)
+            cap(cv, B, S(NECK0), S((Hc[0] - 4, Hc[1] + 2)), 10.0 * s * bulk, 8.0 * s, ('a', 'b', 'c'), mane_pat)
+            ell(cv, Hd, hx - 2.0 * s, hy + 1.0 * s, 11.5 * s, 11.5 * s, ('a', 'b', 'c'), mane_pat)
+            for i in range(14):
+                import math as _m
+                t = _m.radians(100 + i * 17)
+                X, Y = Hd.T(hx - 2.0 * s + _m.cos(t) * 12.2 * s, hy + 1.0 * s + _m.sin(t) * 12.2 * s)
+                if i % 2 == 0:
+                    cv.put(X, Y, 'c')
         # 奥の耳
         cap(cv, Hd, (hx - 1 * s, hy - 5 * s), (hx - 2 * s, hy - 9 * s), 2.2 * s, 1.0 * s, ('3', '3', '3'))
         # 頭（丸い頭・白い鼻先とほお）
@@ -790,3 +803,19 @@ DRAGON_HF = dict(DRAGON_H, name='rdragon_f', thin=True,
         "...ppPPPPpp.",
     ])
 FRAMES['rdragon_f'] = (DRAGON_HF, human_frames(DRAGON_HF, upright=True))
+
+
+# ---------------- v2.1.7:獅子(ジフカ。アイクモードのアシュナード戦の援軍。ガトー指示で新しく作る) ----------------
+#   虎の体をもとに、しまをなくして大きく。金茶の毛なみ・こげ茶のたてがみ・しっぽの先の房
+LION_B = dict(TIGER_B, name='lion_b', scale=1.06, bulk=1.14, stripe=None, rings=False, dark_tip=True, mane=True, cut=7, cutx=-6,
+              # v2.1.7:ガトー指示で黒獅子(暗い灰色の体・黒いたてがみ)
+              pal={'1': '#6a6c72', '2': '#4e5056', '3': '#36383e', '&': '#24262a', '4': '#18191c',
+                   '5': '#8a8c92', '6': '#707278', '7': '#0c0c0e', '8': '#a8283a', '9': '#ffffff', '0': '#f0c030',
+                   'a': '#2a2a2e', 'b': '#18181b', 'c': '#0a0a0c'})
+# 人の姿(化身の腕輪でいつも化身しているので、ほぼ見えない)。虎の人の姿の色ちがい:褐色の肌・こげ茶の髪
+LION_H = dict(TIGER_H, name='lion', pal=dict(TIGER_H['pal'], **{'K': '#1a0e08', 'H': '#5e3a1a', 'h': '#8a5a2a', 'n': '#c8a070',
+                                                               'S': '#a8724a', 's': '#7a4a2a', 'E': '#d8a020',
+                                                               'R': '#7a2a1a', 'r': '#4a180e', 'Y': '#7a2a1a', 'y': '#4a180e',
+                                                               'T': '#c8964a', 't': '#36200e'}))
+FRAMES['lion'] = (LION_H, human_frames(LION_H, upright=True))
+FRAMES['lion_b'] = (LION_B, beast_frames(LION_B))

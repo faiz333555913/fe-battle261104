@@ -256,3 +256,38 @@ def frames_ashnard(ch):
     f['low'] = mframe(ch, 'hover', (6, -12), 153, lean=2, wing=-25)
     f['upcut'] = mframe(ch, 'drise', (11, -28), -63, lean=2, wing=75)
     return f
+
+
+# ---------------- v2.1.7:変身後のアシュナードを倒したとき(ガトー指示) ----------------
+#   アシュナードだけが消え、乗っていた黒い竜(ラジャイオン)は乗り手のいないまま地面へ倒れる。
+#   'dgone' = 被弾('hurt')と同じ姿勢の竜だけ(乗り手を消していく下じき)、'dfall' = 落ちていく途中、'ddown' = 地面に倒れた
+DRAGON.setdefault('dfall', dict(ang=18, dy=0, nod=(4, 8), legs='hang'))
+DRAGON.setdefault('ddown', dict(ang=6, dy=12, nod=(6, 14), legs='down'))
+DLEGS.setdefault('down', ([(-7, -24), (-12, -20), (-17, -17), (-21, -16)], [(9, -24), (15, -21), (20, -20)]))
+
+
+def dragon_only(ch, pose, wing):
+    from mounted import Mounted, ROLE
+    with Mounted():
+        cv = fighter.Canvas()
+        B = draw_black_back(cv, pose, ROLE)
+        black_wing(cv, B, wing, False)
+        draw_black_front(cv, pose, ROLE, B)
+        black_wing(cv, B, wing, True)
+        if pose == 'ddown':          # 目の光が消える(閉じた目)
+            h = DRAGON[pose]
+            hx, hy = 23 + h['nod'][0], -52 + h['nod'][1]
+            for x in (hx + 3, hx + 4):
+                X, Y = B.T(x, hy - 1); cv.put(X, Y, '3')
+        return cv.outlined()
+
+
+_frames_ashnard0 = frames_ashnard
+
+
+def frames_ashnard(ch):  # noqa: F811
+    f = _frames_ashnard0(ch)
+    f['dgone'] = dragon_only(ch, 'dshy', 40)
+    f['dfall'] = dragon_only(ch, 'dfall', 5)
+    f['ddown'] = dragon_only(ch, 'ddown', 4)
+    return f

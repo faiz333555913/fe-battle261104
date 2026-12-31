@@ -388,6 +388,32 @@
   const ASHNARD2_STATS = { hp: 80, str: 40, mag: 25, skl: 30, spd: 28, lck: 10, def: 35, res: 30 };
   const ASHNARD_CON = 14;
   const GURGURANT = "sword:グルグラント";
+  // v2.1.7:アシュナード(変身後)戦の援軍(ガトー指示)。ナーシルの会話のあと、ティバーン・ネサラ・ジフカから1人を選ぶと、
+  //   アイクの代わりに戦う(『援軍』スキルと同じ。倒れたらアイクが戦う)。能力値は化身前(ガトー指定)。化身の腕輪でいつも化身している。
+  //   援軍の攻撃は、アシュナードの『女神の加護』でも0にならない(battle.js goddessExempt の ashAlly)
+  const ASH_ALLIES = {
+    tibarn: { name: "ティバーン", className: "タカ", level: 18, element: "天", colorHex: "#c0782a", con: 14, weapon: "laguz:鉤爪(ティバーン)",
+      stats: { hp: 63, str: 30, mag: 11, skl: 31, spd: 24, lck: 24, def: 26, res: 19 }, skills: ["翼の守護", "護り手"] },
+    naesala: { name: "ネサラ", className: "カラス", level: 17, element: "闇", colorHex: "#2a2a3a", con: 11, weapon: "laguz:くちばし(ネサラ)",
+      stats: { hp: 57, str: 25, mag: 15, skl: 26, spd: 31, lck: 19, def: 21, res: 16 }, skills: ["待ち伏せ", "疾風の刃"] },
+    giffca: { name: "ジフカ", className: "獅子", level: 20, element: "闇", colorHex: "#8a5a2a", con: 17, weapon: "laguz:爪(ジフカ)",
+      stats: { hp: 68, str: 32, mag: 10, skl: 28, spd: 25, lck: 22, def: 25, res: 16 }, skills: ["咆哮", "影"] },
+  };
+  const ASH_ALLY_KEYS = ["tibarn", "naesala", "giffca"];
+  function ashAlly(key) {
+    const a = ASH_ALLIES[key];
+    if (!a) return null;
+    const cls = DB.classByName[a.className];
+    const human = { ...a.stats };
+    const stats = {};
+    for (const k of DB.STAT_KEYS) stats[k] = human[k] + ((cls && cls.transform && cls.transform[k]) || 0); // 化身で上がる分(獅子は力+8・技+4・速さ+3・守備+5・魔防+3)
+    return {
+      id: `ash-ally-${key}`, ashAlly: key, name: a.name, gender: "男", race: "ラグズ", className: a.className, level: a.level, arcadeLv: a.level,
+      colorHex: a.colorHex, element: a.element, kanjiType: "", moveType: cls ? cls.moveType : "歩行", growth: null,
+      weapons: [a.weapon], weapon: a.weapon, marks: {}, stats: { ...stats, con: a.con }, statsHuman: { ...human, con: a.con },
+      gaugeStart: 20, alwaysTransformed: true, accessory: "化身の腕輪", skill: a.skills[0], extraSkills: a.skills.slice(1), noElite: true,
+    };
+  }
   // v1.6.2:アイクモードのランダムの敵に出さない職業(上級職の名前も見る)と、装備しない武器
   const IKE_NO_CLASSES = ["レンジャー", "ロード", "ワルキューレ"];
   // v1.7.2:ふつうのアーケード(3on3も)のランダムの敵に出さない職業(ガトー指定。下級職の名前も上級職の名前も見る)
@@ -1600,9 +1626,9 @@
   //   state.ikeLog = [{ stage, rounds, hp(0〜1) }](勝った戦いだけ。11体目の漆黒の騎士=ラウンド1だけ は入れない)
   const IKE_RATING = {
     STAT_KEYS: ["hp", "str", "skl", "spd", "lck", "def", "res"],               // 魔力はアイクに関係ないので数えない
-    STATS: [[196, 20], [191, 16], [186, 12], [180, 8], [170, 4]],              // [合計がこれ以上, 点](v2.1.6:ガトー指示でさらに緩く。前は 203/199/195/190/180)
+    STATS: [[200, 20], [195, 16], [190, 12], [184, 8], [174, 4]],              // [合計がこれ以上, 点](v2.1.7:ガトー指示「200以上でS」。前は 196/191/186/180/170)
     CONTINUES: [[0, 30], [1, 26], [2, 23], [3, 20], [5, 15], [9, 10], [19, 5]], // [この回数以下, 点](ガトー指示で30点に)
-    ROUNDS: [[4.0, 25], [4.5, 20], [5.0, 15], [5.5, 10], [6.0, 5]],            // [平均ラウンドがこれ以下, 点](v2.1.6:ガトー指示「平均4ラウンドでS」。前は 2.0/2.3/2.6/3.0/3.5)
+    ROUNDS: [[3.0, 25], [3.5, 20], [4.0, 15], [4.5, 10], [5.0, 5]],            // [平均ラウンドがこれ以下, 点](v2.1.7:ガトー指示「平均3.0以下でS」。前は 4.0/4.5/5.0/5.5/6.0)
     HP: [[61, 25], [51, 20], [41, 15], [31, 10], [21, 5]],                    // [平均残りHP%がこれ以上, 点](ガトー指示で25点に。v2.1.6:ガトー指示「平均HP61%以上でS」。前は 85/75/65/55/45)
     RANKS: [[85, "S", "伝説の英雄"], [75, "A", "歴戦の勇者"], [60, "B", "一流の傭兵"], [40, "C", "傭兵団の団長"], [0, "D", "見習い傭兵"]],
   };
@@ -1646,7 +1672,8 @@
     ELITE, hasElite, LATE_BLOOMER, hasLateBloomer, eliteLocked, LAGUZ_FROM, LAGUZ_LV_GAP, LAGUZ_LV_CAP, LAGUZ_INA_LV, LAGUZ_GIFT_STAGE, enemyLevel, playerLevelAfter, rollLevel, promoteStats, transformed, lv1Stats, skillPoolFor, drawSkills,
     ADD_SKILL_STAGE, MAX_LV, IKE, IKE_LV1, IKE_CON, IKE_GROWTH, KNIGHT_STATS, FERAL_STATS, RAGNELL, REGAL, REGAL_STAGE, LAGUZ_SWORD, LAGUZ_SWORD_STAGE, BANDIT_STAGES, BANDIT_WEAPONS, ROBE_HP, FORGE_STAGE, FORGED_GIFTS, STAT_ITEM_STAGE, STAT_ITEMS, PRAYER_STAGE, PRAYER_SWORD, WEAPON_LIMIT, IKE_DEF_CAP, IKE_INA_DELTA, heldSwords, needsDiscard, ikeIna, bandit, ikeCanUse, isIke, stagesOf, isFinal,
     blackKnight, feral, ikeChar, savedChar, takeItem, THIRD_SKILLS, IKE_NO_ENEMY_SKILLS, NO_ENEMY_SKILLS, IKE_DEF_CAP_EARLY, ashLeft, DOPE_ITEMS, chooseDope, capOf,
-    ashnard, bryce, BRYCE, BONUS_ENEMIES, FERAL_SKILLS, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,
+    ashnard, bryce, BRYCE, ASH_ALLIES, ASH_ALLY_KEYS, ashAlly, // v2.1.7
+    BONUS_ENEMIES, FERAL_SKILLS, ASHNARD_STATS, ASHNARD2_STATS, GURGURANT, IKE_NO_CLASSES, NORMAL_NO_CLASSES, isTraining,
     TEAM_SIZE, isTeam, createTeam, makeTeamEnemies, winTeam, teamSkillMode, teamCanTake, chooseTeamSkill, usable,
     ADD_SKILL_STAGE_NORMAL, addSkillStage, NO_FORGE_UNTIL, STRONG_WEAPON_FROM, EARLY_NO_CLASSES, MIN_LEVEL_GAINS, ensureMinGains,
     GEAR, MAGE_SHOP, MAGE_CLASSES, DROP, PRE_INA, USE_LAGUZ_ONLY, gearFits, gearWho, giveGear, equipGear, applyGear, rollDrop, buyGear, // v2.0.7

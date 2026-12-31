@@ -154,6 +154,8 @@
   // 『女神の加護』が効いているか(v1.3.4)。def が持っていて、att が対象外(エタルド・ラグネル・王族のラグズ・赤竜)でないとき
   function goddessExempt(att) {
     const ex = C.goddessExempt;
+    // v2.1.7:アシュナード戦の援軍(ティバーン・ネサラ・ジフカ)は、アシュナードにダメージを与えられる(ガトー指示)
+    if (att.char && att.char.ashAlly) return true;
     return ex.weapons.includes((att.equip || att.weapon).name) || ex.classes.includes(att.className);
   }
   // v1.6.1:『エンブラの加護』(漆黒の騎士)は女神の加護と同じ効果 → v1.9.3:エンブラの加護は廃止(漆黒の騎士は女神の加護)
@@ -1315,6 +1317,24 @@
       u.extraSkills = (p.extraSkills || u.extraSkills || []).slice();
       quietRounds = 0;
       push({ type: "phase2", actor: u.side, forecast: fc(), text: `${ptext || `${before}が真の姿を現した!`}(HP${u.hp})` });
+      // v2.1.7:アシュナードが変身したあと、選んだ援軍(opts.ashAlly)が相手の代わりに戦う(『援軍』スキルと同じ。倒れたら元のキャラが戦う)
+      const o = other(u);
+      if (opts.ashAlly && !o.returnTo && o.hp > 0) {
+        const ally = opts.ashAlly;
+        const owner = { ...o, reinforced: true };
+        const au = makeUnit(ally, ally.weapon, o.side);
+        if (au.laguz) au.laguz.transformed = true;
+        const name = o.name;
+        Object.assign(o, {
+          char: ally, name: au.name, className: au.className, weapon: au.weapon, equip: au.equip, stats: au.stats,
+          maxHp: au.maxHp, hp: au.hp, elem: au.elem, bio: C.biorhythm[1], skill: ally.skill || null, extraSkills: (ally.extraSkills || []).slice(), status: null, sleep: null,
+          debuff: {}, buff: {}, roarStacks: 0, rageOn: false, broken: false, cancelNext: 0, laguz: au.laguz, phase2: null, ys: null,
+          returnTo: owner, reinforced: true, lateBloom: false, mercyUsed: false, rumbleShown: false, goddessShown: false,
+          teamFearSelf: false, mind: 0, shackleMag: 0, potion: 0, potionStr: 0, transferDone: true, curseDone: true, elited: true, absorbBothShown: false,
+          paralysis: null, swappedRound: 0,
+        });
+        push({ type: "swap", actor: o.side, char: ally, weaponId: ally.weapon, ashAlly: true, forecast: fc(), text: `${name}の援軍:${ally.name}が代わりに戦う!(HP${o.hp})` });
+      }
       return true;
     };
     // v1.6.3:『手加減』のHP+3(最大HPと今のHP)。v1.6.4:+5
@@ -1446,10 +1466,12 @@
       let reason = "";
       if (round === 1) {
         const d = opts.firstSide ? { side: opts.firstSide, reason: opts.firstReason || "" } : decideFirst(left, right, rng);
+        if (opts.alwaysFirst) { d.side = opts.alwaysFirst; d.reason = opts.firstReason || ""; } // v2.1.7:闘技場(連戦)はいつも自分が先攻
         first = units[d.side];
         reason = d.reason;
         firstR1 = first;
-      } else if (lp && !rp) { first = left; reason = priorityReason(left); }
+      } else if (opts.alwaysFirst) { first = units[opts.alwaysFirst]; reason = "(いつも先攻)"; }
+      else if (lp && !rp) { first = left; reason = priorityReason(left); }
       else if (rp && !lp) { first = right; reason = priorityReason(right); }
       else if (lp && rp) { first = rng.next() < 0.5 ? left : right; reason = "(先攻効果が重なったためランダム)"; }
       else {

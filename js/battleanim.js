@@ -2423,6 +2423,9 @@ const CHARS = {
              beast: 'crow_b', bst: { hit: 90, dmg: 10, crt: 12 }, brange: 28 },
   rdragon_f: { name: 'カリナ', cls: '赤竜', wpn: 'ブレス', hp: 38, st: { hit: 78, dmg: 4, crt: 0 }, range: 24, accent: '#c0302a', tint: '#ffb0b8', skill: '紅蓮の咆哮', style: 'laguz', kin: 'rdragon',
              beast: 'rdragon_fb', bst: { hit: 82, dmg: 15, crt: 3 }, brange: 80 }, // v1.9.5:化身は薄い赤
+  // v2.1.7:獅子(ジフカ。アイクモードのアシュナード戦の援軍)。動きは虎と同じ(kin)、絵は新しく作った獅子
+  lion:    { name: 'ジフカ', cls: '獅子', wpn: '爪', hp: 40, st: { hit: 80, dmg: 4, crt: 0 }, range: 24, accent: '#c8964a', tint: '#ffe0a0', skill: '獅子王の牙', style: 'laguz', kin: 'tiger',
+             beast: 'lion_b', bst: { hit: 86, dmg: 16, crt: 6 }, brange: 48 },
   // v1.9.0:ロード(アイク)・ワルキューレ・漆黒の騎士・アシュナード
   lord:    { name: 'アイク', cls: 'ロード', wpn: 'ラグネル', hp: 30, st: { hit: 88, dmg: 12, crt: 10 }, range: 34, accent: '#2a4a8a', tint: '#a8c0ff', skill: '蒼天一閃', style: 'ike' }, // v1.9.10:専用の動き(大剣ラグネル)
   lord_sword: { name: 'アイク', cls: 'ロード', wpn: 'リガルソード', hp: 30, st: { hit: 88, dmg: 12, crt: 10 }, range: 34, accent: '#2a4a8a', tint: '#a8c0ff', skill: '蒼天一閃', style: 'ike' }, // v1.9.10:ラグネル以外の剣。v2.0.1:ラグネルと同じ動き(衝撃波だけはラグネルのとき)
@@ -2440,7 +2443,7 @@ const units = { s: null, a: null };
 // 追撃（2回攻撃の2撃目）のモーションがあるキャラ
 // ラグズの種類（男女で別のキャラでも、同じ種類なら同じ動き）
 const kin = u => CHARS[u.base].kin || u.base;
-const FOLLOW = new Set(['pegasus', 'dragon', 'dragon_f', 'sknight', 'sknight_f', 'valkyrie', 'lknight', 'lknight_f', 'aknight', 'aknight_f', 'bknight', 'bknight_m', 'archer', 'archer_f', 'allen', 'allen_old', 'shizuka', 'soldier', 'soldier_f', 'warrior', 'thief', 'thief_f', 'ranger', 'cat', 'cat_m', 'tiger', 'tiger_f', 'hawk', 'hawk_f', 'crow', 'crow_m', 'rdragon', 'rdragon_f', 'lord', 'lord_sword', 'kuro', 'ashnard', 'armor']); // v33見本:重歩兵にも追撃
+const FOLLOW = new Set(['pegasus', 'dragon', 'dragon_f', 'sknight', 'sknight_f', 'valkyrie', 'lknight', 'lknight_f', 'aknight', 'aknight_f', 'bknight', 'bknight_m', 'archer', 'archer_f', 'allen', 'allen_old', 'shizuka', 'soldier', 'soldier_f', 'warrior', 'thief', 'thief_f', 'ranger', 'cat', 'cat_m', 'tiger', 'tiger_f', 'hawk', 'hawk_f', 'crow', 'crow_m', 'rdragon', 'rdragon_f', 'lion', 'lord', 'lord_sword', 'kuro', 'ashnard', 'armor']); // v33見本:重歩兵にも追撃
 let T = 0;
 const GLOW = ['#fff6a0', '#ffc040', '#ff7030'];
 function drawSprite(u, x, y, alpha, opt = {}) {
@@ -2681,7 +2684,16 @@ function draw() {
   for (const c of clones) drawSprite(c.u, c.x, FLOOR + c.dy, c.a, { ghost: true, pose: c.pose, dir: c.dir, tint: lethalFx ? SIL : c.tint || null, sil: !!lethalFx });
   const order = Object.values(units).sort((a, b) => (a.front ? 1 : 0) - (b.front ? 1 : 0));
   for (const u of order) if (u.mcircle && u.alpha > 0) { u.mcircle.t++; drawMageCircle(u); } // v31見本
-  for (const u of order) drawUnit(u, u.x, u.koHold && u.hp <= 0 ? 1 : u.alpha); // v2.1.6:koHold は倒れても残す
+  for (const u of order) {
+    // v2.1.7:変身後のアシュナードを倒した:乗り手だけ消え、竜(ラジャイオン)は倒れて残る(ashFall)
+    if (u.ashFall) {
+      const f = u.ashFall;
+      drawSprite(u, u.x, FLOOR + f.dy, 1, { pose: f.pose });
+      if (f.rider > 0) drawSprite(u, u.x, FLOOR + f.dy, f.rider, { pose: 'hurt' });
+      continue;
+    }
+    drawUnit(u, u.x, u.koHold && u.hp <= 0 ? 1 : u.alpha); // v2.1.6:koHold は倒れても残す
+  }
   for (const u of order) if (u.fbook && u.alpha > 0) drawFloatBook(u);
   if (!ougiBg) { drawStageFront(); drawWeatherFront(); }
   for (const f of projs) f();
@@ -7525,6 +7537,7 @@ const CLASS_SPR = [
   [/虎/, (g) => (g === '女' ? 'tiger_f' : 'tiger')],
   [/タカ/, (g) => (g === '女' ? 'hawk_f' : 'hawk')],
   [/カラス/, (g) => (g === '男' ? 'crow_m' : 'crow')],
+  [/獅子/, () => 'lion'], // v2.1.7
   [/竜/, (g) => (g === '女' ? 'rdragon_f' : 'rdragon')],
 ];
 const CASTERS = { light: ['cleric', 'priest'], flame: ['mage', 'mage_m'], thunder: ['mage', 'mage_m'], wind: ['mage', 'mage_m'] };
@@ -7803,6 +7816,30 @@ async function vanish(side) {
   }
   d.alpha = 0;
 }
+// v2.1.7:変身後のアシュナードを倒した(ガトー指示)。アシュナードだけが赤黒い光の粒になって消え、
+//   乗っていた黒い竜(ラジャイオン)は乗り手のいないまま、地面へ落ちて倒れる(消えずに残る)
+async function ashFall(side) {
+  if (!sideReady()) return;
+  const d = unitOf(side);
+  if (!SPR[d.kind] || !SPR[d.kind].frames.ddown) return vanish(side);
+  d.koHold = true;
+  const f = d.ashFall = { pose: 'dgone', rider: 1, dy: d.dy || 0 };
+  const b = bodyBox(d);
+  for (let i = 0; i < 70; i++) {
+    f.rider = Math.max(0, 1 - i / 60);
+    d.flash = 0;
+    if (i % 2 === 0 && f.rider > 0) {
+      const x = d.x + (d.dir < 0 ? 4 : -4) + (Math.random() - 0.5) * 16, y = FLOOR + f.dy - b.h * 0.55 - Math.random() * b.h * 0.45;
+      fx.push({ x, y, life: 30 + (Math.random() * 16 | 0), max: 46, colors: ['#ff6040', '#c02030', '#5a0a18', '#200008'], vx: (Math.random() - 0.5) * 0.6, vy: -0.3 - Math.random() * 0.4, size: 3, grav: -0.02, bubble: true });
+    }
+    await frame();
+  }
+  f.rider = 0;
+  for (let i = 0; i < 26; i++) { f.pose = 'dfall'; f.dy = (d.dy || 0) * (1 - i / 26); await frame(); }
+  f.pose = 'ddown'; f.dy = 0; shake = Math.max(shake, 10); shakeAmp = 2;
+  for (let i = 0; i < 12; i++) addPx(d.x + (Math.random() - 0.5) * 50, FLOOR - 1, 22, DUST, (Math.random() - 0.5) * 1.2, -0.4 - Math.random() * 0.5, 2);
+  for (let i = 0; i < 30; i++) await frame();
+}
 // 倒れた(ポイズン・暴発など、攻撃以外で)
 async function ko(side) {
   if (!sideReady()) return;
@@ -7858,7 +7895,7 @@ function setAilments(side, list) { if (sideReady()) unitOf(side).ail = (list || 
 
 global.BattleAnim = {
   mount, unmount, setup, setHp, setStats, setSkills, setClass, attack,
-  ougiSelf, transform, ko, holdKo, vanish, hurt, heal, sleep, glow, popAt, setGauge, bonusTag, elemOff, setAilments, ailmentMarks,
+  ougiSelf, transform, ko, holdKo, vanish, ashFall, hurt, heal, sleep, glow, popAt, setGauge, bonusTag, elemOff, setAilments, ailmentMarks,
   flush, spriteFor, moveFor, setTime, getTime: () => timeOfDay, setWeather, getWeather: () => weather, WEATHERS, setStage, getStage: () => stage, STAGES, INDOOR, setScene, getScene: () => ({ stage, time: timeOfDay, weather }), resolveScene, previewScene, TIMES, SCENE_LABELS,
   onKo: (f) => { onKo = f || null; }, // v1.8.1:HPが0になった瞬間に呼ぶ(side)
   onGuard: (f) => { onGuard = f || null; }, // v1.8.5:大盾・翼の守護・影・キャンセルで防いだ瞬間に呼ぶ(rec)

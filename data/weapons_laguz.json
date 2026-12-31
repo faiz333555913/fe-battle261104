@@ -55,6 +55,25 @@
       "exclusiveOwner": "獅子(除外)"
     },
     {
+      "name": "爪(ジフカ)",
+      "weaponLv": null,
+      "price": null,
+      "might": 11,
+      "hit": 95,
+      "weight": 1,
+      "uses": null,
+      "crit": 0,
+      "range": [
+        1,
+        1
+      ],
+      "weaponExp": null,
+      "effect": null,
+      "exclusive": true,
+      "exclusiveOwner": "ジフカ",
+      "note": "v2.1.7:アシュナード戦の援軍ジフカ専用。数値はティバーン・ネサラ専用と同じ考えで、獅子の爪の威力+1・命中+5(自分で決めた)"
+    },
+    {
       "name": "鉤爪(タカ)",
       "weaponLv": null,
       "price": null,

@@ -4591,6 +4591,20 @@ window.GAME_DATA = {
     ],
     "colorGroup": "dragon",
     "banned": true
+   },
+   {
+    "name": "獅子",
+    "untransformed": "獣牙族(獅子)",
+    "tribe": "獣牙族",
+    "gender": "男",
+    "moveType": "歩行",
+    "weapon": "爪(獅子)",
+    "effectivenessTags": [
+     "獣牙族"
+    ],
+    "colorGroup": "tiger",
+    "banned": true,
+    "note": "v2.1.7:アイクモードのアシュナード戦の援軍ジフカ専用(ガトー指示)。キャラ作成では出ない(banned)。化身で力+8・技+4・速さ+3・守備+5・魔防+3(元データの差のまま)"
    }
   ],
   "gaugeBonusByTribe": {
@@ -4601,7 +4615,8 @@ window.GAME_DATA = {
    "カラス": 8,
    "猫(女)": 4,
    "猫(男)": 4,
-   "虎": 0
+   "虎": 0,
+   "獅子": 0
   },
   "gaugeBonusNote": "v1.3.3:クラス別の指定(gaugeBonusByClass)を優先。タカ+8・カラス+10。指定がなければ部族別(gaugeBonusByTribe) v1.4.4:タカ+8→+6、猫0→+2(ガトー指示) v1.4.5:カラス+10→+8(ガトー指示) v1.6.4:猫+2→+4、虎0→+2(ガトー指示「猫の初期化身ゲージを4、虎を2に」) v1.8.2:猫+4→+6(ガトー指示「猫の初期化身ゲージを4から6に」) v1.8.4:猫+6→+4、虎+2→0(ガトー指示「虎の初期化身ゲージを2→0」「猫の初期化身ゲージを6→4」)",
   "transformExtra": {
@@ -4674,6 +4689,25 @@ window.GAME_DATA = {
      "effect": null,
      "exclusive": true,
      "exclusiveOwner": "獅子(除外)"
+    },
+    {
+     "name": "爪(ジフカ)",
+     "weaponLv": null,
+     "price": null,
+     "might": 11,
+     "hit": 95,
+     "weight": 1,
+     "uses": null,
+     "crit": 0,
+     "range": [
+      1,
+      1
+     ],
+     "weaponExp": null,
+     "effect": null,
+     "exclusive": true,
+     "exclusiveOwner": "ジフカ",
+     "note": "v2.1.7:アシュナード戦の援軍ジフカ専用。数値はティバーン・ネサラ専用と同じ考えで、獅子の爪の威力+1・命中+5(自分で決めた)"
     },
     {
      "name": "鉤爪(タカ)",

@@ -34,6 +34,12 @@
   const KO = global.Knockout;
   let koState = null, koMatch = null;
   const KO_KEY = "arenaBattle.knockout";
+  // v2.1.7:連勝チャレンジ(原作の闘技場のように、HPが0になるまで連戦)。勝ち抜き戦のしくみ(koState・koMatch)を使い、保存先だけ別にする
+  const GT_KEY = "arenaBattle.gauntlet", GT_BEST_KEY = "arenaBattle.gauntletBest", GT_NAME = "連勝チャレンジ";
+  let koMode = "ko"; // "ko"(勝ち抜き戦)/ "gt"(連勝チャレンジ)
+  const koKey = () => (koMode === "gt" ? GT_KEY : KO_KEY);
+  function setKoMode(m) { if (koMode !== m) { koMode = m; koState = null; koMatch = null; } }
+  const isGt = () => koMode === "gt";
   // v1.7.0:3on3(計算は js/teambattle.js)
   const TB = global.TeamBattle;
 
@@ -54,7 +60,8 @@
     if (name === "asetup") renderArcSetup();
     if (name === "arcade") renderArcade();
     if (name === "ttsetup") renderTTSetup(); // v1.7.0
-    if (name === "ko") renderKo(); // v1.9.0
+    if (name === "ko") { setKoMode("ko"); renderKo(); } // v1.9.0
+    if (name === "gauntlet") { setKoMode("gt"); renderGt(); } // v2.1.7
     if (name !== "battle") battle.team = null;
     $("#tt-topnext").hidden = true; // v1.7.4
     arcStatsSync(); // v1.8.2
@@ -353,23 +360,24 @@
     const saved = loadArc();
     // v1.6.1:アイクモードはキャラがいなくても遊べる
     $("#btn-mode-arcade").disabled = false;
-    $("#arc-mode-note").textContent = saved ? (saved.done ? "結果を見る" : `続きから(${A_.isIke(saved) ? "アイク・" : A_.isTeam(saved) ? "チーム戦・" : ""}${A_.stageName(saved.stage, saved)})`) : n < 1 ? "アイクモードで遊べる" : "1人もしくはチーム戦で連戦を勝ち抜く";
+    $("#arc-mode-note").textContent = saved ? (saved.done ? "結果を見る" : `続きから(${A_.isIke(saved) ? "アイク・" : A_.isTeam(saved) ? "チーム戦・" : ""}${A_.stageName(saved.stage, saved)})`) : n < 1 ? "アイクモードで遊べる" : "1人で連戦を勝ち抜く・アイクモード";
   }
   // v1.7.4:アーケードの中の 1対1(キャラ1人以上)/ 3on3(3人以上)/ アイクモード(いつでも)
   function updateArcSubButtons() {
     const n = S.list().filter((c) => !isBanned(c)).length;
     $("#btn-arc-normal").disabled = n < 1;
     $("#arc-normal-note").textContent = n < 1 ? "キャラが1人以上必要" : "1人で11連戦を勝ち抜く";
-    $("#btn-arc-team").disabled = n < A_.TEAM_SIZE;
-    $("#arc-team-note").textContent = n < A_.TEAM_SIZE ? `キャラが3人以上必要(いま${n}人)` : "3人のチームで11連戦を勝ち抜く";
   }
   // v1.7.0:3on3は、出られるキャラが3人以上いないと選べない
   function updateTTButton() {
     const n = S.list().filter((c) => !isBanned(c)).length;
     $("#btn-mode-ko").disabled = n < KO.SIZE; // v1.9.0
-    $("#ko-mode-note").textContent = n < KO.SIZE ? `キャラが3人以上必要(いま${n}人)` : loadKo() ? (koState.done ? "結果を見る" : "続きから") : "3人が1人ずつ順番に1対1。勝てばHPそのまま次の相手へ";
-    $("#btn-mode-3on3").disabled = n < TB.SIZE;
-    $("#tt-mode-note").textContent = n < TB.SIZE ? `キャラが3人以上必要(いま${n}人)` : "3人が同時に戦う。相手の王を倒せば勝ち";
+    const peek = (key) => { try { return JSON.parse(global.localStorage.getItem(key) || "null"); } catch (e) { return null; } };
+    const ko = peek(KO_KEY), gt = peek(GT_KEY);
+    $("#ko-mode-note").textContent = n < KO.SIZE ? `キャラが3人以上必要(いま${n}人)` : ko ? (ko.done ? "結果を見る" : "続きから") : "3人が1人ずつ順番に1対1。勝てばHPそのまま次の相手へ";
+    // v2.1.7:チーム戦(3on3)のかわりに連勝チャレンジ
+    $("#btn-mode-gauntlet").disabled = n < 1;
+    $("#gt-mode-note").textContent = n < 1 ? "キャラが1人以上必要" : gt && !gt.done ? `続きから(${gt.wins || 0}連勝中)` : "HPが0になるまで連戦。何連勝できるか";
   }
   $("#btn-battle-mode").addEventListener("click", openModeMenu);
   $("#btn-mode-back").addEventListener("click", closeModeMenu);
@@ -401,7 +409,7 @@
     asetup.mode = b.dataset.arc;
     goto(loadArc() ? "arcade" : "asetup");
   }));
-  $("#btn-mode-3on3").addEventListener("click", () => { if (!modeBusy) goto("ttsetup"); });
+  $("#btn-mode-gauntlet").addEventListener("click", () => { if (!modeBusy) goto("gauntlet"); }); // v2.1.7:チーム戦(3on3)のかわり
   $("#btn-mode-ko").addEventListener("click", () => { if (!modeBusy) goto("ko"); }); // v1.9.0
 
   // 画面のどこを押しても始まる
@@ -741,6 +749,8 @@
         <dt>21戦版の最高記録</dt><dd>${!a.longBest ? "―" : a.longBest >= A_.LONG.BOSS ? "FINAL(ヴォルグラン)まで" : `${a.longBest}体目まで`}</dd>
         <dt>21戦版 制覇(ヴォルグラン)</dt><dd><b>${a.final || 0}</b>回</dd>
       </dl>
+      <h4 class="sub rec-h">連勝チャレンジ</h4>
+      <dl class="rec-list"><dt>最高記録</dt><dd><b>${gtBest(c.id)}</b>連勝</dd><dt>挑戦</dt><dd><b>${(gtBestAll()[c.id] || {}).plays || 0}</b>回</dd></dl>
       <p class="muted rec-note">記録は v1.9.5 から。1対1の試合(闘技場・勝ち抜き戦・トーナメント・アーケード)を1試合ずつ数えます(チーム戦(3on3)は入りません)。</p></div>`;
   }
   let listTab = "status"; // くわしくのページ:"status"(能力値)/"record"(戦績)
@@ -1215,6 +1225,7 @@
   // v1.5.0:先に決まっているスキル { left, right }(なければ null)
   function fixedSkills(L, R) {
     if (arcMatch) return null; // アーケードは arcSkills で決める
+    if (koMatch && KO.isGauntlet(koState)) return { left: koState.skills[L.char.id] || null, right: koState.skills[R.char.id] || null, left2: (koState.skills2 || {})[L.char.id] || null, right2: null }; // v2.1.7:連勝チャレンジは最初に選んだ2つ
     if (koMatch) return { left: koState.skills[L.char.id] || null, right: koState.skills[R.char.id] || null }; // v1.9.0:最初に決めたスキル
     if (tourMatch) {
       return tourState.skillMode === "carry" ? { left: tourState.skills[L.char.id] || null, right: tourState.skills[R.char.id] || null } : null;
@@ -1270,8 +1281,9 @@
     }
     if (koMatch) {
       // v1.9.0:3対3は最初に決めたスキル
-      const info = UI.skillInfo(u.skill);
-      return `<div class="skill-pick carry${ptInfoOpen[u.side] ? " info-open" : ""}"><span class="sp-k">スキル</span>${u.skill ? UI.skillChip(u.skill, false) : '<span class="muted">なし</span>'}${extraSkillChips(u)}${ptInfoBtn(u.side)}<p class="sp-desc">${UI.esc(info ? info.description : "")}</p>${ptInfoBox(u, [u.skill])}</div>`;
+      const list = [u.skill, ...(KO.isGauntlet(koState) ? u.extraSkills || [] : [])].filter(Boolean); // v2.1.7:連勝チャレンジはスキル2つ
+      const desc = list.map((n) => { const x = UI.skillInfo(n); return x ? `${list.length > 1 ? `${n}:` : ""}${x.description}` : ""; }).filter(Boolean).join("\n");
+      return `<div class="skill-pick carry${ptInfoOpen[u.side] ? " info-open" : ""}"><span class="sp-k">スキル</span>${list.length ? list.map((n) => UI.skillChip(n, false)).join("") : '<span class="muted">なし</span>'}${extraSkillChips(u)}${ptInfoBtn(u.side)}<p class="sp-desc">${UI.esc(desc).replace(/\n/g, "<br>")}</p>${ptInfoBox(u, list)}</div>`;
     }
     if (!tourMatch || tourState.skillMode !== "carry") return ptOnlySkillHtml(u);
     const info = UI.skillInfo(u.skill);
@@ -2220,6 +2232,7 @@
   function defeatTalkFoe() {
     if (!battle.arc || !arcState || !A_.isIke(arcState)) return false;
     const I = A_.IKE;
+    if (battle.R && battle.R.char && battle.R.char.ashnard) return true; // v2.1.7:アシュナードは倒れても消えない(変身前はそのまま変身、変身後は竜だけ残る)
     return [I.GLOMEL, I.BOSS, I.BRYCE].includes(battle.arc.stage);
   }
   // 会話が終わったら消す(アニメなし=カードの表示のときは、カードをふっと消す)
@@ -2613,6 +2626,7 @@
     $$(".btn-rematch").forEach((b) => (b.disabled = true));
     stopBattle();
     let first = B.decideFirst(L, R, battleRng);
+    if (koMatch && KO.isGauntlet(koState)) first = { side: "left", reason: "(いつも先攻)" }; // v2.1.7:連勝チャレンジはいつも自分が先攻
     const arcNow = arc ? { ...arcMatch } : null;
     if (arc && A_.consumeStone(arcState)) saveArc(); // v1.9.0:化身の石を使った
     if (arc && A_.consumeHoly(arcState)) saveArc(); // v2.0.0:聖水を使った
@@ -2641,7 +2655,7 @@
     $("#tt-result").hidden = true; // v1.7.0
     $("#tt-strip").hidden = true;
     battle.team = null;
-    battle.ko = koMatch ? { ...koMatch } : null; // v1.9.0
+    battle.ko = koMatch ? { ...koMatch, gt: isGt() } : null; // v1.9.0 v2.1.7:gt=連勝チャレンジ
     battle.tour = tourMatch ? { ...tourMatch } : null;
     battle.arc = arcMatch ? { ...arcMatch, roundOne: !!battleExtra().roundOne, timeLimit: !!battleExtra().timeLimit } : null;
     // v1.6.1:アイクモードの11体目(漆黒の騎士)は、戦いの前にセリフ
@@ -2693,7 +2707,18 @@
           reason = "(前の試合で後攻)";
         }
       }
-      const sim = B.simulate(B.cloneUnit(L), B.cloneUnit(R), battleRng, { firstSide, firstReason: reason, ...(battle.arc ? battleExtra(battle.arc) : {}) });
+      const simOpts = { firstSide, firstReason: reason, ...(battle.arc ? battleExtra(battle.arc) : {}), ...(battle.ko && battle.ko.gt ? { alwaysFirst: "left" } : {}) };
+      let sim;
+      battle.ashVariants = null; battle.ashChosen = null;
+      if (ashAllyBattle(L, R)) {
+        // v2.1.7:アシュナード戦の援軍。変身のあとに選ぶ援軍(呼ばない・ティバーン・ネサラ・ジフカ)ごとに、同じ乱数の列で先に計算しておく。
+        //   変身までの流れはどれも同じで、選んだところから選んだ援軍の計算に切りかえる(battle.events を入れかえる)
+        const seed = `ash|${Date.now()}|${battleRng.next()}`;
+        const run = (ally) => B.simulate(B.cloneUnit(L), B.cloneUnit(R), global.Rng.createSeededRng(seed), { ...simOpts, ashAlly: ally });
+        sim = run(null);
+        battle.ashVariants = { none: sim.events };
+        for (const k of A_.ASH_ALLY_KEYS) battle.ashVariants[k] = run(A_.ashAlly(k)).events;
+      } else sim = B.simulate(B.cloneUnit(L), B.cloneUnit(R), battleRng, simOpts);
       battle.events = sim.events;
       battle.idx = 0;
       battle.swaps = []; // v2.0.8
@@ -2706,7 +2731,7 @@
       setScore(need, wins, match, final);
       last = await play(token, need > 1 ? match : 0, final);
       if (!last) return; // 中断(画面移動など)
-      recMatch(L, R, sim, last.winner); // v1.9.5:戦績
+      recMatch(L, R, battle.ashChosen ? { ...sim, events: battle.events } : sim, last.winner); // v1.9.5:戦績
       if (last.winner !== "draw") wins[last.winner]++;
       setScore(need, wins, match);
       if (wins.left >= need || wins.right >= need) break;
@@ -3442,6 +3467,14 @@
       if (!vol || volRise) await runTalk(vol ? volgranRiseScript() : ashnardRiseScript());
       if (token !== battle.token) return false;
     }
+    // v2.1.7:アシュナードの変身のあと、ナーシルの会話 → 援軍を選ぶ(ガトー指示)。結果まで飛ばしているときも、選ぶ窓は出す
+    if (battle.ashVariants && !battle.ashChosen && !vol) {
+      const key = await ashAllyEvent(talk);
+      if (token !== battle.token) return false;
+      battle.ashChosen = key;
+      const ev = battle.ashVariants[key] || battle.ashVariants.none;
+      battle.events = ev;
+    }
     return true;
   }
 
@@ -3471,6 +3504,8 @@
   }
   async function playSwap(e, token) {
     const side = e.actor, key = side === "left" ? "L" : "R";
+    // v2.1.7:アシュナード戦の援軍が来た:来たときのセリフ → 入れかわる → (はじめてなら)アシュナードとの会話
+    if (e.ashAlly && !battle.skip) { await runTalk(ashAllyArriveScript(e.char.ashAlly)); if (token !== battle.token) return false; }
     battle.owner = battle.owner || {};
     if (e.back) {
       if (battle.owner[side]) battle[key] = battle.owner[side];
@@ -3487,7 +3522,32 @@
     const u = battle[key];
     flash(fighterEl(side), "transform-fx");
     arenaFx(`<small>${e.back ? "交代" : e.clone ? "分身" : "援軍"}</small>${UI.esc(u.name)}`, `fx-transform ${side}`, 1300);
-    return wait(1500, token);
+    const ok = await wait(1500, token);
+    if (ok && e.ashAlly) {
+      const k = e.char.ashAlly;
+      const seen = (arcState && arcState.ashAllyTalk) || {};
+      if (!seen[k]) {
+        if (arcState) { arcState.ashAllyTalk = { ...seen, [k]: true }; saveArc(); }
+        await runTalk(ashAllyVsScript(k));
+        if (token !== battle.token) return false;
+      }
+    }
+    return ok;
+  }
+  // v2.1.7:アシュナード戦の援軍のイベントを出す戦いか(アイクモードの変身前のアシュナードと、アイク)
+  function ashAllyBattle(L, R) {
+    return !!(battle.arc && arcState && A_.isIke(arcState) && R && R.char && R.char.ashnard === 1 && L && L.char && L.char.ike && A_.ashAlly);
+  }
+  // ナーシルの会話 → 中央の窓で選ぶ → 呼ばないときはナーシルの返事。戻り値:none / tibarn / naesala / giffca
+  async function ashAllyEvent(talk) {
+    let key = "none";
+    const opts = [["tibarn", "ティバーン"], ["naesala", "ネサラ"], ["giffca", "ジフカ"], ["none", "呼ばない"]];
+    await runTalk([
+      ...(talk ? ashAllyCallScript() : []),
+      { choice: opts.map((o) => o[1]), pick: (i) => { key = opts[i][0]; } },
+    ]);
+    if (key === "none" && talk) await runTalk(ashAllyDeclineScript());
+    return key;
   }
 
   // wins:N本先取のときの勝ち数(1本先取なら null)
@@ -3515,6 +3575,7 @@
     $$(".btn-rematch").forEach((b) => (b.hidden = inTour || inArc || inKo));
     $("#btn-back-prep").hidden = inTour || inArc || inKo;
     $("#ko-result").hidden = !inKo;
+    $("#btn-ko-next").textContent = inKo && battle.ko.gt ? `${GT_NAME}の画面へ` : "勝ち抜き戦の画面へ"; // v2.1.7
     if (inKo) koFinished(e);
     $("#tour-result").hidden = !inTour;
     $("#arc-result").hidden = !inArc;
@@ -3540,13 +3601,14 @@
   function loadKo() {
     if (koState) return koState;
     let st = null;
-    try { st = JSON.parse(global.localStorage.getItem(KO_KEY) || "null"); } catch (e) { st = null; }
+    try { st = JSON.parse(global.localStorage.getItem(koKey()) || "null"); } catch (e) { st = null; }
     if (st && !KO.valid(st, (id) => !!S.find(id))) { st = null; clearKo(); }
+    if (st && koMode === "gt" && !KO.isGauntlet(st)) { st = null; clearKo(); }
     koState = st;
     return st;
   }
-  function saveKo() { try { global.localStorage.setItem(KO_KEY, JSON.stringify(koState)); } catch (e) { /* 保存できなくても動く */ } }
-  function clearKo() { koState = null; koMatch = null; try { global.localStorage.removeItem(KO_KEY); } catch (e) { /* なし */ } }
+  function saveKo() { try { global.localStorage.setItem(koKey(), JSON.stringify(koState)); } catch (e) { /* 保存できなくても動く */ } }
+  function clearKo() { koState = null; koMatch = null; try { global.localStorage.removeItem(koKey()); } catch (e) { /* なし */ } }
   // チームの i 人目のキャラ(相手は、キャラ一覧のキャラか新しく生まれたキャラ)
   function koSaved(team, i) {
     if (team === "mine") return S.find(koState.mine[i]);
@@ -3562,6 +3624,12 @@
   }
   function koPrepInfo() {
     const cur = KO.current(koState);
+    if (KO.isGauntlet(koState)) { // v2.1.7
+      $("#tour-info").innerHTML = `<p class="ti-round">${GT_NAME} ・ ${cur.j + 1}人目の相手(いま${koState.wins || 0}連勝)</p>
+        <p class="ti-rule">1本先取 ・ いつも自分が先攻 ・ HPは回復しないまま次の相手へ ・ 引き分けは判定</p>
+        <button type="button" class="link-btn" data-goto="gauntlet">${GT_NAME}の画面へ戻る</button>`;
+      return;
+    }
     const pair = KO.isPair(koState); // v1.9.5:対抗戦
     $("#tour-info").innerHTML = `<p class="ti-round">${pair ? `勝ち抜き戦(対抗戦) ・ ${cur.i + 1}試合目 ${KO.ORDER_NAMES[cur.i]}どうし` : `勝ち抜き戦 ・ ${KO.ORDER_NAMES[cur.i]} vs 相手の${KO.ORDER_NAMES[cur.j]}`}</p>
       <p class="ti-rule">${pair ? "1本先取 ・ 3試合して勝ちの多いチームの勝ち ・ 引き分けは判定" : "1本先取 ・ 勝ったキャラは残りのHPのまま次の相手へ ・ 引き分けは判定"}</p>
@@ -3689,6 +3757,7 @@
   function koFinished(e) {
     const st = loadKo();
     if (!st || st.done || !battle.ko) return;
+    if (KO.isGauntlet(st)) { gtFinished(st, e); battle.ko = null; return; } // v2.1.7
     const end = battle.lastEnd || {};
     const a = koChar("mine"), b = koChar("foe");
     KO.report(st, e.winner === "left" ? "mine" : "foe", end, e.judge);
@@ -3702,7 +3771,7 @@
       : `${e.winner === "left" ? a.name : b.name}の勝ち。${e.winner === "left" ? `${a.name}は残りのHPのまま次の相手と戦います` : `次は${KO.ORDER_NAMES[st.at.mine]}の出番です`}`;
     battle.ko = null;
   }
-  $("#btn-ko-next").addEventListener("click", () => goto("ko"));
+  $("#btn-ko-next").addEventListener("click", () => goto(isGt() ? "gauntlet" : "ko"));
   $("#screen-ko").addEventListener("click", (e) => {
     const t = e.target;
     const li = t.closest("#ko-chars li[data-id]");
@@ -3740,6 +3809,154 @@
   });
   $("#screen-ko").addEventListener("keydown", (e) => {
     const li = e.target.closest && e.target.closest("#ko-chars li[data-id]");
+    if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); li.click(); }
+  });
+
+  // ================= v2.1.7:連勝チャレンジ(原作の闘技場モード。ガトー指示) =================
+  //   キャラを1人選び、最初だけ好きなスキルを2つ選ぶ。HPが0になるまで、新しく生まれた相手と1対1で連戦する(HP・化身ゲージは持ち越し)。
+  //   いつも自分が先攻。何連勝できたかをキャラごとに記録する(arenaBattle.gauntletBest)
+  const gtsetup = { pick: null, weapons: {}, skill1: {}, skill2: {} };
+  let gtMsg = "";
+  function gtBestAll() { try { return JSON.parse(global.localStorage.getItem(GT_BEST_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  const gtBest = (id) => (gtBestAll()[id] || {}).best || 0;
+  function gtRecord(id, wins) {
+    const all = gtBestAll(), r = all[id] || { best: 0, plays: 0 };
+    if (wins > r.best) { r.best = wins; r.at = Date.now(); }
+    all[id] = r;
+    try { global.localStorage.setItem(GT_BEST_KEY, JSON.stringify(all)); } catch (e) { /* 保存できなくても動く */ }
+    return r;
+  }
+  function gtPlayCount(id) {
+    const all = gtBestAll(), r = all[id] || { best: 0, plays: 0 };
+    r.plays = (r.plays || 0) + 1; all[id] = r;
+    try { global.localStorage.setItem(GT_BEST_KEY, JSON.stringify(all)); } catch (e) { /* なし */ }
+  }
+  function gtNextFoe(st) {
+    const me = S.find(st.mine[0]);
+    const g = randomFoeChar();
+    if (!g || !me) return;
+    g.id = `gt-foe-${st.foes.length}-${Math.floor(battleRng.next() * 1e9)}`;
+    KO.addFoe(st, g, me, battleRng);
+  }
+  function gtSkillPool(c, w) { return pickableSkills(B.makeUnit(c, w, "left")); }
+  function gtPicked(c) {
+    const w = c.weapons.includes(gtsetup.weapons[c.id]) ? gtsetup.weapons[c.id] : c.weapons[0];
+    const pool = gtSkillPool(c, w);
+    const s1 = pool.includes(gtsetup.skill1[c.id]) ? gtsetup.skill1[c.id] : pool[0] || null;
+    const rest = pool.filter((n) => n !== s1);
+    const s2 = rest.includes(gtsetup.skill2[c.id]) ? gtsetup.skill2[c.id] : rest[0] || null;
+    return { w, pool, s1, s2 };
+  }
+  function renderGt() {
+    const st = loadKo();
+    $("#gt-rule").textContent = "原作の闘技場のように、HPが0になるまで連戦します。最初だけスキルを2つ選び、いつも自分が先攻。HPは回復しないまま次の相手へ";
+    if (!st) { renderGtSetup(); return; }
+    const me = S.find(st.mine[0]);
+    const best = gtBest(me.id);
+    if (st.done || !KO.current(st)) {
+      $("#gt-body").innerHTML = `<div class="panel tour-next done"><p class="tn-head">${GT_NAME} 終了</p>
+        <p class="ko-res lose">${UI.esc(me.name)}は <b class="gt-wins">${st.wins || 0}連勝</b> で力尽きた${st.quit ? "(途中でやめた)" : ""}</p>
+        <p class="arc-note">${UI.esc(me.name)}の最高記録:<b>${best}連勝</b>${(st.wins || 0) >= best && (st.wins || 0) > 0 ? " ― 記録更新!" : ""}</p>
+        ${gtLogHtml(st)}
+        <div class="card-actions"><button type="button" class="btn btn-main" id="btn-gt-new">新しい${GT_NAME}</button></div></div>`;
+      return;
+    }
+    const cur = KO.current(st);
+    const a = KO.fighter(st, me.id, me), b = koSaved("foe", cur.j);
+    const u = B.makeUnit(a, st.weapons[me.id] || me.weapons[0], "left");
+    const sk = [st.skills[me.id], (st.skills2 || {})[me.id]].filter(Boolean).map((n) => UI.skillChip(n, false)).join("");
+    $("#gt-body").innerHTML = `<div class="panel tour-next"><p class="tn-head">次の相手<span>${cur.j + 1}人目 ・ いま <b class="gt-wins">${st.wins || 0}連勝</b> 中(最高記録 ${best}連勝)</span></p>
+        <div class="tn-vs">${arcFighter({ ...a, arcadeLv: a.level || 1 }, sk, st.weapons[me.id])}<b class="tn-v">VS</b>${arcFighter({ ...b, arcadeLv: b.level || 1 }, UI.skillChip(st.skills[b.id], false), st.weapons[b.id])}</div>
+        <div class="gt-hp"><span>${UI.esc(me.name)}のHP</span><div class="ko-hp"><i style="width:${Math.round((u.hp / u.maxHp) * 100)}%"></i></div><b>${u.hp}/${u.maxHp}</b></div>
+        <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-gt-prep">バトル準備へ</button></div>${gtMsg ? `<p class="tn-msg">${gtMsg}</p>` : ""}</div>
+      ${gtLogHtml(st)}
+      <div class="card-actions"><button type="button" class="btn" id="btn-gt-quit">ここでやめる(記録して終わる)</button></div>`;
+  }
+  function gtLogHtml(st) {
+    if (!st.log.length) return "";
+    const name = (key) => { const f = st.foes.find((x) => x.id === key); return f ? f.name : "?"; };
+    return `<details class="panel gt-log"><summary>戦いの記録(${st.log.length}戦)</summary><ol>${st.log.map((x) => `<li>${UI.esc(name(x.b))} に${x.winner === "mine" ? `${x.judge ? "判定" : ""}勝ち` : `${x.judge ? "判定" : ""}負け`}</li>`).join("")}</ol></details>`;
+  }
+  function renderGtSetup() {
+    const chars = S.list().filter((c) => !isBanned(c));
+    if (gtsetup.pick && !chars.some((c) => c.id === gtsetup.pick)) gtsetup.pick = null;
+    const list = chars.map((c) => {
+      const on = gtsetup.pick === c.id, b = gtBest(c.id);
+      return `<li data-id="${UI.esc(c.id)}" class="${on ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${on}">${UI.charIcon(c, "small")}
+        <div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}${b ? ` ・ 最高 ${b}連勝` : ""}</div></div>${on ? `<b class="ts-no ko-no">挑戦</b>` : ""}</li>`;
+    }).join("");
+    const c = gtsetup.pick && S.find(gtsetup.pick);
+    let slot = `<div class="tt-slot empty"><span class="muted">キャラを1人選んでください</span></div>`;
+    if (c) {
+      const p = gtPicked(c);
+      const wopts = c.weapons.map((id) => { const x = UI.charWeapon(c, id); return x ? `<option value="${UI.esc(id)}" ${id === p.w ? "selected" : ""}>${UI.esc(x.name)}(威力${x.might}・命中${x.hit}・必殺${x.crit}・重さ${x.weight})</option>` : ""; }).join("");
+      const sopt = (cur, skip) => p.pool.filter((n) => n !== skip).map((n) => `<option value="${UI.esc(n)}" ${n === cur ? "selected" : ""}>${UI.esc(n)}</option>`).join("");
+      const desc = [p.s1, p.s2].filter(Boolean).map((n) => { const x = UI.skillInfo(n); return x ? `<b>${UI.esc(n)}</b>:${UI.esc(x.description)}` : ""; }).join("<br>");
+      slot = `<div class="tt-slot">${UI.charIcon(c, "small")}<div class="tt-slot-body"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}<small>${UI.esc(c.className)}</small>${UI.elementBadge ? UI.elementBadge(c.element) : ""}</div>
+        <select class="gt-weapon" ${c.weapons.length < 2 ? "disabled" : ""} aria-label="武器">${wopts}</select>
+        <label class="gt-skill"><span class="sp-k">スキル1</span><select class="gt-skill1">${sopt(p.s1, null)}</select></label>
+        <label class="gt-skill"><span class="sp-k">スキル2</span><select class="gt-skill2">${sopt(p.s2, p.s1)}</select></label>
+        <p class="sp-desc">${desc}</p>${ttStatsHtml(c, null, [p.w])}<p class="muted">最高記録:<b>${gtBest(c.id)}連勝</b></p></div></div>`;
+    }
+    $("#gt-body").innerHTML = `<div class="tsetup ttsetup kosetup gtsetup"><div class="panel tsetup-rules">
+        <ul class="ts-note as-rules">
+          <li>キャラ一覧から1人を選び、武器と<b>スキルを2つ</b>選ぶ(スキルは最後まで同じ)</li>
+          <li>相手はランダムに生まれた、だれも知らないキャラ(1人ずつ。キャラ一覧には入らない)</li>
+          <li><b>いつも自分が先攻</b>。1本先取で、勝てば残りのHP(ラグズは化身ゲージも)のまま次の相手へ</li>
+          <li>HPが0になったら終わり。何連勝できたかが、キャラごとの最高記録になる</li>
+          <li>途中で「ここでやめる」もできる(そこまでの連勝が記録になる)</li>
+        </ul></div>
+      <div class="panel tsetup-pick"><div class="ts-pick-head"><span class="ts-picked">挑戦するキャラ</span><div class="spacer"></div><button type="button" class="btn btn-small" id="gt-random">ランダムで選ぶ</button></div>
+        <ul class="ts-chars" id="gt-chars">${list}</ul></div>
+      <div class="panel tt-team"><p class="side-label">挑戦するキャラ<small>武器とスキル2つを選べます</small></p>${slot}</div>
+      <div class="ts-start"><button type="button" class="btn btn-main" id="gt-start"${c ? "" : " disabled"}>${GT_NAME} 開始</button><p class="muted">${c ? "相手は開始のときに決まります" : "キャラを選んでください"}</p></div></div>`;
+  }
+  function gtStart() {
+    const c = gtsetup.pick && S.find(gtsetup.pick);
+    if (!c) return;
+    const p = gtPicked(c);
+    koState = KO.createGauntlet(c, { weapon: p.w, skill: p.s1, skill2: p.s2 });
+    gtNextFoe(koState);
+    gtPlayCount(c.id);
+    saveKo();
+    gtMsg = "";
+    renderGt();
+  }
+  function gtFinished(st, e) {
+    const me = S.find(st.mine[0]);
+    const end = battle.lastEnd || {};
+    KO.report(st, e.winner === "left" ? "mine" : "foe", end, e.judge);
+    const r = gtRecord(me.id, st.wins || 0);
+    if (!st.done) gtNextFoe(st);
+    saveKo();
+    $("#ko-result-text").textContent = st.done ? `${me.name}は力尽きた…${st.wins || 0}連勝(最高記録 ${r.best}連勝)`
+      : `${st.wins}連勝!${me.name}は残りのHPのまま次の相手と戦います${st.wins >= r.best && st.wins > 0 ? "(記録更新中)" : ""}`;
+  }
+  $("#screen-gauntlet").addEventListener("click", (e) => {
+    const t = e.target;
+    const li = t.closest("#gt-chars li[data-id]");
+    if (li) { gtsetup.pick = gtsetup.pick === li.dataset.id ? null : li.dataset.id; renderGtSetup(); return; }
+    if (t.id === "gt-random") { const l = S.list().filter((c) => !isBanned(c)); if (l.length) gtsetup.pick = l[Math.floor(battleRng.next() * l.length)].id; renderGtSetup(); return; }
+    if (t.id === "gt-start") { gtStart(); return; }
+    if (t.id === "btn-gt-prep") { koMatch = { n: koState.log.length + 1 }; goto("prep"); return; }
+    if (t.id === "btn-gt-new") { clearKo(); renderGt(); return; }
+    if (t.id === "btn-gt-quit") {
+      if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "本当にやめる?(もう一度押す)"; return; }
+      koState.done = true; koState.quit = true; koState.result = "quit";
+      gtRecord(koState.mine[0], koState.wins || 0);
+      saveKo(); renderGt();
+    }
+  });
+  $("#screen-gauntlet").addEventListener("change", (e) => {
+    const c = gtsetup.pick && S.find(gtsetup.pick);
+    if (!c) return;
+    if (e.target.matches(".gt-weapon")) gtsetup.weapons[c.id] = e.target.value;
+    if (e.target.matches(".gt-skill1")) gtsetup.skill1[c.id] = e.target.value;
+    if (e.target.matches(".gt-skill2")) gtsetup.skill2[c.id] = e.target.value;
+    renderGtSetup();
+  });
+  $("#screen-gauntlet").addEventListener("keydown", (e) => {
+    const li = e.target.closest && e.target.closest("#gt-chars li[data-id]");
     if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); li.click(); }
   });
 
@@ -3995,7 +4212,7 @@
     const on = !!tourMatch || !!arcMatch || !!koMatch;
     $("#battle-options").hidden = on;
     $("#tour-info").hidden = !on;
-    $("#prep-title").textContent = arcMatch ? "アーケード ― バトル準備" : tourMatch ? "トーナメント ― バトル準備" : koMatch ? "勝ち抜き戦 ― バトル準備" : "バトル準備";
+    $("#prep-title").textContent = arcMatch ? "アーケード ― バトル準備" : tourMatch ? "トーナメント ― バトル準備" : koMatch ? `${isGt() ? GT_NAME : "勝ち抜き戦"} ― バトル準備` : "バトル準備";
     if (!on) return;
     if (arcMatch) { arcPrepInfo(); return; }
     if (koMatch) { koPrepInfo(); return; } // v1.9.0
@@ -5775,6 +5992,23 @@
       if (ms != null) t = setTimeout(done, reduceMotion() ? Math.min(ms, 200) : ms);
     });
   }
+  // v2.1.7:会話の途中で、画面のまん中に選ぶ窓を出す。戻り値:選んだ番号
+  function talkChoice(list) {
+    const el = $("#talk-choice");
+    $("#talk-skip").hidden = true;
+    return new Promise((resolve) => {
+      el.innerHTML = list.map((t, i) => `<button type="button" class="talk-choice-btn" data-i="${i}">${UI.esc(t)}</button>`).join("");
+      el.hidden = false;
+      talkWake = null;
+      const btns = $$(".talk-choice-btn", el);
+      if (btns[0]) btns[0].focus();
+      btns.forEach((b) => b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        el.hidden = true; el.innerHTML = "";
+        resolve(Number(b.dataset.i));
+      }));
+    });
+  }
   async function talkDark(on, ms = 700) {
     const d = $("#talk-dark");
     talkEl.hidden = false;
@@ -5842,6 +6076,8 @@
       box.hidden = true;
       if (st.dark !== undefined) { await talkDark(st.dark, st.ms ?? 700); continue; }
       if (st.wait) { if (!talkSkip) await talkWait(st.wait); continue; }
+      // v2.1.7:選ぶ窓(画面のまん中)。会話をスキップしていても出す
+      if (st.choice) { const i = await talkChoice(st.choice); if (st.pick) st.pick(i); continue; }
       if (st.banner) {
         banner.className = "talk-banner " + (st.cls || "");
         banner.innerHTML = `<b>${UI.esc(st.banner)}</b>${st.sub ? `<small>${UI.esc(st.sub)}</small>` : ""}<em>タップで次へ</em>`;
@@ -6063,6 +6299,66 @@
     say(IKE_, "メダリオンを手にして…\nまだ、正気を……？"),
     say(ASH, "くくくくくくく\n……………参る……"),
   ];
+  // v2.1.7:変身後のアシュナード戦の援軍(ガトー指示のセリフ)
+  const NASIR = "ナーシル", TIBARN = "ティバーン", NAESALA = "ネサラ", GIFFCA = "ジフカ";
+  const ashAllyCallScript = () => [
+    say(NASIR, "……アイク！\nこのままでは勝てない。"),
+    say(NASIR, "他の部隊にまわっている\n強靭な戦い手を…\nここに呼び寄せるんだ！"),
+  ];
+  const ashAllyDeclineScript = () => [
+    say(NASIR, "……本気かい？\n……………………\n………わかったよ。"),
+    say(NASIR, "それが君の選んだ道なら…\n私は何も言わない。"),
+    say(NASIR, "…………君を信じる。"),
+  ];
+  const ASH_ALLY_ARRIVE = {
+    tibarn: () => [
+      say(TIBARN, "…よぉ、待たせたな。"),
+      say(TIBARN, "……こいつがデイン王か？\nとんだ化け物になっちまったな。\n全身から負の気が… 溢れ出てやがるぜ。"),
+      say(TIBARN, "まぁ、まかせておけよ。\n俺が必ず…\nこいつを仕留めてやる！"),
+    ],
+    naesala: () => [
+      say(NAESALA, "…来たぜ。"),
+      say(NAESALA, "！！"),
+      say(NAESALA, "……まさか…\nこいつが…デイン王か！？\nすっかり化物になっちまって……"),
+      say(NAESALA, "なぁ…これと戦えって？\n本気で？"),
+      say(NAESALA, "…勘弁願いたいぜ……"),
+      say(NAESALA, "………ったく！"),
+    ],
+    giffca: () => [
+      say(GIFFCA, "…待たせたな。"),
+      say(GIFFCA, "……これは…\n自らにメダリオンを使ったか……\n…………愚かな………"),
+    ],
+  };
+  const ashAllyArriveScript = (k) => (ASH_ALLY_ARRIVE[k] ? ASH_ALLY_ARRIVE[k]() : []);
+  const ASH_ALLY_VS = {
+    tibarn: () => [
+      say(ASH, "タカ王か！\nここで貴様に会えるとはな……"),
+      say(ASH, "実に！\n実に嬉しいぞ！"),
+      say(TIBARN, "ああ……俺もだぜ。"),
+      say(TIBARN, "てめえを潰してえ衝動を\nこれ以上は抑えられねえからな。"),
+      say(ASH, "ふはははははははは\nそれでいい！\nそれでこそ戦だ！"),
+      say(TIBARN, "さあ、\nとっとと始めようぜ？"),
+    ],
+    naesala: () => [
+      say(NAESALA, "その状態のあんたとってだけで\nやる気が失せる話だな……"),
+      say(NAESALA, "たいした報酬があるわけじゃなし……\nなあ、俺を雇わないか？"),
+      say(ASH, "ほう…　再びデインに寝返ると？"),
+      say(NAESALA, "たんまり\nはずんでくれるんなら、な。"),
+      say(ASH, "今さら戯言はよせ、カラス。\n貴様の目は今も\n我の隙を狙っておるではないか？"),
+      say(NAESALA, "……参ったね。\nじゃ　小細工なしでやるとするか。"),
+      say(NAESALA, "逝けよ、狂王。\nあんたを生かしといても…\nろくなことにはならない。"),
+    ],
+    giffca: () => [
+      say(ASH, "貴様が…\n噂に聞く獅子王の影か……"),
+      say(ASH, "影が実体を離れてどうする？\n獅子王は、我が恐ろしくて\n姿を現せんとでもいうつもりか？"),
+      say(GIFFCA, "……デイン王の力…\n侮れぬからこそ、私が来たのだ。"),
+      say(GIFFCA, "ここで止められなくば、\n次におまえと戦うことになるのは――\nガリアにおわす、我が王だ……"),
+      say(GIFFCA, "まずは、この偽者で\nおまえの戦力…測らせてもらうぞ！"),
+      say(ASH, "ふっ\n獅子王のため捨石となる覚悟か。"),
+      say(ASH, "獣の分際で…\n小賢しい策を弄しおるわ！"),
+    ],
+  };
+  const ashAllyVsScript = (k) => (ASH_ALLY_VS[k] ? ASH_ALLY_VS[k]() : []);
   // v1.6.4:変身後のアシュナードを倒した → アシュナードのセリフ → 消滅の演出 → アイクのセリフ → フェードアウト → ALL CLEAR
   const ashnardEndScript = () => [
     say(ASH, "くく……良い……\n良いぞ、実に良い！\nもっと……もっとだ……！"),
@@ -6076,6 +6372,8 @@
   const ikeFallScript = () => [say(IKE_, "畜生……っ！　俺は……\nここまで来て……！\n……すまない、エリンシア……")];
   // v1.6.4:アシュナードの消滅の演出(赤黒い光に包まれ、灰のように崩れて消える)
   async function ashnardVanish() {
+    // v2.1.7:戦闘アニメのときは、アシュナードだけが消え、竜(ラジャイオン)は倒れて残る(ガトー指示)
+    if (BA && anim.shown && BA.ashFall) { await BA.ashFall("right"); return; }
     const el = fighterEl("right");
     if (!el) return;
     const arena = $("#arena");

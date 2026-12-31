@@ -3230,3 +3230,22 @@ body:has(#screen-prep.active) .topbar #btn-prep-pick { left: auto; right: 8px; t
 
 /* v2.1.4:会話ウィンドウは、セリフが1行・2行のときも必ず3行ぶんの大きさ(ガトー指示。バトルウィンドウに重ねたときも高さが変わらない) */
 .talk-box.on-hud .talk-text { min-height: calc(1.75em * 3); min-height: 3lh; }
+/* v2.1.7:会話の途中で選ぶ窓(アシュナード戦の援軍)。画面のまん中に、会話ウィンドウと同じ色の枠 */
+.talk-choice { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 3; display: flex; flex-direction: column; gap: 8px; min-width: min(280px, 80vw);
+  padding: 16px 18px; background: linear-gradient(180deg, rgb(29, 42, 102), rgb(20, 29, 74)); border: 2px solid var(--gold-soft); border-radius: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, .6); cursor: default; }
+.talk-choice[hidden] { display: none; }
+.talk-choice-btn { font: inherit; font-size: 1.05rem; color: #fff; background: rgba(255, 255, 255, .04); border: 1px solid rgba(216, 183, 90, .35); border-radius: 6px; padding: 8px 14px; text-align: left; cursor: pointer; letter-spacing: .08em; }
+.talk-choice-btn:hover, .talk-choice-btn:focus-visible { outline: none; border-color: var(--gold); background: rgba(216, 183, 90, .18); color: #ffe9a0; }
+.talk-choice-btn:hover::before, .talk-choice-btn:focus-visible::before { content: "▶ "; color: var(--gold); }
+/* v2.1.7:連勝チャレンジ */
+.gt-wins { color: #ffe9a0; font-size: 1.15em; text-shadow: 0 0 10px rgba(255, 200, 60, .55); }
+.gt-hp { display: flex; align-items: center; gap: 10px; margin: 8px 4px 4px; font-size: .9rem; }
+.gt-hp .ko-hp { flex: 1; max-width: 260px; }
+.gt-skill { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.gt-skill select { flex: 1; min-width: 0; }
+.gtsetup .tt-slot select.gt-weapon { margin-top: 6px; }
+.gt-log { margin-top: 10px; padding: 8px 14px; }
+.gt-log summary { cursor: pointer; color: var(--gold); }
+.gt-log ol { margin: 6px 0 0; padding-left: 1.6em; font-size: .9rem; max-height: 220px; overflow: auto; }
+.gt-weapon, .gt-skill select { width: 100%; min-width: 0; background: #0f1528; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font-size: .82rem; }
+.gt-skill .sp-k { flex: 0 0 auto; color: var(--gold); font-size: .82rem; }

@@ -17,6 +17,26 @@
   const SIZE = 3;
   const ORDER_NAMES = ["先鋒", "中堅", "大将"];
   const isPair = (state) => !!state && state.format === "pair"; // v1.9.5
+  // v2.1.7:連勝チャレンジ(原作の闘技場のように、HPが0になるまで1人で連戦する。ガトー指示)。勝ち抜き戦のしくみをそのまま使う
+  //   mine は1人、foes は勝つたびに1人ずつ増える(main.js が addFoe で足す)。スキルは最初に選んだ2つ(skills と skills2)
+  const isGauntlet = (state) => !!state && state.format === "gauntlet";
+  function createGauntlet(me, opts = {}) {
+    const state = {
+      v: 1, size: 1, format: "gauntlet", foeType: "new", mine: [me.id], foes: [],
+      skills: { [me.id]: opts.skill || null }, skills2: { [me.id]: opts.skill2 || null },
+      weapons: { [me.id]: me.weapons.includes(opts.weapon) ? opts.weapon : me.weapons[0] },
+      hp: {}, gauge: {}, at: { mine: 0, foe: 0 }, log: [], done: false, result: null, wins: 0,
+    };
+    return state;
+  }
+  // 次の相手を足す(スキルは抽選、武器は自分に一番ダメージの大きいもの)
+  function addFoe(state, foe, me, rng) {
+    state.foes.push({ ...foe });
+    const w = bestWeapon(foe, [me]);
+    state.weapons[foe.id] = w;
+    state.skills[foe.id] = rng ? B.drawSkill(B.makeUnit(foe, w, "right"), rng) : null;
+    return state;
+  }
 
   // mine:自分のキャラ3人(保存されたキャラ)、foes:相手の3人(キャラ一覧のキャラ、または新しく生まれたキャラ)
   // opts:{ foeType:"list"|"new", rng }
@@ -68,6 +88,7 @@
   // いまの組み合わせ { a:自分の key, b:相手の key }(終わっていれば null)
   function current(state) {
     if (state.done) return null;
+    if (isGauntlet(state)) return state.foes[state.at.foe] ? { a: state.mine[0], b: keyOfFoe(state, state.at.foe), i: 0, j: state.at.foe } : null; // v2.1.7
     if (isPair(state)) { const n = state.log.length; return { a: state.mine[n], b: keyOfFoe(state, n), i: n, j: n }; } // v1.9.5
     return { a: state.mine[state.at.mine], b: keyOfFoe(state, state.at.foe), i: state.at.mine, j: state.at.foe };
   }
@@ -76,6 +97,18 @@
     const cur = current(state);
     if (!cur) return state;
     state.log.push({ a: cur.a, b: cur.b, winner, judge: !!judge });
+    if (isGauntlet(state)) {
+      // v2.1.7:勝てば残りのHPのまま次の相手へ(相手は main.js が足す)。負けたら終わり
+      if (winner === "mine") {
+        const hp = end.hp ? end.hp.left : null;
+        if (hp != null) state.hp[cur.a] = Math.max(1, hp);
+        const g = end.laguz ? end.laguz.left : null;
+        if (g) state.gauge[cur.a] = { gauge: g.gauge, transformed: !!g.transformed };
+        state.wins = (state.wins || 0) + 1;
+        state.at.foe++;
+      } else { state.done = true; state.result = "lose"; }
+      return state;
+    }
     if (isPair(state)) {
       // v1.9.5:対抗戦。HPは持ち越さない。3試合が終わったら、勝ちの多いチームの勝ち
       if (state.log.length >= SIZE) {
@@ -112,8 +145,9 @@
     return state.log.reduce((a, x) => { a[x.winner]++; return a; }, { mine: 0, foe: 0 });
   }
   function valid(state, exists) {
+    if (isGauntlet(state)) return !!(state.v === 1 && Array.isArray(state.mine) && state.mine.length === 1 && state.mine.every(exists) && Array.isArray(state.foes)); // v2.1.7
     return !!(state && state.v === 1 && Array.isArray(state.mine) && state.mine.length === SIZE && state.mine.every(exists)
       && Array.isArray(state.foes) && state.foes.every((f) => (typeof f === "string" ? exists(f) : f && f.id)));
   }
-  global.Knockout = { SIZE, ORDER_NAMES, isPair, wins, create, current, report, fighter, isOut, valid, keyOfFoe, bestWeapon };
+  global.Knockout = { SIZE, ORDER_NAMES, isPair, isGauntlet, createGauntlet, addFoe, wins, create, current, report, fighter, isOut, valid, keyOfFoe, bestWeapon };
 })(window);
