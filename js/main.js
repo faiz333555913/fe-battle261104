@@ -1203,7 +1203,31 @@
     if (arcMatch) arcSkills(L, R, false);
     // v2.0.7:転写(バトル準備で選んだ武器の効果を、使う武器にコピー。選ばなければ効果の多い武器)
     L.transferFrom = transferPick("left"); R.transferFrom = transferPick("right");
+    newSkillPrep(L, "left"); newSkillPrep(R, "right"); // v2.1.8
     return { L, R };
+  }
+  // v2.1.8:新スキル『絶好調』(バイオリズムはいつも好調)・『元素の調律』(バトル準備で2つ目の属性を選ぶ)
+  const ownSkills = (u) => [u.skill, ...(u.extraSkills || []), ...DB.weaponSkillsOf(u.weapon), ...((u.char && u.char.accSkills) || [])].filter(Boolean);
+  const ELEMS = () => Object.keys(DB.elementBonus);
+  function newSkillPrep(u, side) {
+    const own = ownSkills(u);
+    if (own.includes("絶好調")) u.bio = C.biorhythm.find((x) => x.name === "好調");
+    if (!own.includes("元素の調律") || !u.char || u.char.element2) return;
+    const p = prep[side] || {};
+    const list = ELEMS().filter((x) => x !== u.char.element);
+    let el = list.includes(p.elem2) ? p.elem2 : null;
+    if (!el) { // 選んでいないとき(抽選で付いたとき・敵)はランダム。バトル準備と戦闘で同じにするため prep にしまう
+      if (!list.includes(p.elem2Auto)) p.elem2Auto = list[Math.floor(Math.random() * list.length)];
+      el = p.elem2Auto;
+    }
+    u.char = { ...u.char, element2: el, elemTuned: true };
+  }
+  function elemTuneHtml(side, u) {
+    if (!ownSkills(u).includes("元素の調律") || !u.char || !u.char.elemTuned || (arcMatch && side !== "left")) return "";
+    const base = u.char.element, cur = prep[side] && prep[side].elem2;
+    const opts = ELEMS().filter((x) => x !== base).map((x) => `<option value="${UI.esc(x)}" ${x === cur ? "selected" : ""}>${UI.esc(x)}</option>`).join("");
+    return `<div class="skill-pick carry elemtune-pick"><label><span class="sp-k">元素の調律</span><select class="elemtune-select" data-side="${side}"><option value="" ${cur ? "" : "selected"}>おまかせ(${UI.esc(u.char.element2)})</option>${opts}</select></label>
+      <p class="sp-desc">2つ目の属性を選びます(${UI.esc(base)}と同じ属性は選べません)</p></div>`;
   }
   // v2.0.7:転写の武器選び(味方専用。アーケードの敵は転写を持たない)
   function transferPick(side) {
@@ -1338,6 +1362,9 @@
     const names = prep[side] ? activeBoosts(side, boostSkillsOf(u)) : [];
     if (names.includes("エリート") && !c.elited) B.promote(c);
     if (names.includes("勇将")) c.braveView = true; // v2.1.6:HPが半分以下になって勇将が発動したときの戦闘予測
+    // v2.1.8:死線(HP1で耐えたあと)・大器晩成(5ラウンド目から)の発動後も見られる(表示だけ。ガトー指示)
+    if (names.includes("死線")) c.deathLine = true;
+    if (names.includes("大器晩成") && !c.lateBloom) { c.lateBloom = true; c.maxHp += C.lateBloomer.amount; c.hp += C.lateBloomer.amount; }
     if (prep[side] && boostOn(side)) {
       if (names.includes("手加減") && !c.mercyHp && C.mercy.stats.includes("hp")) { c.maxHp += C.mercy.amount; c.hp += C.mercy.amount; }
     } else if (prep[side] && boostSkillsOf(u).includes("手加減")) {
@@ -1366,10 +1393,12 @@
     if (own.includes("エリート") && u.char.race !== "ラグズ" && !u.char.noElite && DB.promotionOf(u.className)) out.push("エリート");
     if (own.includes("手加減")) out.push("手加減");
     if (own.includes("勇将")) out.push("勇将"); // v2.1.6
+    if (own.includes("死線")) out.push("死線"); // v2.1.8:一定の条件で能力値が変わるスキル(ガトー指示)
+    if (own.includes("大器晩成")) out.push("大器晩成");
     return out;
   }
   // v2.1.6:いま表示に入れるもの。手加減はスイッチ ON(最初から ON)、エリート・勇将は「発動後」スイッチ ON(最初は OFF)のとき
-  const VIEW_BOOSTS = ["エリート", "勇将"];
+  const VIEW_BOOSTS = ["エリート", "勇将", "死線", "大器晩成"]; // v2.1.8:死線・大器晩成も(最初は OFF)
   const activeBoosts = (side, names) => names.filter((n) => (VIEW_BOOSTS.includes(n) ? boostViewOn(side) : boostOn(side)));
   function boostedChar(char, names) {
     const c = { ...char, stats: { ...char.stats }, statsHuman: char.statsHuman ? { ...char.statsHuman } : char.statsHuman };
@@ -1378,6 +1407,10 @@
       for (const k of DB.STAT_KEYS) c.stats[k] = Math.max(c.stats[k], Math.min(c.stats[k] + (p.base[k] - p.from[k]), p.max[k]));
       c.className = p.name; c.maxStats = p.max; c.arcadeLv = c.arcadeLv ? 1 : c.arcadeLv;
     }
+    // v2.1.8:大器晩成(5ラウンド目から体格以外+5)。戦闘と同じく、手加減・勇将より前に足す
+    if (names.includes("大器晩成")) {
+      for (const k of DB.STAT_KEYS) if (k !== "con") { c.stats[k] += C.lateBloomer.amount; if (c.statsHuman) c.statsHuman[k] += C.lateBloomer.amount; }
+    }
     if (names.includes("手加減")) {
       for (const k of C.mercy.stats) { c.stats[k] += C.mercy.amount; if (c.statsHuman) c.statsHuman[k] += C.mercy.amount; }
     }
@@ -1385,6 +1418,10 @@
     if (names.includes("勇将")) {
       const m = char.ike || char.ikeMode ? C.brave.ikeRate : C.brave.rate;
       for (const k of ["str", "skl", "spd"]) { c.stats[k] = Math.floor(c.stats[k] * m); if (c.statsHuman) c.statsHuman[k] = Math.floor(c.statsHuman[k] * m); }
+    }
+    // v2.1.8:死線(HP1で耐えたあと 力・速さ+5、守備・魔防・幸運-5)
+    if (names.includes("死線")) {
+      for (const [k, v] of Object.entries(C.deathLine.stats)) { c.stats[k] = Math.max(0, c.stats[k] + v); if (c.statsHuman) c.statsHuman[k] = Math.max(0, c.statsHuman[k] + v); }
     }
     return c;
   }
@@ -1464,8 +1501,8 @@
           ${UI.fighterHeader(shown, { bio: me.bio, hideWeak: true, noIconWeapon: true })}
           ${UI.statGrid(shown, { element: true, form: view, foeElement: foe.char.element, afterElement: formToggle(side, char), compare: shown !== char ? char : null })}
           <h4 class="sub weapon-head">この対戦で使う武器<span class="wtype${Array.from(UI.weaponTypeLabel(char, me.weapon.id)).length > 1 ? " w2" : ""}" title="武器の種類">${UI.esc(UI.weaponTypeLabel(char, me.weapon.id))}</span></h4>
-          <div class="weapon-list">${weapons}</div>${arcItemHtml(side)}
-          ${skillPickHtml(side, me)}${carrySkillHtml(me)}${transferHtml(side, me)}${oneShotHtml(side, me)}${ysPrepHtml(side, me)}
+          <div class="weapon-list">${weapons}</div>${arcItemHtml(side)}${koMatch && isGt() && koState && side === "left" ? gtItemsHtml(koState, "prep") : ""}
+          ${skillPickHtml(side, me)}${carrySkillHtml(me)}${transferHtml(side, me)}${elemTuneHtml(side, me)}${oneShotHtml(side, me)}${ysPrepHtml(side, me)}
         </div>`;
     }
     // 予測:ラグズは切り替えボタンの表示(化身前/化身後)で計算する
@@ -1587,6 +1624,9 @@
       renderPrepSides();
     } else if (e.target.matches(".skill-select")) {
       prep[e.target.dataset.side].skill = e.target.value; // v1.5.0:スキル選択
+      renderPrepSides();
+    } else if (e.target.matches(".elemtune-select")) { // v2.1.8:元素の調律の2つ目の属性
+      prep[e.target.dataset.side].elem2 = e.target.value || null;
       renderPrepSides();
     } else if (e.target.matches(".transfer-select")) { // v2.0.7:転写する武器
       const side = e.target.dataset.side, v = e.target.value || null;
@@ -2622,6 +2662,7 @@
       if (prep[side] && prep[side].boost === false && boostSkillsOf(u).includes("手加減")) u.mercyDisabled = true;
       if (!ysOn(side)) u.ys = null; // v2.0.1:マイスキルを OFF にした
       if (prep[side] && prep[side].oneShot === false && hasOneShot(u)) u.oneShotDisabled = true; // v2.1.1:一発屋を OFF にした
+      newSkillPrep(u, side); // v2.1.8:抽選で付いた絶好調・元素の調律も
     }
     $("#btn-start").disabled = true;
     $$(".btn-rematch").forEach((b) => (b.disabled = true));
@@ -3821,8 +3862,76 @@
   // ================= v2.1.7:連勝チャレンジ(原作の闘技場モード。ガトー指示) =================
   //   キャラを1人選び、最初だけ好きなスキルを2つ選ぶ。HPが0になるまで、新しく生まれた相手と1対1で連戦する(HP・化身ゲージは持ち越し)。
   //   いつも自分が先攻。何連勝できたかをキャラごとに記録する(arenaBattle.gauntletBest)
-  const gtsetup = { pick: null, weapons: {}, skill1: {}, skill2: {} };
+  const gtsetup = { pick: null, weapons: {}, skill1: {}, skill2: {}, step: "pick", sort: "new", dir: "asc", view: "human" }; // v2.1.8:step = "pick"(キャラ選択)→ "skill"(スキル選択)
   let gtMsg = "";
+  // v2.1.8:連勝チャレンジの道具(傷薬・特効薬。それぞれ3回まで)・敵の変更(10連勝ごとに1回)・ドロップ(10%)。ガトー指示
+  const GT_ITEMS = {
+    vulnerary: { name: "傷薬", heal: 10, desc: "HPを10回復" },
+    elixir: { name: "特効薬", full: true, desc: "HPを全回復" },
+  };
+  const GT = { itemMax: 3, rerollEvery: 10, dropPercent: 10, dropElixir: 30, noSkills: ["女神の加護"] };
+  function gtInit(st) { // v2.1.7 の途中の記録にも、道具と敵の変更を足す
+    if (!st) return st;
+    if (!st.items) st.items = { vulnerary: GT.itemMax, elixir: GT.itemMax };
+    if (!st.rerolled) st.rerolled = {};
+    return st;
+  }
+  const gtBlock = (st) => Math.floor((st.wins || 0) / GT.rerollEvery);
+  const gtCanReroll = (st) => !!st && !st.done && !!KO.current(st) && !gtInit(st).rerolled[gtBlock(st)];
+  function gtMaxHp(st) {
+    const me = S.find(st.mine[0]);
+    return me ? B.makeUnit(me, st.weapons[me.id] || me.weapons[0], "left").maxHp : 0;
+  }
+  function gtHpNow(st) { const id = st.mine[0], max = gtMaxHp(st); return { hp: st.hp[id] != null ? Math.min(max, st.hp[id]) : max, max }; }
+  function gtUseItem(st, key) {
+    const it = GT_ITEMS[key];
+    gtInit(st);
+    if (!it || !(st.items[key] > 0)) return false;
+    const { hp, max } = gtHpNow(st);
+    if (hp >= max) return false;
+    const to = it.full ? max : Math.min(max, hp + it.heal);
+    st.items[key]--;
+    st.hp[st.mine[0]] = to;
+    gtMsg = `${it.name}を使った!HPが${to - hp}回復(${to}/${max})`;
+    saveKo();
+    return true;
+  }
+  function gtItemsHtml(st, where) {
+    gtInit(st);
+    const { hp, max } = gtHpNow(st);
+    const rows = Object.entries(GT_ITEMS).map(([k, it]) => {
+      const left = st.items[k] || 0;
+      const ctl = left > 0 ? `<button type="button" class="btn btn-small" data-gtitem="${k}"${hp >= max ? " disabled" : ""}>使う</button><small>残り${left}回</small>` : `<small class="muted">使い切りました</small>`;
+      return `<div class="arc-item-row"><b>${UI.esc(it.name)}</b>${ctl}<p class="arc-item-desc">${UI.esc(it.desc)}(${GT.itemMax}回まで)</p></div>`;
+    }).join("");
+    return `<h4 class="sub item-head">アイテム<small class="muted gt-hpnow">HP ${hp}/${max}</small></h4>${rows}${where === "prep" && gtMsg ? `<p class="tn-msg gt-itemmsg">${gtMsg}</p>` : ""}`;
+  }
+  // 勝ったとき 10% でドロップ(傷薬 70%・特効薬 30%。持てるのは3回まで。いっぱいのときはもう一方)
+  function gtDrop(st) {
+    gtInit(st);
+    if (battleRng.next() * 100 >= GT.dropPercent) return null;
+    let k = battleRng.next() * 100 < GT.dropElixir ? "elixir" : "vulnerary";
+    if (st.items[k] >= GT.itemMax) k = k === "elixir" ? "vulnerary" : "elixir";
+    if (st.items[k] >= GT.itemMax) return null;
+    st.items[k]++;
+    return GT_ITEMS[k].name;
+  }
+  function gtReroll(st) {
+    if (!gtCanReroll(st)) return false;
+    const me = S.find(st.mine[0]);
+    const g = randomFoeChar();
+    if (!g || !me) return false;
+    g.id = `gt-foe-${st.foes.length}-${Math.floor(battleRng.next() * 1e9)}`;
+    const old = st.foes[st.at.foe];
+    st.foes.splice(st.at.foe, 1);
+    if (old) { delete st.weapons[old.id]; delete st.skills[old.id]; }
+    KO.addFoe(st, g, me, battleRng);
+    st.foes.splice(st.at.foe, 0, st.foes.pop()); // 今の相手の場所に入れる
+    st.rerolled[gtBlock(st)] = true;
+    gtMsg = "相手を変えた!";
+    saveKo();
+    return true;
+  }
   function gtBestAll() { try { return JSON.parse(global.localStorage.getItem(GT_BEST_KEY) || "{}") || {}; } catch (e) { return {}; } }
   const gtBest = (id) => (gtBestAll()[id] || {}).best || 0;
   function gtRecord(id, wins) {
@@ -3844,7 +3953,8 @@
     g.id = `gt-foe-${st.foes.length}-${Math.floor(battleRng.next() * 1e9)}`;
     KO.addFoe(st, g, me, battleRng);
   }
-  function gtSkillPool(c, w) { return pickableSkills(B.makeUnit(c, w, "left")); }
+  // v2.1.8:スキルの候補から『女神の加護』を外す(ガトー指示)
+  function gtSkillPool(c, w) { return pickableSkills(B.makeUnit(c, w, "left")).filter((n) => !GT.noSkills.includes(n)); }
   function gtPicked(c) {
     const w = c.weapons.includes(gtsetup.weapons[c.id]) ? gtsetup.weapons[c.id] : c.weapons[0];
     const pool = gtSkillPool(c, w);
@@ -3853,8 +3963,20 @@
     const s2 = rest.includes(gtsetup.skill2[c.id]) ? gtsetup.skill2[c.id] : rest[0] || null;
     return { w, pool, s1, s2 };
   }
+  // v2.1.8:挑戦するキャラの能力値は、アーケードのキャラ選択と同じ横線のグラフ(ラグズは化身前/化身後のスイッチ)
+  function gtCharPanel(c, opts = {}) {
+    const laguz = c.race === "ラグズ" && c.statsHuman;
+    const view = laguz ? gtsetup.view : "transformed";
+    const toggle = laguz ? `<label class="form-switch" data-view="${view}" title="能力値の表示(化身前/化身後)">
+      <span class="fs-l">化身前</span><input type="checkbox" class="form-check gt-form" ${view === "transformed" ? "checked" : ""} aria-label="化身後の能力値を表示">
+      <span class="fx-switch" aria-hidden="true"></span><span class="fs-r">化身後</span></label>` : "";
+    return `<div class="side-top"><p class="side-label">${opts.label || "挑戦するキャラ"}${opts.small ? `<small>${opts.small}</small>` : ""}</p><div class="side-switches">${toggle}</div></div>
+      ${UI.fighterHeader(c, { element: true })}
+      ${UI.statGrid(c, { element: true, form: view })}
+      ${opts.weapons === false ? "" : `<h4 class="sub weapon-head">武器</h4>${UI.weaponCards(c)}`}`;
+  }
   function renderGt() {
-    const st = loadKo();
+    const st = gtInit(loadKo());
     $("#gt-rule").textContent = "原作の闘技場のように、HPが0になるまで連戦します。最初だけスキルを2つ選び、いつも自分が先攻。HPは回復しないまま次の相手へ";
     if (!st) { renderGtSetup(); return; }
     const me = S.find(st.mine[0]);
@@ -3871,80 +3993,121 @@
     const a = KO.fighter(st, me.id, me), b = koSaved("foe", cur.j);
     const u = B.makeUnit(a, st.weapons[me.id] || me.weapons[0], "left");
     const sk = [st.skills[me.id], (st.skills2 || {})[me.id]].filter(Boolean).map((n) => UI.skillChip(n, false)).join("");
-    $("#gt-body").innerHTML = `<div class="panel tour-next"><p class="tn-head">次の相手<span>${cur.j + 1}人目 ・ いま <b class="gt-wins">${st.wins || 0}連勝</b> 中(最高記録 ${best}連勝)</span></p>
+    const rr = gtCanReroll(st);
+    const nextR = (gtBlock(st) + 1) * GT.rerollEvery;
+    $("#gt-body").innerHTML = `<div class="gt-play"><div class="panel tour-next"><p class="tn-head">次の相手<span>${cur.j + 1}人目 ・ いま <b class="gt-wins">${st.wins || 0}連勝</b> 中(最高記録 ${best}連勝)</span></p>
         <div class="tn-vs">${arcFighter({ ...a, arcadeLv: a.level || 1 }, sk, st.weapons[me.id])}<b class="tn-v">VS</b>${arcFighter({ ...b, arcadeLv: b.level || 1 }, UI.skillChip(st.skills[b.id], false), st.weapons[b.id])}</div>
         <div class="gt-hp"><span>${UI.esc(me.name)}のHP</span><div class="ko-hp"><i style="width:${Math.round((u.hp / u.maxHp) * 100)}%"></i></div><b>${u.hp}/${u.maxHp}</b></div>
-        <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-gt-prep">バトル準備へ</button></div>${gtMsg ? `<p class="tn-msg">${gtMsg}</p>` : ""}</div>
+        <div class="card-actions tn-buttons"><button type="button" class="btn btn-main" id="btn-gt-prep">バトル準備へ</button>
+          <button type="button" class="btn" id="btn-gt-reroll"${rr ? "" : " disabled"} title="今の相手を別の相手に変える(${GT.rerollEvery}連勝ごとに1回)">敵の変更${rr ? "(1回)" : `(次は${nextR}連勝から)`}</button></div>${gtMsg ? `<p class="tn-msg">${gtMsg}</p>` : ""}
+        <div class="gt-items">${gtItemsHtml(st, "gt")}</div></div>
+      <div class="panel as-detail gt-detail">${gtCharPanel(a, { small: `いま${st.wins || 0}連勝中` })}</div></div>
       ${gtLogHtml(st)}
       <div class="card-actions"><button type="button" class="btn" id="btn-gt-quit">ここでやめる(記録して終わる)</button></div>`;
   }
   function gtLogHtml(st) {
     if (!st.log.length) return "";
     const name = (key) => { const f = st.foes.find((x) => x.id === key); return f ? f.name : "?"; };
-    return `<details class="panel gt-log"><summary>戦いの記録(${st.log.length}戦)</summary><ol>${st.log.map((x) => `<li>${UI.esc(name(x.b))} に${x.winner === "mine" ? `${x.judge ? "判定" : ""}勝ち` : `${x.judge ? "判定" : ""}負け`}</li>`).join("")}</ol></details>`;
+    return `<details class="panel gt-log"><summary>戦いの記録(${st.log.length}戦)</summary><ol>${st.log.map((x) => `<li>${UI.esc(name(x.b))} に${x.winner === "mine" ? `${x.judge ? "判定" : ""}勝ち` : `${x.judge ? "判定" : ""}負け`}${x.drop ? `(${UI.esc(x.drop)}を手に入れた)` : ""}</li>`).join("")}</ol></details>`;
   }
+  const GT_RULES = [
+    "キャラ一覧から1人を選び、次の画面で武器とスキルを2つ選ぶ(スキルは最後まで同じ。女神の加護は選べない)",
+    "相手はランダムに生まれた、だれも知らないキャラ(1人ずつ。キャラ一覧には入らない)",
+    "いつも自分が先攻。1本先取で、勝てば残りのHP(ラグズは化身ゲージも)のまま次の相手へ",
+    `傷薬(HP10回復)・特効薬(HP全回復)をそれぞれ${GT.itemMax}回まで持つ。バトル準備で使える。勝つと${GT.dropPercent}%でドロップ`,
+    `敵の変更は${GT.rerollEvery}連勝ごとに1回(アーケードと同じ)`,
+    "HPが0になったら終わり。何連勝できたかが、キャラごとの最高記録になる(途中で「ここでやめる」もできる)",
+  ];
   function renderGtSetup() {
     const chars = S.list().filter((c) => !isBanned(c));
     if (gtsetup.pick && !chars.some((c) => c.id === gtsetup.pick)) gtsetup.pick = null;
-    const list = chars.map((c) => {
-      const on = gtsetup.pick === c.id, b = gtBest(c.id);
-      return `<li data-id="${UI.esc(c.id)}" class="${on ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${on}">${UI.charIcon(c, "small")}
-        <div class="li-text"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}</div><div class="li-sub">${UI.esc(c.className)}${b ? ` ・ 最高 ${b}連勝` : ""}</div></div>${on ? `<b class="ts-no ko-no">挑戦</b>` : ""}</li>`;
-    }).join("");
     const c = gtsetup.pick && S.find(gtsetup.pick);
-    let slot = `<div class="tt-slot empty"><span class="muted">キャラを1人選んでください</span></div>`;
-    if (c) {
-      const p = gtPicked(c);
-      const wopts = c.weapons.map((id) => { const x = UI.charWeapon(c, id); return x ? `<option value="${UI.esc(id)}" ${id === p.w ? "selected" : ""}>${UI.esc(x.name)}(威力${x.might}・命中${x.hit}・必殺${x.crit}・重さ${x.weight})</option>` : ""; }).join("");
-      const sopt = (cur, skip) => p.pool.filter((n) => n !== skip).map((n) => `<option value="${UI.esc(n)}" ${n === cur ? "selected" : ""}>${UI.esc(n)}</option>`).join("");
-      const desc = [p.s1, p.s2].filter(Boolean).map((n) => { const x = UI.skillInfo(n); return x ? `<b>${UI.esc(n)}</b>:${UI.esc(x.description)}` : ""; }).join("<br>");
-      slot = `<div class="tt-slot">${UI.charIcon(c, "small")}<div class="tt-slot-body"><div class="li-name">${UI.esc(c.name)}${UI.genderMark(c)}<small>${UI.esc(c.className)}</small>${UI.elementBadge ? UI.elementBadge(c.element) : ""}</div>
-        <select class="gt-weapon" ${c.weapons.length < 2 ? "disabled" : ""} aria-label="武器">${wopts}</select>
-        <label class="gt-skill"><span class="sp-k">スキル1</span><select class="gt-skill1">${sopt(p.s1, null)}</select></label>
-        <label class="gt-skill"><span class="sp-k">スキル2</span><select class="gt-skill2">${sopt(p.s2, p.s1)}</select></label>
-        <p class="sp-desc">${desc}</p>${ttStatsHtml(c, null, [p.w])}<p class="muted">最高記録:<b>${gtBest(c.id)}連勝</b></p></div></div>`;
-    }
-    $("#gt-body").innerHTML = `<div class="tsetup ttsetup kosetup gtsetup"><div class="panel tsetup-rules">
-        <ul class="ts-note as-rules">
-          <li>キャラ一覧から1人を選び、武器と<b>スキルを2つ</b>選ぶ(スキルは最後まで同じ)</li>
-          <li>相手はランダムに生まれた、だれも知らないキャラ(1人ずつ。キャラ一覧には入らない)</li>
-          <li><b>いつも自分が先攻</b>。1本先取で、勝てば残りのHP(ラグズは化身ゲージも)のまま次の相手へ</li>
-          <li>HPが0になったら終わり。何連勝できたかが、キャラごとの最高記録になる</li>
-          <li>途中で「ここでやめる」もできる(そこまでの連勝が記録になる)</li>
-        </ul></div>
-      <div class="panel tsetup-pick"><div class="ts-pick-head"><span class="ts-picked">挑戦するキャラ</span><div class="spacer"></div><button type="button" class="btn btn-small" id="gt-random">ランダムで選ぶ</button></div>
+    if (!c) gtsetup.step = "pick";
+    if (gtsetup.step === "skill" && c) { renderGtSkill(c); return; }
+    // v2.1.8:キャラ選択はアーケードのキャラ選択と同じ作り(左:説明、まん中:キャラ一覧、右:能力値のグラフと武器)
+    const o = sortOptionsHtml(chars, gtsetup.sort);
+    gtsetup.sort = o.key;
+    const list = chars.length ? sortedChars(chars, gtsetup.sort, gtsetup.dir).map((x) => {
+      const on = gtsetup.pick === x.id, bst = gtBest(x.id);
+      return `<li data-id="${UI.esc(x.id)}" class="${on ? "picked" : ""}" tabindex="0" role="radio" aria-checked="${on}">${UI.charIcon(x, "small")}
+        <div class="li-text"><div class="li-name">${UI.esc(x.name)}${UI.genderOnly(x)}</div><div class="li-sub">${UI.esc(x.className)}${bst ? ` ・ 最高${bst}連勝` : ""}</div></div></li>`;
+    }).join("") : `<li class="empty">バトルに出せるキャラがいません。<button type="button" class="link-btn" data-goto="create">キャラ作成</button>から作ってください。</li>`;
+    $("#gt-body").innerHTML = `<div class="tsetup asetup gtsetup gt-pickstep">
+      <div class="panel tsetup-rules"><p class="ts-note">自分のキャラを1人選んで、HPが0になるまで連戦します。</p>
+        <ul class="ts-note as-rules">${GT_RULES.map((t) => `<li>${UI.esc(t)}</li>`).join("")}</ul></div>
+      <div class="panel tsetup-pick"><div class="ts-pick-head"><span class="ts-picked">${c ? `選んだキャラ <b>${UI.esc(c.name)}</b>(${UI.esc(c.className)})` : "キャラを1人選んでください"}</span>
+          <select id="gt-sort" class="list-sort pick-sort" aria-label="並び順">${o.html}</select>
+          <button type="button" class="btn btn-small sort-dir" id="gt-dir">${gtsetup.dir === "desc" ? "降順 ▼" : "昇順 ▲"}</button>
+          <div class="spacer"></div><button type="button" class="btn btn-small" id="gt-random">ランダムで選ぶ</button></div>
         <ul class="ts-chars" id="gt-chars">${list}</ul></div>
-      <div class="panel tt-team"><p class="side-label">挑戦するキャラ<small>武器とスキル2つを選べます</small></p>${slot}</div>
-      <div class="ts-start"><button type="button" class="btn btn-main" id="gt-start"${c ? "" : " disabled"}>${GT_NAME} 開始</button><p class="muted">${c ? "相手は開始のときに決まります" : "キャラを選んでください"}</p></div></div>`;
+      <div class="panel as-detail gt-detail">${c ? gtCharPanel(c, { label: "選んだキャラ", small: c ? `最高記録 ${gtBest(c.id)}連勝` : "" }) : `<p class="muted as-detail-empty">キャラを選ぶと、ここに能力値と武器が出ます</p>`}</div>
+      <div class="ts-start"><button type="button" class="btn btn-main" id="gt-next"${c ? "" : " disabled"}>次へ(スキルを選ぶ)</button><p class="muted">${c ? "次の画面で、武器とスキルを2つ選びます。キャラをダブルタップしても進めます" : "キャラを選んでください"}</p></div></div>`;
+    const sel = $("#gt-sort"); if (sel) sel.value = gtsetup.sort;
+  }
+  // v2.1.8:キャラを選んだあとのスキル選択の画面(ガトー指示)
+  function renderGtSkill(c) {
+    const p = gtPicked(c);
+    const wopts = c.weapons.map((id) => { const x = UI.charWeapon(c, id); return x ? `<option value="${UI.esc(id)}" ${id === p.w ? "selected" : ""}>${UI.esc(x.name)}(威力${x.might}・命中${x.hit}・必殺${x.crit}・重さ${x.weight})</option>` : ""; }).join("");
+    const sopt = (cur, skip) => p.pool.filter((n) => n !== skip).map((n) => `<option value="${UI.esc(n)}" ${n === cur ? "selected" : ""}>${UI.esc(n)}</option>`).join("");
+    const desc = (n) => { const x = n && UI.skillInfo(n); return x ? `<p class="sp-desc gt-sdesc"><b>${UI.esc(n)}</b>:${UI.esc(x.description)}</p>` : ""; };
+    $("#gt-body").innerHTML = `<div class="tsetup asetup gtsetup gt-skillstep">
+      <div class="panel as-detail gt-detail">${gtCharPanel(c, { small: `最高記録 ${gtBest(c.id)}連勝`, weapons: false })}</div>
+      <div class="panel gt-skillpanel"><p class="side-label">武器とスキル<small>スキルは最後まで同じです</small></p>
+        <label class="gt-skill"><span class="sp-k">武器</span><select class="gt-weapon" ${c.weapons.length < 2 ? "disabled" : ""} aria-label="武器">${wopts}</select></label>
+        ${UI.weaponCard ? `<div class="gt-wcard">${UI.weaponCard(UI.charWeapon(c, p.w))}</div>` : ""}
+        <label class="gt-skill"><span class="sp-k">スキル1</span><select class="gt-skill1">${sopt(p.s1, null)}</select></label>${desc(p.s1)}
+        <label class="gt-skill"><span class="sp-k">スキル2</span><select class="gt-skill2">${sopt(p.s2, p.s1)}</select></label>${desc(p.s2)}
+        <h4 class="sub item-head">持っていくアイテム</h4>
+        ${Object.values(GT_ITEMS).map((it) => `<div class="arc-item-row"><b>${UI.esc(it.name)}</b><small>${GT.itemMax}回</small><p class="arc-item-desc">${UI.esc(it.desc)}。バトル準備で使える</p></div>`).join("")}
+      </div>
+      <div class="ts-start"><button type="button" class="btn btn-main" id="gt-start">${GT_NAME} 開始</button>
+        <button type="button" class="btn" id="gt-back">キャラを選び直す</button><p class="muted">相手は開始のときに決まります</p></div></div>`;
   }
   function gtStart() {
     const c = gtsetup.pick && S.find(gtsetup.pick);
     if (!c) return;
     const p = gtPicked(c);
-    koState = KO.createGauntlet(c, { weapon: p.w, skill: p.s1, skill2: p.s2 });
+    koState = gtInit(KO.createGauntlet(c, { weapon: p.w, skill: p.s1, skill2: p.s2 }));
     gtNextFoe(koState);
     gtPlayCount(c.id);
     saveKo();
     gtMsg = "";
+    gtsetup.step = "pick";
     renderGt();
   }
   function gtFinished(st, e) {
     const me = S.find(st.mine[0]);
     const end = battle.lastEnd || {};
+    gtInit(st);
     KO.report(st, e.winner === "left" ? "mine" : "foe", end, e.judge);
     const r = gtRecord(me.id, st.wins || 0);
+    const drop = !st.done ? gtDrop(st) : null; // v2.1.8:勝ったとき10%でドロップ
+    if (drop && st.log.length) st.log[st.log.length - 1].drop = drop;
     if (!st.done) gtNextFoe(st);
+    gtMsg = drop ? `相手が${drop}を落とした!(${drop}+1)` : "";
     saveKo();
     $("#ko-result-text").textContent = st.done ? `${me.name}は力尽きた…${st.wins || 0}連勝(最高記録 ${r.best}連勝)`
-      : `${st.wins}連勝!${me.name}は残りのHPのまま次の相手と戦います${st.wins >= r.best && st.wins > 0 ? "(記録更新中)" : ""}`;
+      : `${st.wins}連勝!${me.name}は残りのHPのまま次の相手と戦います${st.wins >= r.best && st.wins > 0 ? "(記録更新中)" : ""}${drop ? `。相手が${drop}を落とした!` : ""}${st.wins % GT.rerollEvery === 0 ? `。敵の変更が1回使えるようになった` : ""}`;
   }
+  let gtTapAt = 0, gtTapId = null;
   $("#screen-gauntlet").addEventListener("click", (e) => {
     const t = e.target;
     const li = t.closest("#gt-chars li[data-id]");
-    if (li) { gtsetup.pick = gtsetup.pick === li.dataset.id ? null : li.dataset.id; renderGtSetup(); return; }
+    if (li) {
+      const now = Date.now(), dbl = gtTapId === li.dataset.id && now - gtTapAt < 400;
+      gtTapAt = now; gtTapId = li.dataset.id;
+      if (dbl) { gtsetup.pick = li.dataset.id; gtsetup.step = "skill"; renderGtSetup(); global.scrollTo(0, 0); return; } // ダブルタップで次へ
+      gtsetup.pick = li.dataset.id; renderGtSetup(); return;
+    }
     if (t.id === "gt-random") { const l = S.list().filter((c) => !isBanned(c)); if (l.length) gtsetup.pick = l[Math.floor(battleRng.next() * l.length)].id; renderGtSetup(); return; }
+    if (t.id === "gt-dir") { gtsetup.dir = gtsetup.dir === "desc" ? "asc" : "desc"; renderGtSetup(); return; }
+    if (t.id === "gt-next") { if (gtsetup.pick) { gtsetup.step = "skill"; renderGtSetup(); global.scrollTo(0, 0); } return; }
+    if (t.id === "gt-back") { gtsetup.step = "pick"; renderGtSetup(); return; }
     if (t.id === "gt-start") { gtStart(); return; }
-    if (t.id === "btn-gt-prep") { koMatch = { n: koState.log.length + 1 }; goto("prep"); return; }
+    if (t.id === "btn-gt-prep") { koMatch = { n: koState.log.length + 1 }; gtMsg = ""; goto("prep"); return; }
+    if (t.id === "btn-gt-reroll") { if (gtReroll(gtInit(koState))) renderGt(); return; }
+    const gi = t.closest("[data-gtitem]");
+    if (gi) { if (gtUseItem(koState, gi.dataset.gtitem)) renderGt(); return; }
     if (t.id === "btn-gt-new") { clearKo(); renderGt(); return; }
     if (t.id === "btn-gt-quit") {
       if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "本当にやめる?(もう一度押す)"; return; }
@@ -3954,6 +4117,8 @@
     }
   });
   $("#screen-gauntlet").addEventListener("change", (e) => {
+    if (e.target.matches(".gt-form")) { gtsetup.view = e.target.checked ? "transformed" : "human"; if (loadKo()) renderGt(); else renderGtSetup(); return; }
+    if (e.target.matches("#gt-sort")) { gtsetup.sort = e.target.value; renderGtSetup(); return; }
     const c = gtsetup.pick && S.find(gtsetup.pick);
     if (!c) return;
     if (e.target.matches(".gt-weapon")) gtsetup.weapons[c.id] = e.target.value;
@@ -3964,6 +4129,12 @@
   $("#screen-gauntlet").addEventListener("keydown", (e) => {
     const li = e.target.closest && e.target.closest("#gt-chars li[data-id]");
     if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); li.click(); }
+  });
+  // v2.1.8:バトル準備で傷薬・特効薬を使う
+  $("#prep-body").addEventListener("click", (e) => {
+    const gi = e.target.closest("[data-gtitem]");
+    if (!gi || !koMatch || !isGt() || !koState) return;
+    if (gtUseItem(koState, gi.dataset.gtitem)) renderPrepSides();
   });
 
   // ================= トーナメント(v1.5.0) =================

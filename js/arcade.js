@@ -569,6 +569,7 @@
     const max = DB.classMaxOf ? DB.classMaxOf("ジェネラル(漆黒の騎士)") : null;
     return {
       id: `arcade-enemy-${stage}`, enemy: true, boss: true, blackKnight: true, roundOne: stage === IKE.KNIGHT1,
+      noInstantKill: true, // v2.1.8:瞬殺が効かない(ガトー指示。説明には書かない)
       roundLimit: stage === IKE.BOSS ? IKE.BOSS_ROUNDS : null, // v1.6.2:20体目は10ラウンドまで
       holdBack: stage === IKE.KNIGHT1 && KNIGHT1_HOLD_BACK,
       name: "漆黒の騎士", gender: "男", race: "ベオク", level: MAX_LV, arcadeLv: MAX_LV, colorHex: "#3b3b4a",
@@ -606,6 +607,7 @@
     const maxStats = Object.fromEntries(DB.STAT_KEYS.map((k) => [k, Math.max(ASHNARD_STATS[k], ASHNARD2_STATS[k], 40)]));
     const e = {
       id: `arcade-enemy-${stage}`, enemy: true, boss: true, ashnard: form, name: "アシュナード", gender: "男", race: "ベオク",
+      noInstantKill: true, // v2.1.8:瞬殺が効かない(変身前・変身後とも。ガトー指示。説明には書かない)
       level: MAX_LV, arcadeLv: MAX_LV, colorHex: "#7a1f2b", className: "ディン国王", baseClass: "ディン国王", moveType: "飛行", element: "炎", kanjiType: "",
       growth: null, weapons: [GURGURANT], marks: {}, stats: { ...stats, con: ASHNARD_CON }, maxStats,
       weapon: GURGURANT, skill: "恐怖", extraSkills: ["回復", "女神の加護"],

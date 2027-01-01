@@ -227,8 +227,17 @@
     const s = { ...(u.laguz && !u.laguz.transformed ? u.laguz.humanStats : u.stats) };
     const ce = classEffect(u);
     if (ce.spd) s.spd += ce.spd;
+    if (ce.skl) s.skl += ce.skl; // v2.1.8:兵種スキル『スキル+10』の技+3(ガトー指示)
     return s;
   }
+  // v2.1.8:『元素奥義』自分と相手が持っている属性(重ならない)の効果が、持ち主に働く(ガトー指示)
+  function elemArts(u, enemy) {
+    if (!u || !hasSkill(u, enemy, "元素奥義")) return [];
+    const out = [];
+    for (const x of [...elementsOf(u.char), ...(enemy ? elementsOf(enemy.char) : [])]) if (!out.includes(x)) out.push(x);
+    return out;
+  }
+  const elemArt = (u, enemy, el) => elemArts(u, enemy).includes(el);
   // 化身・『勇将』・下がった能力(咆哮)込みの、今の能力値
   function curStats(u, enemy) {
     const s = formStats(u);
@@ -262,6 +271,8 @@
       for (const [k, v] of Object.entries(u.debuff || {})) s[k] = Math.max(0, s[k] + v);
     }
     if (u.char && u.char.gouma) s.mag += s.str; // v2.0.7:剛魔の腕輪(力の数値を魔力に足す)
+    // v2.1.8:『元素奥義』水。守備・魔防は、どちらも高いほうの数値
+    if (elemArt(u, enemy, "水")) { const m = Math.max(s.def, s.res); s.def = m; s.res = m; }
     return s;
   }
 
@@ -270,9 +281,13 @@
   function biorhythmMod(u, enemy) {
     if (statsDuel(u, enemy)) return { hit: 0, avoid: 0, crit: 0 }; // 能力勝負:バイオリズムなし
     let b = u.bio;
+    // v2.1.8:『絶好調』バイオリズムはいつも好調、さらに命中・回避・必殺+5(ガトー指示)
+    const good = hasSkill(u, enemy, "絶好調");
+    if (good) b = C.biorhythm.find((x) => x.name === "好調");
     if (b.name === "不調" && stableOn(u, enemy)) b = C.biorhythm.find((x) => x.name === "普通"); // v2.0.7:聖職者も
     const m = hasSkill(u, enemy, "気分屋") ? 2 : 1;
-    return { hit: b.hit * m, avoid: b.avoid * m, crit: b.crit * m };
+    const g = good ? C.goodForm : { hit: 0, avoid: 0, crit: 0 };
+    return { hit: b.hit * m + g.hit, avoid: b.avoid * m + g.avoid, crit: b.crit * m + g.crit };
   }
 
   // 『護り手』『安定』(v1.4.3):相手のスキル・武器の効果で能力などが下がらない
@@ -354,7 +369,8 @@
     // v1.4.4:手斧・手槍系の「相手の攻速-2」は廃止(ダメージを与えると相手の速さ-1 に変更。strike で処理)
     // v1.8.4:『挑発』相手(挑発された側)の攻速-3(命中-10と同じく、護り手・安定には効かない)
     const taunted = enemy && hasSkill(enemy, u, "挑発") && !resistsDown(u, enemy) ? C.taunt.as : 0;
-    return Math.max(0, s.spd - Math.max(0, u.weapon.weight - carry) - taunted);
+    const wind = elemArt(u, enemy, "風") ? C.elemArt.windAs : 0; // v2.1.8:『元素奥義』風の攻速+2
+    return Math.max(0, s.spd - Math.max(0, u.weapon.weight - carry) - taunted + wind);
   }
   // v1.9.6:兵種スキルの必殺+5・+10 は classSkillEffects から(アイクモード1・2体目のバンデットは兵種スキルなし)
   const classCrit = (u) => classEffect(u).crit || 0;
@@ -365,13 +381,17 @@
   function finalDamage(atk, defense, c, crit) {
     if (c.goddess) return 0;
     // v1.9.5:最低基礎保証ダメージ(c.minDamage。〇〇に特効の物理武器は3、特効なら2倍の6)。ガトー指示で特効のときだけ
-    const core = c.effective ? Math.max(c.minDamage || 0, atk - defense) * 2 : atk - defense;
+    const core = c.effective ? Math.max(c.minDamage || 0, atk - defense) * (c.effMul || 2) : atk - defense; // v2.1.8:元素奥義の闇は3倍
     return Math.max(effFloor(c), Math.max(0, core + c.elemAtk - c.elemDef) * (crit ? 3 : 1));
   }
   // v2.1.2:特効の最低ダメージ(6)は、属性の補正などすべての計算をしたあとにも保証する(ガトー指示。属性の防御補正で4になることがあった)
   const effFloor = (c) => (c && c.effective && !c.goddess && c.minDamage ? c.minDamage * 2 : 0);
 
   const clamp = (v) => Math.max(0, Math.min(100, v));
+  // v2.1.8:『千里眼』『順風耳』はラグズ専用(ベオクが持っていても働かない。ガトー指示)
+  const isLaguzUnit = (u) => !!(u && (u.laguz || (u.char && u.char.race === "ラグズ")));
+  const farSight = (u, enemy) => isLaguzUnit(u) && hasSkill(u, enemy, "千里眼");
+  const keenEar = (u, enemy) => isLaguzUnit(u) && hasSkill(u, enemy, "順風耳");
 
   // v1.9.4:オリジナルスキル『守護方陣』。開幕に発動し、味方に地形効果(防御+1・回避+10・ラウンドの終わりにHP10%回復)。
   //   全ての勝敗が付くまで残る(guardField)。発動前の戦闘予測にも入れる。『能力勝負』は地形効果も無効
@@ -397,8 +417,10 @@
     // v2.0.7:アーケードの装備品『フルガード』を持つと、特効を受けない
     const effective = DB.isEffective(w, def.className) && !(def.char && def.char.beorcGuard && att.char && att.char.race === "ベオク") && !(def.char && def.char.fullGuard) && !effGuard(def, att);
     const eA = elemOf(att, def), eD0 = elemOf(def, att);
-    const fD = fieldOf(def, att); // v1.9.4:守護方陣(防御+1・回避+10)
-    const eD = fD.defense ? { ...eD0, defense: eD0.defense + fD.defense } : eD0;
+    // v2.1.8:『元素奥義』炎。相手の防御と回避の補正(属性・地形・バイオリズム・武器・スキル)を無効にして攻撃する
+    const fire = elemArt(att, def, "炎");
+    const fD = fire ? NO_FIELD : fieldOf(def, att); // v1.9.4:守護方陣(防御+1・回避+10)
+    const eD = fire ? { ...eD0, defense: 0, avoid: 0 } : fD.defense ? { ...eD0, defense: eD0.defense + fD.defense } : eD0;
 
     // ダメージ
     // ラグズの化身前は、爪・くちばし・ブレスの威力が0
@@ -415,13 +437,14 @@
     // v2.0.4:ラグズの武器の錬成『ラグズ系に攻撃+3』
     const LF = C.laguzForge && C.laguzForge.fx;
     const forgeLaguz = w.markFx === "laguz" && LF && (def.laguz || (def.char && def.char.race === "ラグズ")) ? LF.laguz.atk : 0;
-    const atk = atkStat + might + rumble + effBonus + forgeLaguz;
+    const windAtk = elemArt(att, def, "風") ? C.elemArt.windAtk : 0; // v2.1.8:『元素奥義』風の攻撃+2
+    const atk = atkStat + might + rumble + effBonus + forgeLaguz + windAtk;
     const defense = w.isMagic ? d.res : d.def;
 
     // 命中
     const bioA = biorhythmMod(att, def), bioD = biorhythmMod(def, att);
     let hit = w.hit + a.skl * 2 + a.lck + bioA.hit + triEff * C.triangleHit + eA.hit;
-    if (hasSkill(att, def, "千里眼")) hit += 20;
+    if (farSight(att, def)) hit += C.farSight.hit; // v2.1.8:ラグズ専用
     if (hasSkill(att, def, "慧眼")) hit += C.keenEye.hit; // v2.0.7
     hit += classEffect(att).hit || 0; // v1.9.6:兵種スキル『命中+10』(アーチャー・スナイパー)
     // 『護り手』(v1.3.4)は、相手のスキルで能力・命中・必殺が下がらない(v1.4.3:『安定』も)
@@ -433,11 +456,13 @@
     if (hasSkill(att, def, "狙撃")) hit *= 2;
 
     // 回避
-    let avoid = attackSpeed(def, att) * 2 + d.lck + bioD.avoid + eD.avoid + def.weapon.avoidBonus + fD.avoid;
-    if (hasSkill(def, att, "順風耳")) avoid += 20;
-    if (hasSkill(def, att, "慧眼")) avoid += C.keenEye.avoid; // v2.0.8:慧眼の回避+5
-    avoid += classEffect(def).avoid || 0; // v1.4.5:俊足
-    avoid += incenseAvoid(def); // v2.0.6:潜伏の香
+    let avoid = attackSpeed(def, att) * 2 + d.lck + (fire ? 0 : bioD.avoid + eD.avoid + def.weapon.avoidBonus + fD.avoid);
+    if (!fire) { // v2.1.8:元素奥義の炎は、回避の補正を無効にする
+      if (keenEar(def, att)) avoid += C.keenEar.avoid; // v2.1.8:ラグズ専用
+      if (hasSkill(def, att, "慧眼")) avoid += C.keenEye.avoid; // v2.0.8:慧眼の回避+5
+      avoid += classEffect(def).avoid || 0; // v1.4.5:俊足
+      avoid += incenseAvoid(def); // v2.0.6:潜伏の香
+    }
     // v1.8.6:『恐怖』相手(恐怖をかけられた側)の回避-10。護り手・安定は下がらない
     if (fearOn(att, def) && !resistsDown(def, att)) avoid -= 10;
     if (def.sleep) avoid = 0; // 睡眠中は回避0(v1.3.4)
@@ -446,14 +471,14 @@
     let crit = 0;
     const rageCrit = !w.noCrit && hasSkill(att, def, "怒り") && att.hp * 2 <= att.maxHp ? 50 : 0;
     if (!w.noCrit) {
-      crit = w.crit + Math.floor(a.skl / 2) + w.critBonus + bioA.crit + classCrit(att);
+      crit = w.crit + Math.floor(a.skl / 2) + w.critBonus + bioA.crit + classCrit(att) + (farSight(att, def) ? C.farSight.crit : 0); // v2.1.8:千里眼の必殺+5
       if (rageCrit) crit += rageCrit;
       if (fear && !guarded) crit -= 10;
       if (hasSkill(def, att, "挑発")) crit += C.taunt.crit; // v1.6.5:『挑発』相手(挑発された側)の必殺+5
       if (hasSkill(def, att, "影") && !guarded) crit -= C.shadow.critDown; // v1.7.4:『影』相手の必殺-5
     }
     if (YSH()) { const m = YSH().calc(att, def); hit += m.hit; avoid += m.avoid; if (!w.noCrit) crit += m.crit; }
-    let critAvoid = d.lck;
+    let critAvoid = d.lck + (keenEar(def, att) ? C.keenEar.critAvoid : 0); // v2.1.8:順風耳の必殺回避+5
     // 『一発屋』(v1.4.3):当たれば必ず必殺(必殺が出ない武器は除く)
     const oneShot = hasSkill(att, def, "一発屋");
     if (oneShot && !w.noCrit) { crit = 100; critAvoid = 0; }
@@ -475,6 +500,8 @@
       const raw = hit - avoid - lightHit - (def.weapon.foeHitDown && !guarded ? def.weapon.foeHitDown : 0);
       finalHit = raw <= C.oneShot.halfUpTo ? Math.floor(clamp(raw) * C.oneShot.hitRate) : clamp(raw - C.oneShot.minus);
     }
+    // v2.1.8:『元素奥義』天。命中率100%
+    if (elemArt(att, def, "天")) finalHit = 100;
     // 『女神の加護』:ダメージ0・必殺なし
     const goddess = goddessGuards(def, att);
 
@@ -486,10 +513,12 @@
     const jinrai = hasSkill(att, def, "迅雷") && (att.roundNo || 1) <= C.jinrai.rounds;
     const doubles = (as - enemyAs >= C.doubleAttackThreshold || jinrai) && !hasSkill(def, att, "安定") && !att.holdBack && !(YSH() && YSH().noDouble(att, def));
     const hits = w.brave ? 2 : 1;
+    const effMul = effective && elemArt(att, def, "闇") ? C.elemArt.darkEff : 2; // v2.1.8:『元素奥義』闇。特効は3倍
     return {
+      effMul,
       atk, defense, might, tri, effective, rumble,
       elemAtk: eA.attack, elemDef: eD.defense, minDamage: w.minDamage || 0, // v1.9.5
-      damage: goddess ? 0 : finalDamage(atk, defense, { effective, minDamage: w.minDamage || 0, elemAtk: eA.attack, elemDef: eD.defense }, false),
+      damage: goddess ? 0 : finalDamage(atk, defense, { effective, effMul, minDamage: w.minDamage || 0, elemAtk: eA.attack, elemDef: eD.defense }, false),
       hit: finalHit,
       crit: goddess ? 0 : clamp(crit - critAvoid),
       goddess,
@@ -525,9 +554,9 @@
     return {
       attack: el.attack + tri * C.triangleMight + (sb[key] || 0) + dv(key) + rumble + (w.effBonus && DB.isEffective(w, enemy.className) ? w.effBonus : 0),
       defense: el.defense + (ew.isMagic ? sb.res || 0 : sb.def || 0) + fd.defense,
-      hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (hasSkill(u, enemy, "千里眼") ? 20 : 0) + (hasSkill(u, enemy, "慧眼") ? C.keenEye.hit : 0) + (ce.hit || 0) - taunted - feared - lightDown,
-      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (hasSkill(u, enemy, "順風耳") ? 20 : 0) + (hasSkill(u, enemy, "慧眼") ? C.keenEye.avoid : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared + fd.avoid + incenseAvoid(u),
-      crit: b.crit + (w.critBonus || 0) + classCrit(u) + Math.floor((sb.skl || 0) / 2) + (Math.floor(now.skl / 2) - Math.floor(form.skl / 2)) + (rageSkills(u, enemy).includes("怒り") && !w.noCrit ? 50 : 0) + tauntCrit - shadowCrit - (w.noCrit ? 0 : feared),
+      hit: el.hit + b.hit + tri * C.triangleHit + (sb.skl || 0) * 2 + (sb.lck || 0) + dv("skl") * 2 + dv("lck") + (farSight(u, enemy) ? C.farSight.hit : 0) + (hasSkill(u, enemy, "慧眼") ? C.keenEye.hit : 0) + (ce.hit || 0) - taunted - feared - lightDown,
+      avoid: el.avoid + b.avoid + (w.avoidBonus || 0) + (sb.lck || 0) + dv("spd") * 2 + dv("lck") + (keenEar(u, enemy) ? C.keenEar.avoid : 0) + (hasSkill(u, enemy, "慧眼") ? C.keenEye.avoid : 0) + (ce.avoid || 0) + (ce.spd || 0) * 2 - feared + fd.avoid + incenseAvoid(u),
+      crit: b.crit + (w.critBonus || 0) + classCrit(u) + Math.floor((sb.skl || 0) / 2) + (Math.floor(now.skl / 2) - Math.floor(form.skl / 2)) + (rageSkills(u, enemy).includes("怒り") && !w.noCrit ? 50 : 0) + (farSight(u, enemy) && !w.noCrit ? C.farSight.crit : 0) + tauntCrit - shadowCrit - (w.noCrit ? 0 : feared),
     };
   }
 
@@ -935,6 +964,11 @@
     // (v1.6.4 の「化身前に攻撃が当たると自分のゲージ+1」は v1.6.5 で廃止)
     // v1.6.4:『地の祝福』状態異常(ポイズン・燃焼・睡眠・麻痺)を受けない。防いだ最初の1回だけ発動を出す
     const earthWard = (def, att) => {
+      // v2.1.8:『元素奥義』地。状態異常を受けない(地の祝福と同じところで防ぐ)
+      if (!hasSkill(def, att, "地の祝福") && elemArt(def, att, "地")) {
+        if (!def.earthArtShown) { def.earthArtShown = true; skillUp(def, "元素奥義", "地の力で状態異常を受けない"); }
+        return true;
+      }
       if (!hasSkill(def, att, "地の祝福")) return false;
       if (!def.earthShown) { def.earthShown = true; skillUp(def, "地の祝福", "状態異常を受けない"); }
       return true;
@@ -999,6 +1033,8 @@
       const ysOk = charged || hitRoll(c.hit); if (YSH()) for (const x of YSH().rolled(att, def, ysOk)) push({ type: "ys", actor: x.side, text: x.text });
       if (!ysOk) {
         push({ type: "miss", actor: att.side, target: def.side, lead, result: "ミス!", fx, n: opts.n, text: `${lead}……ミス!` });
+        // v2.1.8:『順風耳』(ラグズ専用)攻撃をかわしたとき化身ゲージ+4
+        if (def.hp > 0 && keenEar(def, att) && gainGauge(def, C.keenEar.gauge)) { push({ type: "gauge", actor: def.side, quiet: true, text: `順風耳!${def.name}の化身ゲージ+${C.keenEar.gauge}(${def.laguz.gauge})` }); if (combo === 0) transformNow(def); }
         return;
       }
       // v1.6.3:『大盾』は翼の守護と同じ効果(v1.8.5:ベオクだけ)
@@ -1034,6 +1070,13 @@
           def.paralysis = { round };
           def.rageSet = {}; def.rageOn = false;
           push({ type: "paralyze", actor: att.side, target: def.side, byWeapon: att.weapon.name, forecast: fc(), text: `${att.weapon.name}の効果!${def.name}は麻痺した!スキルが働かない` });
+        }
+        // v2.1.8:『元素奥義』雷。当たったとき、技の確率で相手を麻痺させる
+        if (elemArt(att, def, "雷") && def.hp > 0 && !def.paralysis && rng.percent(heavenRate(att, curStats(att, def).skl)) && !earthWard(def, att)) {
+          def.paralysis = { round };
+          def.rageSet = {}; def.rageOn = false;
+          skillUp(att, "元素奥義", "雷の力");
+          push({ type: "paralyze", actor: att.side, target: def.side, forecast: fc(), text: `${def.name}は麻痺した!スキルが働かない` });
         }
       };
       // 『女神の加護』(v1.3.4):ダメージを受けない(最初の1回だけ発動の演出を出す)
@@ -1117,6 +1160,8 @@
         lead, result, fx: hitFx, n: opts.n, text: `${lead}${isCrit ? "必殺の一撃!" : ""}${result}`,
       });
       hurtGauge(def, dealt); // 化身するならダメージの後に出す
+      // v2.1.8:『千里眼』(ラグズ専用)攻撃が当たったとき化身ゲージ+2
+      if (att.hp > 0 && farSight(att, def) && gainGauge(att, C.farSight.gauge)) { push({ type: "gauge", actor: att.side, quiet: true, text: `千里眼!${att.name}の化身ゲージ+${C.farSight.gauge}(${att.laguz.gauge})` }); if (combo === 0) transformNow(att); }
       mindRoll(att, def); // v2.0.7:精神攻撃
       stealRoll(att, def); // v2.1.1:盗む
 
@@ -1128,6 +1173,11 @@
         const res2 = `${def.name}に${con}ダメージ!`;
         push({ type: "hit", actor: att.side, target: def.side, damage: con, dealt: slam, bodySlam: true, lead: "ぶちかまし!", result: res2, text: `ぶちかまし!${res2}` });
         hurtGauge(def, slam);
+        // v2.1.8:『ぶちかまし』の追加効果で混乱(杖の混乱と同じ。1ラウンド、50%の確率でぶちかましの持ち主に与えるダメージを自分が受ける。ガトー指示)
+        if (def.hp > 0 && !def.confusion && !earthWard(def, att)) {
+          def.confusion = { turns: C.staff.confuseTurns, round, by: att.side };
+          push({ type: "status-add", actor: att.side, target: def.side, ailment: "混乱", forecast: fc(), text: `${def.name}は混乱した!(${C.staff.confuseTurns}ラウンド)` });
+        }
       }
 
       // v1.4.4:手斧・手槍系。ダメージを与えると相手の速さ-1(戦闘中ずっと続き、重なる。護り手・安定は受けない)
@@ -1400,6 +1450,12 @@
         const h = heal(u, Math.floor(u.maxHp * C.guardField.healPercent / 100));
         if (h > 0) push({ type: "skill", actor: u.side, skill: "守護方陣", field: true, heal: h, healFx: true, forecast: fc(), text: `守護方陣の地形効果!${u.name}のHPを${h}回復` });
       }
+      // v2.1.8:『元素奥義』光。ラウンドの終わりに魔力の数値だけHP回復
+      if (u.hp > 0 && u.hp < u.maxHp && elemArt(u, other(u), "光")) {
+        const amt = curStats(u, other(u)).mag;
+        if (amt > 0 && cursedBy(u)) { skillUp(u, "元素奥義", "光の力……しかし回復の力が呪われた!"); heal(u, amt); }
+        else if (amt > 0) { const h = heal(u, amt); if (h > 0) skillUp(u, "元素奥義", `光の力でHPを${h}回復`, { heal: h, healFx: true, forecast: fc() }); }
+      }
       // v1.9.4:『精神統一』ラウンドの終わりにHP3回復、体格以外のランダムな2つの能力値+1(戦闘中ずっと)
       if (u.hp > 0 && hasSkill(u, other(u), "精神統一")) {
         const keys = DB.STAT_KEYS.slice(), got = [];
@@ -1508,6 +1564,20 @@
           u.guardField = true;
           for (const o of bench[u.side] || []) o.guardField = true; // 3on3の味方にも(全ての勝敗が付くまで)
           skillUp(u, "守護方陣", `味方に地形効果(防御+${C.guardField.defense}・回避+${C.guardField.avoid}・ラウンドの終わりにHP${C.guardField.healPercent}%回復)`, { forecast: fc() });
+        }
+        // v2.1.8:『絶好調』バイオリズムがいつも好調(さらに命中・回避・必殺+5)。『元素奥義』は働く属性を知らせる
+        for (const u of [first, second]) {
+          const foe = other(u);
+          if (dead()) break;
+          if (hasSkill(u, foe, "絶好調") && !u.goodFormShown) {
+            u.goodFormShown = true; u.bio = C.biorhythm.find((x) => x.name === "好調");
+            skillUp(u, "絶好調", `バイオリズムが好調に(さらに命中・回避・必殺+${C.goodForm.hit})`, { forecast: fc() });
+          }
+          const arts = elemArts(u, foe);
+          if (arts.length && u.elemArtFoe !== foe.char) {
+            u.elemArtFoe = foe.char;
+            skillUp(u, "元素奥義", `${arts.join("・")}の力が宿った`, { forecast: fc() });
+          }
         }
         // v2.0.7:『落石』開幕に発動し、自分に地形効果(防御+1・回避+10)
         for (const u of [first, second]) {
@@ -1657,7 +1727,8 @@
           skillUp(u, "大器晩成", `体格以外の能力値+${C.lateBloomer.amount}`, { forecast: fc() });
         }
         // v2.0.3:『錬金』ラウンドの始めに幸運の確率で、装備している★4以下の武器を錬成武器に(1回だけ。専用・錬成済みは対象外)
-        if (!u.alchemyDone && hasSkill(u, foe, "錬金") && alchemyOk(u.weapon) && rateRoll(u, curStats(u, foe).lck)) {
+        // v2.1.8:開幕に必ず発動(幸運の確率をやめた。ガトー指示。援軍・分身のあとに出たときは、出たラウンドの始めに)
+        if (!u.alchemyDone && hasSkill(u, foe, "錬金") && alchemyOk(u.weapon)) {
           u.alchemyDone = true;
           const M = C.weaponMark, pk = (a) => a[rng.int(0, a.length - 1)];
           let m;
@@ -1670,8 +1741,9 @@
         }
         // v2.0.3:『雌伏』ラウンドの始めに技÷2(v2.0.8:技)の確率。そのラウンドは攻撃せず力を溜める(溜められるのは1回分)
         crouchLost(u);
-        if (!u.charge && !u.paralysis && hasSkill(u, foe, "雌伏") && rateRoll(u, Math.floor(curStats(u, foe).skl / C.crouch.chanceDiv))) { // v2.0.8:技÷2 → 技%(chanceDiv 1)
-          u.charge = { round }; u.crouchRound = round;
+        // v2.1.8:開幕に必ず発動(技の確率をやめ、1回だけ。ガトー指示)
+        if (!u.charge && !u.crouchDone && !u.paralysis && hasSkill(u, foe, "雌伏")) {
+          u.charge = { round }; u.crouchRound = round; u.crouchDone = true;
           skillUp(u, "雌伏", `このラウンドは力を溜める(次のラウンドの最初の一撃が必中・ダメージ${C.crouch.rate}倍)`);
         }
         // v2.0.7:『呪癒』ラウンドの始めに技の確率で、相手のスキルの1つをランダムに『太陽』に変える(1回だけ)
@@ -1740,12 +1812,14 @@
       // v1.7.5:状態異常(ポイズン・燃焼)は、ラウンドの終わりにダメージ(前はラウンドの始め)
       for (const u of [first, second]) if (!dead()) slipDamage(u);
       // v2.0.7:『落石』ラウンドの終わりに、自分・相手・お互いのどれか(同じ確率)に10ダメージ(落石では倒れずHP1残る)。麻痺の間は起きない
+      // v2.1.8:落石でHPが0になる(倒れる)ように(ガトー指示)。お互いに当たるときは相手から。相手が倒れたら自分には当たらない
       for (const u of [first, second]) {
         if (dead() || !u.rockField || u.paralysis || !hasSkill(u, other(u), "落石")) continue;
-        const k = rng.int(0, 2), who = k === 0 ? [u] : k === 1 ? [other(u)] : [u, other(u)];
+        const k = rng.int(0, 2), who = k === 0 ? [u] : k === 1 ? [other(u)] : [other(u), u];
         push({ type: "skill", actor: u.side, skill: "落石", rock: k, text: `${u.name}の『落石』!岩が降ってきた!` });
         for (const t of who) {
-          const d = Math.min(C.rockfall.damage, Math.max(0, t.hp - 1));
+          if (dead()) break;
+          const d = Math.min(C.rockfall.damage, Math.max(0, t.hp));
           t.hp -= d;
           push({ type: "status", target: t.side, damage: d, rock: true, text: `落石が${t.name}に当たった!${d}ダメージ` });
           if (d > 0) hurtGauge(t, d);

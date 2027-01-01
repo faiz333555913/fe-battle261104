@@ -162,10 +162,13 @@
       const max = maxes ? maxes[k] : 40;
       const pct = Math.min(100, Math.round((v / max) * 100));
       const up = base && v > base[k] ? v - base[k] : 0;
-      return `<div class="stat${v >= max ? " capped" : ""}${up ? " boost-up" : ""}" data-k="${k}"><span class="stat-k">${DB.STAT_LABELS[k]}</span><span class="stat-bar"><i style="width:${pct}%"></i></span><span class="stat-v${v >= max ? " capped" : ""}">${v}${up ? `<small class="boost-d">+${up}</small>` : ""}</span></div>`;
+      const dn = base && v < base[k] ? base[k] - v : 0; // v2.1.8:死線の発動後(守備・魔防・幸運-5)は下がった数も出す
+      return `<div class="stat${v >= max ? " capped" : ""}${up ? " boost-up" : ""}${dn ? " boost-down" : ""}" data-k="${k}"><span class="stat-k">${DB.STAT_LABELS[k]}</span><span class="stat-bar"><i style="width:${pct}%"></i></span><span class="stat-v${v >= max ? " capped" : ""}">${v}${up ? `<small class="boost-d">+${up}</small>` : ""}${dn ? `<small class="boost-d boost-dn">-${dn}</small>` : ""}</span></div>`;
     });
     rows.push(`<div class="stat"><span class="stat-k">体格</span><span></span><span class="stat-v">${char.stats.con}</span></div>`);
-    if (opts.element) rows.push(`<div class="stat stat-element"><span class="stat-k">属性</span>${elementChip(char.element, opts.foeElement)}${opts.afterElement || ""}</div>`); // v1.8.4:afterElement(スマホ縦のラグズの化身前/化身後のスイッチ)
+    // v2.1.8:『元素の調律』で選んだ2つ目の属性も並べる
+    const tuned = char.elemTuned && char.element2 ? `<span class="elem-plus" title="元素の調律で選んだ属性">+</span>${elementChip(char.element2, opts.foeElement)}` : "";
+    if (opts.element) rows.push(`<div class="stat stat-element${tuned ? " elem2" : ""}"><span class="stat-k">属性</span>${elementChip(char.element, opts.foeElement)}${tuned}${opts.afterElement || ""}</div>`); // v1.8.4:afterElement(スマホ縦のラグズの化身前/化身後のスイッチ)
     return `<div class="stat-grid">${rows.join("")}</div>`;
   }
 

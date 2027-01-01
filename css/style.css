@@ -3249,3 +3249,28 @@ body:has(#screen-prep.active) .topbar #btn-prep-pick { left: auto; right: 8px; t
 .gt-log ol { margin: 6px 0 0; padding-left: 1.6em; font-size: .9rem; max-height: 220px; overflow: auto; }
 .gt-weapon, .gt-skill select { width: 100%; min-width: 0; background: #0f1528; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font-size: .82rem; }
 .gt-skill .sp-k { flex: 0 0 auto; color: var(--gold); font-size: .82rem; }
+
+/* v2.1.8:連勝チャレンジ。キャラ選択はアーケードのキャラ選択と同じ作り → スキル選択の画面 */
+.tsetup.asetup.gt-skillstep { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 980px; margin: 0 auto; }
+.gt-skillpanel .side-label { margin: 0 0 8px; color: var(--gold); font-weight: bold; }
+.gt-skillpanel .side-label small { margin-left: 8px; color: var(--muted); font-weight: normal; font-size: .75rem; }
+.gt-skillpanel .gt-skill { margin-top: 10px; }
+.gt-skillpanel .gt-skill .sp-k { min-width: 4em; }
+.gt-sdesc { margin: 4px 0 0 4.6em; font-size: .8rem; }
+.gt-wcard { margin: 6px 0 0 4.6em; }
+.gt-skillstep .ts-start .btn { margin: 0 6px; }
+.gt-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 16px; align-items: start; }
+.gt-play .tour-next { margin: 0; }
+.gt-items { margin-top: 12px; text-align: left; }
+.gt-hpnow { margin-left: 10px; font-weight: normal; }
+.gt-itemmsg { margin: 4px 0 0; }
+@media (max-width: 760px) {
+  .tsetup.asetup.gt-skillstep, .gt-play { grid-template-columns: 1fr; }
+  .gt-sdesc, .gt-wcard { margin-left: 0; }
+}
+/* v2.1.8:死線の発動後に下がった数・元素の調律の2つ目の属性 */
+.stat .boost-d.boost-dn { color: #ff8a8a; }
+.stat-element.elem2 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; grid-column: 1 / -1; }
+.stat-element.elem2 .stat-k { width: 3em; flex: none; }
+.elemtune-select { background: #0f1528; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.elemtune-select option { background: #0f1528; color: var(--fg); }
