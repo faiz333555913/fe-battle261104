@@ -3518,6 +3518,8 @@
       battle.owner[side] = battle[key];
       const nu = B.makeUnit(e.char, e.weaponId, side);
       nu.bio = C.biorhythm[1];
+      // v2.1.7:援軍のスキル(ティバーン・ネサラ・ジフカ)を画面にも出す(前はバトルの中では働いていたが、表示に付いていなかった)
+      if (e.char.skill) { nu.skill = e.char.skill; nu.extraSkills = (e.char.extraSkills || []).slice(); }
       battle[key] = nu;
     }
     renderFighters(e.forecast || B.forecast(battle.L, battle.R), e);
